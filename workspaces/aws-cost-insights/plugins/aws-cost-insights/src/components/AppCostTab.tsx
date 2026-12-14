@@ -8,7 +8,7 @@ import {
   Typography,
 } from '@material-ui/core';
 import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
-import { getCompoundEntityRef } from '@backstage/catalog-model';
+import { Entity, getCompoundEntityRef } from '@backstage/catalog-model';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
@@ -26,10 +26,22 @@ const TAG_ANNOTATIONS = [
   'aws.amazon.com/cost-insights-cost-categories',
 ];
 
+// A business app is the System in the default namespace that carries its
+// name, and cost rows are keyed by that name. A piece of the app, such as the
+// <app>-back Component, has no row of its own.
+function isAppSystem(entity: Entity): boolean {
+  return (
+    entity.kind.toLocaleLowerCase('en-US') === 'system' &&
+    (entity.metadata.namespace ?? 'default').toLocaleLowerCase('en-US') ===
+      'default'
+  );
+}
+
 // The whole Costs tab. The month card runs on the platform cluster, so it and
 // the in-cluster card need the label selector; the AWS card needs a tag.
-// The month card is for the app's owners; the technical cards read routes
-// behind the cost read permission, so only its holders see them.
+// The month card is for the app's owners, on the app's System; the technical
+// cards read routes behind the cost read permission, so only its holders see
+// them.
 export const EntityAppCostContent: FC = () => {
   const { entity } = useEntity();
   const { t } = useTranslationRef(costInsightsTranslationRef);
@@ -60,7 +72,7 @@ export const EntityAppCostContent: FC = () => {
 
   return (
     <>
-      {hasLabelSelector && (
+      {hasLabelSelector && isAppSystem(entity) && (
         <AppCostMonthCard
           entityRef={getCompoundEntityRef(entity)}
           app={entity.metadata.name}

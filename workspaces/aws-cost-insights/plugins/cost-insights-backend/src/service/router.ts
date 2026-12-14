@@ -50,6 +50,16 @@ export interface RouterOptions {
   costPerApp?: CostPerAppSource;
 }
 
+// A business app is the System in the default namespace that carries its
+// name. Cost rows are keyed by that name alone, so an owner of an entity of
+// another kind or namespace with the same name must not read them.
+function isAppSystem(entityRef: CompoundEntityRef): boolean {
+  return (
+    entityRef.kind.toLocaleLowerCase('en-US') === 'system' &&
+    entityRef.namespace.toLocaleLowerCase('en-US') === 'default'
+  );
+}
+
 function isUser(credentials: BackstageCredentials): boolean {
   const principal = credentials.principal as { type?: unknown } | undefined;
   return principal?.type === 'user';
@@ -112,8 +122,8 @@ export async function createRouter(
   // response — a cache hit must never bypass authorization. Mounting on
   // '/v1' also structurally excludes /health, which stays unauthenticated.
   //
-  // Without the permission, a user may still read the owner route of an
-  // entity they own. Every other /v1 route, including the admin table and
+  // Without the permission, a user may still read the owner route of an app
+  // System they own. Every other /v1 route, including the admin table and
   // the tag-filtered /v1/entity route, stays behind the permission: an owner
   // can edit the tags in their own catalog-info.
   async function authorizeV1(request: express.Request): Promise<void> {
@@ -129,6 +139,7 @@ export async function createRouter(
     const entityRef = ownerRouteEntityRef(request.path);
     if (
       entityRef &&
+      isAppSystem(entityRef) &&
       (await callerOwnsEntity({ catalog, userInfo, credentials, entityRef }))
     ) {
       return;

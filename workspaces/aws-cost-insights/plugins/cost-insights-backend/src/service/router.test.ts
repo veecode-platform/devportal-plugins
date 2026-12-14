@@ -61,15 +61,26 @@ function buildPrimedCache(body: unknown): {
   return { cache, get };
 }
 
-// app-a belongs to the team-a group; the mock caller is user:default/mock.
-const APP_A: Entity = {
-  apiVersion: 'backstage.io/v1alpha1',
-  kind: 'Component',
-  metadata: { name: 'app-a', namespace: 'default' },
-  relations: [{ type: RELATION_OWNED_BY, targetRef: 'group:default/team-a' }],
-};
+// The app-a System belongs to the team-a group; the mock caller is
+// user:default/mock. team-a also owns an API and a System elsewhere with the
+// same name, and team-b owns a Component with it.
+function ownedBy(kind: string, namespace: string, owner: string): Entity {
+  return {
+    apiVersion: 'backstage.io/v1alpha1',
+    kind,
+    metadata: { name: 'app-a', namespace },
+    relations: [{ type: RELATION_OWNED_BY, targetRef: owner }],
+  };
+}
 
-const OWNER_ROUTE = '/v1/cost-per-app/entity/default/component/app-a';
+const CATALOG: Entity[] = [
+  ownedBy('System', 'default', 'group:default/team-a'),
+  ownedBy('API', 'default', 'group:default/team-a'),
+  ownedBy('System', 'other-ns', 'group:default/team-a'),
+  ownedBy('Component', 'default', 'group:default/team-b'),
+];
+
+const OWNER_ROUTE = '/v1/cost-per-app/entity/default/system/app-a';
 
 // The caller's ownership claims: in team-a, the owner of app-a, or not.
 const OWNER = mockServices.userInfo({
@@ -109,7 +120,7 @@ async function buildApp(options: {
     config,
     rootConfig: new ConfigReader({}),
     permissions: options.permissions,
-    catalog: catalogServiceMock({ entities: [APP_A] }),
+    catalog: catalogServiceMock({ entities: CATALOG }),
     userInfo: options.userInfo ?? NOT_OWNER,
     costPerApp: options.costPerApp,
   });
@@ -385,7 +396,7 @@ describe('createRouter', () => {
       });
 
       const response = await request(app).get(
-        '/v1/cost-per-app/entity/default/component/app-b?month=2026-11',
+        '/v1/cost-per-app/entity/default/system/app-b?month=2026-11',
       );
 
       expect(response.status).toEqual(403);
@@ -405,6 +416,55 @@ describe('createRouter', () => {
 
       expect(response.status).toEqual(403);
       expect(costPerApp.getReport).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 to an owner without the permission of an entity of another kind with the app name', async () => {
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        costPerApp,
+      });
+
+      const response = await request(app).get(
+        '/v1/cost-per-app/entity/default/api/app-a?month=2026-11',
+      );
+
+      expect(response.status).toEqual(403);
+      expect(costPerApp.getReport).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 to an owner without the permission of a System in another namespace with the app name', async () => {
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        costPerApp,
+      });
+
+      const response = await request(app).get(
+        '/v1/cost-per-app/entity/other-ns/system/app-a?month=2026-11',
+      );
+
+      expect(response.status).toEqual(403);
+      expect(costPerApp.getReport).not.toHaveBeenCalled();
+    });
+
+    it('returns 200 to a caller with the permission for an entity of any kind', async () => {
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        userInfo: NOT_OWNER,
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(
+        '/v1/cost-per-app/entity/default/component/app-a?month=2026-11',
+      );
+
+      expect(response.status).toEqual(200);
+      expect(response.body.app).toEqual('app-a');
     });
 
     it('returns 200 to a caller with the permission who does not own the entity', async () => {

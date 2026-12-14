@@ -171,10 +171,14 @@ const sampleAwsCost = {
   },
 };
 
-function entityWith(annotations: Record<string, string>): Entity {
+// The app's System by default, as the platform registers a business app.
+function entityWith(
+  annotations: Record<string, string>,
+  kind = 'System',
+): Entity {
   return {
     apiVersion: 'backstage.io/v1alpha1',
-    kind: 'Component',
+    kind,
     metadata: { name: 'sample-app', annotations },
   };
 }
@@ -284,7 +288,7 @@ describe('EntityAppCostContent', () => {
 
     expect(await screen.findByText('$25.00')).toBeInTheDocument();
     expect(fetchApi.fetch).toHaveBeenCalledWith(
-      `${COST_BASE}/v1/cost-per-app/entity/default/Component/sample-app?month=2026-11`,
+      `${COST_BASE}/v1/cost-per-app/entity/default/System/sample-app?month=2026-11`,
     );
   });
 
@@ -504,5 +508,21 @@ describe('EntityAppCostContent', () => {
     expect(
       screen.queryByRole('button', { name: /Technical details/ }),
     ).toBeNull();
+  });
+
+  it('shows no month card on a piece of the app, and asks no cost per app', async () => {
+    const fetchApi = renderFor(
+      entityWith({ [LABEL_SELECTOR]: 'app=sample-app-back' }, 'Component'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Technical details/ }));
+
+    expect(await screen.findByText(CLUSTER_TITLE)).toBeInTheDocument();
+    expect(screen.queryByText(/Cost of/)).toBeNull();
+    expect(
+      fetchApi.fetch.mock.calls.some(([url]) =>
+        String(url).includes('cost-per-app'),
+      ),
+    ).toBe(false);
   });
 });
