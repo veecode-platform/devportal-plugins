@@ -24,6 +24,7 @@ import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { NotAllowedError } from '@backstage/errors';
 import { costInsightsAwsReadPermission } from '@aws/cost-insights-plugin-for-backstage-common';
 import { CostInsightsCache } from '../cache';
+import { createCostPerAppRouter, CostPerAppSource } from '../costPerApp/router';
 import { CostInsightsAwsConfig } from '../config';
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import { Config } from '@backstage/config';
@@ -36,6 +37,7 @@ export interface RouterOptions {
   config: CostInsightsAwsConfig;
   rootConfig: Config;
   permissions: PermissionsService;
+  costPerApp?: CostPerAppSource;
 }
 
 export async function createRouter(
@@ -49,6 +51,7 @@ export async function createRouter(
     httpAuth,
     rootConfig,
     permissions,
+    costPerApp,
   } = options;
 
   const router = Router();
@@ -64,10 +67,9 @@ export async function createRouter(
     httpAuth
       .credentials(request)
       .then(credentials =>
-        permissions.authorize(
-          [{ permission: costInsightsAwsReadPermission }],
-          { credentials },
-        ),
+        permissions.authorize([{ permission: costInsightsAwsReadPermission }], {
+          credentials,
+        }),
       )
       .then(([decision]) => {
         if (decision.result === AuthorizeResult.DENY) {
@@ -92,7 +94,8 @@ export async function createRouter(
           } else {
             const originalJson = res.json;
             res.json = data => {
-              if (cacheClient) {
+              // Only successful responses are cached; an error must be retried, not served for a day.
+              if (cacheClient && res.statusCode < 400) {
                 cacheClient.set(cacheKey, JSON.stringify(data));
               }
               return originalJson.call(res, data);
@@ -102,6 +105,10 @@ export async function createRouter(
         });
       }
     });
+  }
+
+  if (costPerApp) {
+    router.use(createCostPerAppRouter({ source: costPerApp }));
   }
 
   router.get(

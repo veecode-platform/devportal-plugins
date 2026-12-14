@@ -1,0 +1,76 @@
+export interface Config {
+  aws?: {
+    /** Cost insights settings; the per-app cost keys are declared here. */
+    costInsights?: {
+      /** OpenCost, read by the backend for cluster cost per app. */
+      opencost?: {
+        /**
+         * Base URL of the OpenCost API, reachable from the backend.
+         * @visibility backend
+         */
+        baseUrl?: string;
+        /**
+         * Label whose value names the app on each pod.
+         * @visibility backend
+         */
+        labelKey?: string;
+        /**
+         * Namespaces of the platform itself, divided among apps by weight.
+         * @visibility backend
+         */
+        platformNamespaces?: string[];
+      };
+      /**
+       * Thanos Query, read by the backend for database and volume usage.
+       */
+      thanos?: {
+        /**
+         * Base URL of the Thanos Query API, reachable from the backend.
+         * @visibility backend
+         */
+        baseUrl?: string;
+      };
+      /** Usage rules for splitting database and file costs. */
+      usage?: {
+        /**
+         * Environments whose databases and namespaces belong to an app.
+         * @visibility backend
+         */
+        environments?: string[];
+        /**
+         * Storage class of the EFS volumes measured per app.
+         * @visibility backend
+         */
+        volumeStorageClass?: string;
+        /**
+         * vCPUs of the database server that hosts the app databases. Without it
+         * the database line is unavailable.
+         * @visibility backend
+         */
+        databaseVcpus?: number;
+        /**
+         * What happens to the database server's unused capacity. "platform" leaves
+         * it in Unassigned; "share" divides it among apps by their used server cost.
+         * Default: platform.
+         * @visibility backend
+         */
+        databaseIdle?: 'share' | 'platform';
+        /**
+         * Prometheus label matchers, such as job="name", that limit the database
+         * load and size queries to the exporter of the apps' database server.
+         * Empty matches every series.
+         * @visibility backend
+         */
+        databaseMetricSelector?: string;
+      };
+      /** Cost Explorer settings used by the per-app table. */
+      costExplorer?: {
+        /**
+         * AWS service names whose cost is divided among apps by weight.
+         * @visibility backend
+         */
+        sharedServices?: string[];
+      };
+    };
+  };
+}

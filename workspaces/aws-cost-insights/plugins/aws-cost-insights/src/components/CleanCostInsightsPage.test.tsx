@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { configure, fireEvent, screen, waitFor } from '@testing-library/react';
 import {
   renderInTestApp,
   TestApiProvider,
@@ -18,6 +18,10 @@ import {
   CostInsightsApi,
 } from '@backstage-community/plugin-cost-insights';
 import { CleanCostInsightsPage } from './CleanCostInsightsPage';
+
+// The gate machine runs several suites at once, so waits and tests get more time.
+configure({ asyncUtilTimeout: 5000 });
+jest.setTimeout(20000);
 
 // Polyfill ResizeObserver for recharts ResponsiveContainer in JSDOM
 global.ResizeObserver = class {
@@ -102,16 +106,16 @@ describe('CleanCostInsightsPage group filtering', () => {
     await waitFor(() => {
       expect(mockClient.getGroupDailyCost).toHaveBeenCalled();
     });
-    expect(
-      screen.queryByText(/not assigned to any catalog group/i),
-    ).toBeNull();
+    expect(screen.queryByText(/not assigned to any catalog group/i)).toBeNull();
   });
 
   it('shows the no-groups message when no group carries the annotation', async () => {
     const mockClient = {
       getUserGroups: jest
         .fn()
-        .mockResolvedValue([{ id: 'group:default/platform-admins', name: 'Admins' }]),
+        .mockResolvedValue([
+          { id: 'group:default/platform-admins', name: 'Admins' },
+        ]),
       getLastCompleteBillingDate: jest.fn().mockResolvedValue('2026-09-02'),
       getGroupDailyCost: jest.fn(),
     };

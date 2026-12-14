@@ -20,6 +20,8 @@ import { readCostInsightsAwsConfig } from './config';
 import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { createGetTrailingCostsAction } from './actions';
 import { costInsightsAwsPermissions } from '@aws/cost-insights-plugin-for-backstage-common';
+import { DefaultAwsCredentialsManager } from '@backstage/integration-aws-node';
+import { createCostPerAppSourceFromConfig } from './costPerApp/wiring';
 
 export const costInsightsAwsPlugin = createBackendPlugin({
   pluginId: 'cost-insights-aws',
@@ -51,6 +53,11 @@ export const costInsightsAwsPlugin = createBackendPlugin({
 
         permissionsRegistry.addPermissions(costInsightsAwsPermissions);
 
+        const costPerApp = await createCostPerAppSourceFromConfig(
+          pluginConfig,
+          DefaultAwsCredentialsManager.fromConfig(config),
+        );
+
         httpRouter.use(
           await createRouter({
             logger,
@@ -60,6 +67,7 @@ export const costInsightsAwsPlugin = createBackendPlugin({
             config: pluginConfig,
             rootConfig: config,
             permissions,
+            costPerApp,
           }),
         );
         httpRouter.addAuthPolicy({

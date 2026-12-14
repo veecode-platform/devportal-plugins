@@ -23,6 +23,9 @@ import {
 import { createRouter } from './router';
 import { CostInsightsAwsService } from './types';
 import { readCostInsightsAwsConfig } from '../config';
+import { buildCostPerApp } from '../costPerApp/costPerApp';
+import { fixtureInputs } from '../costPerApp/fixtures';
+import { CostPerAppSource } from '../costPerApp/router';
 
 const mockCostInsightsAwsService: jest.Mocked<CostInsightsAwsService> = {
   getCatalogEntityRangeCost: jest.fn(),
@@ -57,6 +60,7 @@ function buildPrimedCache(body: unknown): {
 async function buildApp(options: {
   permissions: PermissionsService;
   cacheEnable?: boolean;
+  costPerApp?: CostPerAppSource;
   cache?: CacheService;
 }): Promise<express.Express> {
   const config = readCostInsightsAwsConfig(
@@ -79,6 +83,7 @@ async function buildApp(options: {
     config,
     rootConfig: new ConfigReader({}),
     permissions: options.permissions,
+    costPerApp: options.costPerApp,
   });
 
   return express().use(router);
@@ -180,8 +185,14 @@ describe('createRouter', () => {
     });
 
     it('returns 200 with the org-wide cost when allowed', async () => {
-      const orgCost = { id: 'org', aggregation: [], change: { ratio: 0, amount: 0 } };
-      mockCostInsightsAwsService.getOrgDailyCost.mockResolvedValue(orgCost as any);
+      const orgCost = {
+        id: 'org',
+        aggregation: [],
+        change: { ratio: 0, amount: 0 },
+      };
+      mockCostInsightsAwsService.getOrgDailyCost.mockResolvedValue(
+        orgCost as any,
+      );
 
       const app = await buildApp({
         permissions: mockServices.permissions({
@@ -196,6 +207,103 @@ describe('createRouter', () => {
       expect(mockCostInsightsAwsService.getOrgDailyCost).toHaveBeenCalledWith(
         expect.objectContaining({ intervals: 'R2/P30D/2024-01-31' }),
       );
+    });
+  });
+
+  describe('response cache', () => {
+    function buildCacheWithSpy() {
+      const set = jest.fn().mockResolvedValue(undefined);
+      const cache = mockServices.cache.mock({
+        withOptions: jest.fn().mockReturnValue({
+          get: jest.fn().mockResolvedValue(undefined),
+          set,
+          delete: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+      return { cache, set };
+    }
+
+    it('stores a successful response', async () => {
+      const { cache, set } = buildCacheWithSpy();
+      const orgCost = {
+        id: 'org',
+        aggregation: [],
+        change: { ratio: 0, amount: 0 },
+      };
+      mockCostInsightsAwsService.getOrgDailyCost.mockResolvedValue(
+        orgCost as any,
+      );
+
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        cacheEnable: true,
+        cache,
+      });
+
+      const response = await request(app).get('/v1/org/R2%2FP30D%2F2024-01-31');
+
+      expect(response.status).toEqual(200);
+      expect(set).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not store an error response', async () => {
+      const { cache, set } = buildCacheWithSpy();
+
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        cacheEnable: true,
+        cache,
+      });
+
+      const response = await request(app).get(
+        '/v1/project/not-an-account/R2%2FP30D%2F2024-01-31',
+      );
+
+      expect(response.status).toEqual(400);
+      expect(set).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET /v1/cost-per-app', () => {
+    it('is gated by the cost read permission like the other routes', async () => {
+      const getReport = jest
+        .fn()
+        .mockResolvedValue(buildCostPerApp(fixtureInputs()));
+
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.DENY,
+        }),
+        costPerApp: { getReport },
+      });
+
+      const response = await request(app).get('/v1/cost-per-app?month=2026-11');
+
+      expect(response.status).toEqual(403);
+      expect(getReport).not.toHaveBeenCalled();
+    });
+
+    it('returns the admin table when the permission is granted', async () => {
+      const getReport = jest
+        .fn()
+        .mockResolvedValue(buildCostPerApp(fixtureInputs()));
+
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        costPerApp: { getReport },
+      });
+
+      const response = await request(app).get('/v1/cost-per-app?month=2026-11');
+
+      expect(response.status).toEqual(200);
+      expect(response.body.bill).toEqual(100);
+      expect(getReport).toHaveBeenCalledWith('2026-11');
     });
   });
 });

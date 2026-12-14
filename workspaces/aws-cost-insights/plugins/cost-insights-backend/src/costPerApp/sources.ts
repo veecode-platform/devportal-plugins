@@ -1,0 +1,457 @@
+/**
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import {
+  CostExplorerClient,
+  Dimension,
+  GetCostAndUsageCommand,
+  GetCostAndUsageCommandOutput,
+  Granularity,
+  GroupDefinitionType,
+} from '@aws-sdk/client-cost-explorer';
+import { CostInsightsAwsConfigCostPerApp } from '../config/types';
+import { Micros, sumMicros, toMicros } from './allocate';
+import { buildCostPerApp, CostInputs } from './costPerApp';
+import { DATABASE_LOAD, databaseLoadQuery } from './databaseLoad';
+import { DatabaseServerSplit, splitDatabaseServer } from './databaseServer';
+import { CostPerAppSource, CostSourceError, CostSourceName } from './router';
+
+const RDS_SERVICE = 'Amazon Relational Database Service';
+const EFS_SERVICE = 'Amazon Elastic File System';
+const RESERVED_NAMESPACE_PREFIX = 'apps';
+
+export type JsonGetter = (
+  url: string,
+  source: CostSourceName,
+) => Promise<unknown>;
+
+export type CostPerAppDeps = {
+  config: CostInsightsAwsConfigCostPerApp;
+  costMetric: string;
+  accountId?: string;
+  costExplorer: Pick<CostExplorerClient, 'send'>;
+  /** Epoch milliseconds for "now"; a month still in progress is measured up to this hour. */
+  now?: () => number;
+};
+
+export async function getJson(
+  url: string,
+  source: CostSourceName,
+): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new CostSourceError(source, `${source} inacessível`);
+  }
+  if (!response.ok) {
+    throw new CostSourceError(source, `${source} respondeu ${response.status}`);
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new CostSourceError(source, `${source} devolveu um corpo inválido`);
+  }
+}
+
+function requireUrl(value: string | undefined, source: CostSourceName): string {
+  if (!value) {
+    throw new CostSourceError(source, `${source} sem endereço configurado`);
+  }
+  return value.replace(/\/$/, '');
+}
+
+export type MonthWindow = {
+  start: string;
+  end: string;
+  days: number;
+  startEpochSeconds: number;
+  endEpochSeconds: number;
+};
+
+function isoDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** A calendar month, from its first day up to, not including, the next month. */
+export function monthWindow(month: string): MonthWindow {
+  const [yearText, monthText] = month.split('-');
+  const monthIndex = Number(monthText) - 1;
+  const start = new Date(Date.UTC(Number(yearText), monthIndex, 1));
+  const end = new Date(Date.UTC(Number(yearText), monthIndex + 1, 1));
+  return {
+    start: isoDay(start),
+    end: isoDay(end),
+    days: (end.getTime() - start.getTime()) / 86_400_000,
+    startEpochSeconds: start.getTime() / 1000,
+    endEpochSeconds: end.getTime() / 1000,
+  };
+}
+
+/** Whole hours of the month that have passed by now; a month that has ended is all of its hours. */
+export function hoursMeasured(window: MonthWindow, nowMs: number): number {
+  const passed =
+    Math.min(window.endEpochSeconds, nowMs / 1000) - window.startEpochSeconds;
+  return Math.max(0, Math.floor(passed / DATABASE_LOAD.hourSeconds));
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function environmentsPattern(environments: readonly string[]): string {
+  return environments.map(escapeRegExp).join('|');
+}
+
+/** The app is the part before _<environment>, as in the database naming rule. */
+export function appFromDatabase(
+  datname: string,
+  environments: readonly string[],
+): string | undefined {
+  const pattern = new RegExp(
+    `^([a-z][a-z0-9-]{1,32}[a-z0-9])_(${environmentsPattern(environments)})$`,
+  );
+  return pattern.exec(datname)?.[1];
+}
+
+/** The app is the part before -<environment>; the shared apps namespace names no app. */
+export function appFromNamespace(
+  namespace: string,
+  environments: readonly string[],
+): string | undefined {
+  const app = new RegExp(`^(.+)-(${environmentsPattern(environments)})$`).exec(
+    namespace,
+  )?.[1];
+  return app && app !== RESERVED_NAMESPACE_PREFIX ? app : undefined;
+}
+
+type OpenCostBody = {
+  data?: Array<Record<string, { totalCost?: number } | undefined>>;
+};
+
+/** Cost per label value, or per namespace, for the month. Keys starting with __ are OpenCost's own buckets. */
+export async function openCostTotals(
+  getter: JsonGetter,
+  baseUrl: string,
+  window: MonthWindow,
+  aggregate: string,
+  shareIdle: boolean,
+): Promise<Record<string, number>> {
+  const query = new URLSearchParams({
+    window: `${window.start}T00:00:00Z,${window.end}T00:00:00Z`,
+    aggregate,
+    accumulate: 'true',
+    shareIdle: String(shareIdle),
+  });
+  if (shareIdle) {
+    // OpenCost shares idle cost only when idle is part of the allocation.
+    query.set('includeIdle', 'true');
+  }
+  const body = (await getter(
+    `${baseUrl}/allocation/compute?${query.toString()}`,
+    'opencost',
+  )) as OpenCostBody;
+  const allocations = body?.data?.[0];
+  if (!allocations || typeof allocations !== 'object') {
+    throw new CostSourceError('opencost', 'OpenCost sem alocações no período');
+  }
+  return Object.fromEntries(
+    Object.entries(allocations).map(([key, value]) => [
+      key,
+      value?.totalCost ?? 0,
+    ]),
+  );
+}
+
+export type ThanosSample = { labels: Record<string, string>; value: number };
+
+type ThanosBody = {
+  status?: string;
+  data?: {
+    result?: Array<{ metric: Record<string, string>; value: [number, string] }>;
+  };
+};
+
+export async function thanosInstant(
+  getter: JsonGetter,
+  baseUrl: string,
+  query: string,
+  endEpochSeconds: number,
+): Promise<ThanosSample[]> {
+  const params = new URLSearchParams({
+    query,
+    time: String(endEpochSeconds),
+  });
+  const body = (await getter(
+    `${baseUrl}/api/v1/query?${params.toString()}`,
+    'thanos',
+  )) as ThanosBody;
+  const result = body?.data?.result;
+  if (body?.status !== 'success' || !result) {
+    throw new CostSourceError('thanos', 'Thanos sem resultado de consulta');
+  }
+  return result.map(sample => ({
+    labels: sample.metric,
+    value: Number(sample.value[1]),
+  }));
+}
+
+export type ThanosSeries = {
+  labels: Record<string, string>;
+  /** Timestamp in epoch seconds, and the value at that timestamp. */
+  points: Array<[number, number]>;
+};
+
+type ThanosRangeBody = {
+  status?: string;
+  data?: {
+    result?: Array<{
+      metric: Record<string, string>;
+      values?: Array<[number, string]>;
+    }>;
+  };
+};
+
+/** One series per label set, with a point at each step from start to end, both in epoch seconds. */
+export async function thanosRange(
+  getter: JsonGetter,
+  baseUrl: string,
+  query: string,
+  startEpochSeconds: number,
+  endEpochSeconds: number,
+  stepSeconds: number,
+): Promise<ThanosSeries[]> {
+  const params = new URLSearchParams({
+    query,
+    start: String(startEpochSeconds),
+    end: String(endEpochSeconds),
+    step: String(stepSeconds),
+  });
+  const body = (await getter(
+    `${baseUrl}/api/v1/query_range?${params.toString()}`,
+    'thanos',
+  )) as ThanosRangeBody;
+  const result = body?.data?.result;
+  if (body?.status !== 'success' || !result) {
+    throw new CostSourceError('thanos', 'Thanos sem resultado de consulta');
+  }
+  return result.map(series => ({
+    labels: series.metric,
+    points: (series.values ?? []).map(
+      ([timestamp, value]): [number, number] => [
+        Number(timestamp),
+        Number(value),
+      ],
+    ),
+  }));
+}
+
+export type BillLine = { service: string; usageType: string; amount: Micros };
+
+/** The month's bill for the account, by service and usage type. */
+export async function billLines(
+  costExplorer: Pick<CostExplorerClient, 'send'>,
+  window: MonthWindow,
+  costMetric: string,
+  accountId: string | undefined,
+): Promise<BillLine[]> {
+  let response: GetCostAndUsageCommandOutput;
+  try {
+    response = await costExplorer.send(
+      new GetCostAndUsageCommand({
+        TimePeriod: { Start: window.start, End: window.end },
+        Granularity: Granularity.MONTHLY,
+        Metrics: [costMetric],
+        GroupBy: [
+          { Type: GroupDefinitionType.DIMENSION, Key: 'SERVICE' },
+          { Type: GroupDefinitionType.DIMENSION, Key: 'USAGE_TYPE' },
+        ],
+        Filter: accountId
+          ? {
+              Dimensions: {
+                Key: Dimension.LINKED_ACCOUNT,
+                Values: [accountId],
+              },
+            }
+          : undefined,
+      }),
+    );
+  } catch {
+    throw new CostSourceError('aws-bill', 'Cost Explorer indisponível');
+  }
+
+  const lines: BillLine[] = [];
+  for (const result of response.ResultsByTime ?? []) {
+    for (const group of result.Groups ?? []) {
+      const [service = '', usageType = ''] = group.Keys ?? [];
+      const amount = Number(group.Metrics?.[costMetric]?.Amount ?? 0);
+      lines.push({ service, usageType, amount: toMicros(amount) });
+    }
+  }
+  return lines;
+}
+
+function sumLines(
+  lines: BillLine[],
+  keep: (line: BillLine) => boolean,
+): Micros {
+  return sumMicros(lines.filter(keep).map(line => line.amount));
+}
+
+function sumByApp(
+  samples: ThanosSample[],
+  appOf: (labels: Record<string, string>) => string | undefined,
+): Record<string, number> {
+  const totals: Record<string, number> = {};
+  for (const sample of samples) {
+    const app = appOf(sample.labels);
+    if (app) {
+      totals[app] = (totals[app] ?? 0) + sample.value;
+    }
+  }
+  return totals;
+}
+
+function appTotals(totals: Record<string, number>): Record<string, Micros> {
+  return Object.fromEntries(
+    Object.entries(totals)
+      .filter(([key]) => !key.startsWith('__'))
+      .map(([key, usd]): [string, Micros] => [key, toMicros(usd)]),
+  );
+}
+
+export async function fetchCostInputs(
+  deps: CostPerAppDeps,
+  month: string,
+  getter: JsonGetter = getJson,
+): Promise<CostInputs> {
+  const { config } = deps;
+  const window = monthWindow(month);
+  const openCostUrl = requireUrl(config.opencostBaseUrl, 'opencost');
+  const thanosUrl = requireUrl(config.thanosBaseUrl, 'thanos');
+  const labelAggregate = `label:${config.opencostLabelKey}`;
+  const datnameSelector = `^[a-z][a-z0-9-]{1,32}[a-z0-9]_(${environmentsPattern(
+    config.environments,
+  )})$`;
+  const days = `${window.days}d`;
+  const hours = hoursMeasured(window, deps.now?.() ?? Date.now());
+  const { hourSeconds } = DATABASE_LOAD;
+  const monthStart = window.startEpochSeconds;
+  const serverSelector = config.databaseMetricSelector;
+  const sizeMatchers = [`datname=~"${datnameSelector}"`, serverSelector]
+    .filter(matcher => matcher !== '')
+    .join(', ');
+
+  const [direct, withIdle, namespaces, lines, dbSize, dbLoad, volumeBytes] =
+    await Promise.all([
+      openCostTotals(getter, openCostUrl, window, labelAggregate, false),
+      openCostTotals(getter, openCostUrl, window, labelAggregate, true),
+      openCostTotals(getter, openCostUrl, window, 'namespace', false),
+      billLines(deps.costExplorer, window, deps.costMetric, deps.accountId),
+      thanosInstant(
+        getter,
+        thanosUrl,
+        `avg_over_time(pg_database_size_bytes{${sizeMatchers}}[${days}])`,
+        window.endEpochSeconds,
+      ),
+      hours === 0
+        ? Promise.resolve<ThanosSeries[]>([])
+        : thanosRange(
+            getter,
+            thanosUrl,
+            databaseLoadQuery(serverSelector),
+            monthStart + hourSeconds,
+            monthStart + hours * hourSeconds,
+            hourSeconds,
+          ),
+      thanosInstant(
+        getter,
+        thanosUrl,
+        `avg_over_time((max by (namespace) (kubelet_volume_stats_used_bytes * on (namespace, persistentvolumeclaim) kube_persistentvolumeclaim_info{storageclass="${config.volumeStorageClass}"}))[${days}:1h])`,
+        window.endEpochSeconds,
+      ),
+    ]);
+
+  const platformUsd = config.platformNamespaces.reduce(
+    (sum, namespace) => sum + (namespaces[namespace] ?? 0),
+    0,
+  );
+
+  const sizeBytes = sumByApp(dbSize, labels =>
+    appFromDatabase(labels.datname ?? '', config.environments),
+  );
+  const bytes = sumByApp(volumeBytes, labels =>
+    appFromNamespace(labels.namespace ?? '', config.environments),
+  );
+
+  const rdsTotal = sumLines(lines, line => line.service === RDS_SERVICE);
+  const rdsInstance = sumLines(
+    lines,
+    line =>
+      line.service === RDS_SERVICE && line.usageType.includes('InstanceUsage'),
+  );
+
+  // The point at each hour's end covers the hour before it, so the first
+  // point of the month is the hour after its start.
+  const samples = dbLoad.flatMap(series => {
+    const datname = series.labels[DATABASE_LOAD.datnameLabel] ?? '';
+    return series.points.map(([timestamp, sessions]) => ({
+      datname,
+      hour: Math.round((timestamp - monthStart) / hourSeconds) - 1,
+      sessions,
+    }));
+  });
+
+  let server: DatabaseServerSplit | null = null;
+  if (config.databaseVcpus !== undefined && dbSize.length > 0) {
+    server = splitDatabaseServer({
+      hours,
+      vcpus: config.databaseVcpus,
+      instanceCost: rdsInstance,
+      samples,
+      appOf: datname => appFromDatabase(datname, config.environments),
+    });
+  }
+
+  return {
+    billTotal: sumMicros(lines.map(line => line.amount)),
+    clusterDirect: appTotals(direct),
+    clusterWithIdle: appTotals(withIdle),
+    platformServices: toMicros(platformUsd),
+    database: {
+      instance: rdsInstance,
+      storage: (rdsTotal - rdsInstance) as Micros,
+      server,
+      sizeBytes,
+      idleRule: config.databaseIdle,
+    },
+    files: {
+      available: volumeBytes.length > 0,
+      total: sumLines(lines, line => line.service === EFS_SERVICE),
+      weights: bytes,
+    },
+    sharedAws: sumLines(lines, line =>
+      config.sharedServices.includes(line.service),
+    ),
+  };
+}
+
+export function createCostPerAppSource(
+  deps: CostPerAppDeps,
+  getter: JsonGetter = getJson,
+): CostPerAppSource {
+  return {
+    getReport: async month =>
+      buildCostPerApp(await fetchCostInputs(deps, month, getter)),
+  };
+}

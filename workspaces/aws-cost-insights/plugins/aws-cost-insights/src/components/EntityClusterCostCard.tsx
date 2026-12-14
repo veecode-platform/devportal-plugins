@@ -1,40 +1,50 @@
-import React, { useState, useEffect } from 'react';
+import { FC, useState, useEffect } from 'react';
 import {
+  Box,
+  ButtonBase,
   Card,
   CardContent,
-  Typography,
-  Box,
   CircularProgress,
-  Chip,
+  LinearProgress,
   Table,
+  TableBody,
+  TableCell,
   TableHead,
   TableRow,
-  TableCell,
-  TableBody,
-  LinearProgress,
+  Tooltip,
+  Typography,
 } from '@material-ui/core';
 import Alert from '@material-ui/lab/Alert';
 import StorageIcon from '@material-ui/icons/Storage';
-import { useApi, discoveryApiRef, fetchApiRef } from '@backstage/core-plugin-api';
+import {
+  useApi,
+  discoveryApiRef,
+  fetchApiRef,
+} from '@backstage/core-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../translations';
 import {
   clusterAggregate,
-  clusterMonthlyProjection,
   CLUSTER_WINDOW,
   fetchOpenCostAllocations,
   findClusterAllocation,
   OpenCostAllocation,
 } from '../api/OpenCostClient';
 
-export const EntityClusterCostCard: React.FC = () => {
+function usd(value: number | undefined): string {
+  return typeof value === 'number' ? `$${value.toFixed(2)}` : '—';
+}
+
+export const EntityClusterCostCard: FC = () => {
   const { entity } = useEntity();
   const discoveryApi = useApi(discoveryApiRef);
   const fetchApi = useApi(fetchApiRef);
   const { t } = useTranslationRef(costInsightsTranslationRef);
 
-  const [clusterCost, setClusterCost] = useState<OpenCostAllocation | null>(null);
+  const [clusterCost, setClusterCost] = useState<OpenCostAllocation | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,31 +78,25 @@ export const EntityClusterCostCard: React.FC = () => {
     };
   }, [discoveryApi, fetchApi, entity, t]);
 
-  const efficiency =
-    (clusterCost?.totalEfficiency || clusterCost?.cpuEfficiency || 0) * 100;
+  // The cluster answer is not validated on arrival, so a missing figure shows a
+  // dash and never a zero.
+  const efficiency = clusterCost?.totalEfficiency ?? clusterCost?.cpuEfficiency;
+  const efficiencyPercent = efficiency === undefined ? null : efficiency * 100;
 
   return (
     <Box mt={3}>
       <Card variant="outlined">
         <CardContent>
-          <Box
-            display="flex"
-            justifyContent="space-between"
-            alignItems="center"
-            mb={2}
-          >
-            <Box display="flex" alignItems="center">
-              <StorageIcon color="primary" style={{ marginRight: 8 }} />
-              <div>
-                <Typography variant="h6" color="textPrimary">
-                  {t('clusterCard.title')}
-                </Typography>
-                <Typography variant="body2" color="textSecondary">
-                  {t('clusterCard.subtitle')}
-                </Typography>
-              </div>
-            </Box>
-            <Chip label={t('clusterCard.badge')} color="primary" size="small" />
+          <Box display="flex" alignItems="center" mb={2}>
+            <StorageIcon color="primary" style={{ marginRight: 8 }} />
+            <div>
+              <Typography variant="h6" color="textPrimary">
+                {t('clusterCard.title')}
+              </Typography>
+              <Typography variant="body2" color="textSecondary">
+                {t('clusterCard.subtitle')}
+              </Typography>
+            </div>
           </Box>
 
           {error ? (
@@ -107,34 +111,65 @@ export const EntityClusterCostCard: React.FC = () => {
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell><strong>{t('clusterCard.workloadHeader')}</strong></TableCell>
-                  <TableCell align="right"><strong>{t('entityClusterCard.cpuCostHeader')}</strong></TableCell>
-                  <TableCell align="right"><strong>{t('entityClusterCard.ramCostHeader')}</strong></TableCell>
-                  <TableCell align="right"><strong>{t('entityClusterCard.totalHeader')}</strong></TableCell>
-                  <TableCell align="right"><strong>{t('clusterCard.monthlyProjectionHeader')}</strong></TableCell>
-                  <TableCell align="right"><strong>{t('clusterCard.efficiencyHeader')}</strong></TableCell>
+                  <TableCell>
+                    <strong>{t('clusterCard.workloadHeader')}</strong>
+                  </TableCell>
+                  <TableCell align="right">
+                    <strong>{t('entityClusterCard.cpuCostHeader')}</strong>
+                  </TableCell>
+                  <TableCell align="right">
+                    <strong>{t('entityClusterCard.ramCostHeader')}</strong>
+                  </TableCell>
+                  <TableCell align="right">
+                    <strong>{t('entityClusterCard.totalHeader')}</strong>
+                  </TableCell>
+                  <TableCell align="right">
+                    <strong>{t('clusterCard.efficiencyHeader')}</strong>
+                  </TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 <TableRow hover>
                   <TableCell>{clusterCost.name}</TableCell>
-                  <TableCell align="right">${(clusterCost.cpuCost || 0).toFixed(2)}</TableCell>
-                  <TableCell align="right">${(clusterCost.ramCost || 0).toFixed(2)}</TableCell>
-                  <TableCell align="right"><strong>${(clusterCost.totalCost || 0).toFixed(2)}</strong></TableCell>
-                  <TableCell align="right">${clusterMonthlyProjection(clusterCost.totalCost || 0).toFixed(2)}</TableCell>
                   <TableCell align="right">
-                    <Box display="flex" alignItems="center" justifyContent="flex-end">
-                      <Box width={60} mr={1}>
-                        <LinearProgress
-                          variant="determinate"
-                          value={Math.min(efficiency, 100)}
-                          color={efficiency < 20 ? 'secondary' : 'primary'}
-                        />
+                    {usd(clusterCost.cpuCost)}
+                  </TableCell>
+                  <TableCell align="right">
+                    {usd(clusterCost.ramCost)}
+                  </TableCell>
+                  <TableCell align="right">
+                    <strong>{usd(clusterCost.totalCost)}</strong>
+                  </TableCell>
+                  <TableCell align="right">
+                    {efficiencyPercent === null ? (
+                      <Tooltip title={t('clusterCard.efficiencyUnmeasured')}>
+                        <ButtonBase
+                          disableRipple
+                          aria-label={t('clusterCard.efficiencyUnmeasured')}
+                        >
+                          —
+                        </ButtonBase>
+                      </Tooltip>
+                    ) : (
+                      <Box
+                        display="flex"
+                        alignItems="center"
+                        justifyContent="flex-end"
+                      >
+                        <Box width={60} mr={1}>
+                          <LinearProgress
+                            variant="determinate"
+                            value={Math.min(efficiencyPercent, 100)}
+                            color={
+                              efficiencyPercent < 20 ? 'secondary' : 'primary'
+                            }
+                          />
+                        </Box>
+                        <Typography variant="body2" style={{ fontWeight: 600 }}>
+                          {efficiencyPercent.toFixed(1)}%
+                        </Typography>
                       </Box>
-                      <Typography variant="body2" style={{ fontWeight: 600 }}>
-                        {efficiency.toFixed(1)}%
-                      </Typography>
-                    </Box>
+                    )}
                   </TableCell>
                 </TableRow>
               </TableBody>
