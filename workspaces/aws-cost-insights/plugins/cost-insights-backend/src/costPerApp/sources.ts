@@ -38,7 +38,6 @@ export type JsonGetter = (
 export type CostPerAppDeps = {
   config: CostInsightsAwsConfigCostPerApp;
   costMetric: string;
-  accountId?: string;
   costExplorer: Pick<CostExplorerClient, 'send'>;
   /** Epoch milliseconds for "now"; a month still in progress is measured up to this hour. */
   now?: () => number;
@@ -133,6 +132,19 @@ export function appFromNamespace(
     namespace,
   )?.[1];
   return app && app !== RESERVED_NAMESPACE_PREFIX ? app : undefined;
+}
+
+/**
+ * Bytes used per namespace on the apps' volumes, averaged hourly over the
+ * month. A volume mounted on two nodes has one kubelet series per node, and
+ * kube-state-metrics may run twice, so both sides are reduced to one series per
+ * claim before the join; then a namespace adds up its claims.
+ */
+export function volumeBytesQuery(storageClass: string, days: string): string {
+  const perClaim = 'namespace, persistentvolumeclaim';
+  const used = `max by (${perClaim}) (kubelet_volume_stats_used_bytes)`;
+  const ofClass = `max by (${perClaim}) (kube_persistentvolumeclaim_info{storageclass="${storageClass}"})`;
+  return `avg_over_time((sum by (namespace) (${used} * on (${perClaim}) group_left() ${ofClass}))[${days}:1h])`;
 }
 
 type OpenCostBody = {
@@ -263,7 +275,7 @@ export async function billLines(
   costExplorer: Pick<CostExplorerClient, 'send'>,
   window: MonthWindow,
   costMetric: string,
-  accountId: string | undefined,
+  linkedAccountId: string | undefined,
 ): Promise<BillLine[]> {
   let response: GetCostAndUsageCommandOutput;
   try {
@@ -276,11 +288,11 @@ export async function billLines(
           { Type: GroupDefinitionType.DIMENSION, Key: 'SERVICE' },
           { Type: GroupDefinitionType.DIMENSION, Key: 'USAGE_TYPE' },
         ],
-        Filter: accountId
+        Filter: linkedAccountId
           ? {
               Dimensions: {
                 Key: Dimension.LINKED_ACCOUNT,
-                Values: [accountId],
+                Values: [linkedAccountId],
               },
             }
           : undefined,
@@ -357,7 +369,12 @@ export async function fetchCostInputs(
       openCostTotals(getter, openCostUrl, window, labelAggregate, false),
       openCostTotals(getter, openCostUrl, window, labelAggregate, true),
       openCostTotals(getter, openCostUrl, window, 'namespace', false),
-      billLines(deps.costExplorer, window, deps.costMetric, deps.accountId),
+      billLines(
+        deps.costExplorer,
+        window,
+        deps.costMetric,
+        config.linkedAccountId,
+      ),
       thanosInstant(
         getter,
         thanosUrl,
@@ -377,7 +394,7 @@ export async function fetchCostInputs(
       thanosInstant(
         getter,
         thanosUrl,
-        `avg_over_time((max by (namespace) (kubelet_volume_stats_used_bytes * on (namespace, persistentvolumeclaim) kube_persistentvolumeclaim_info{storageclass="${config.volumeStorageClass}"}))[${days}:1h])`,
+        volumeBytesQuery(config.volumeStorageClass, days),
         window.endEpochSeconds,
       ),
     ]);

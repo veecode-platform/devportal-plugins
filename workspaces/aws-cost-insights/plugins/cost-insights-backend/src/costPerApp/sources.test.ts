@@ -25,7 +25,9 @@ import {
   openCostTotals,
   thanosInstant,
   thanosRange,
+  volumeBytesQuery,
 } from './sources';
+import { databaseLoadQuery } from './databaseLoad';
 import { CostSourceError } from './router';
 
 const MONTH = '2026-11';
@@ -43,6 +45,7 @@ const config: CostInsightsAwsConfigCostPerApp = {
   databaseIdle: 'platform',
   databaseMetricSelector: '',
   sharedServices: ['Amazon Elastic Load Balancing'],
+  linkedAccountId: undefined,
 };
 
 function billGroup(service: string, usageType: string, amount: string) {
@@ -552,6 +555,45 @@ describe('createCostPerAppSource', () => {
     );
   });
 
+  it('filters the bill by the configured linked account', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+
+    await createCostPerAppSource(
+      depsWith(send, { linkedAccountId: '222222222222' }),
+      fakeGetter(),
+    ).getReport(MONTH);
+
+    expect(send.mock.calls[0][0].input.Filter).toEqual({
+      Dimensions: { Key: 'LINKED_ACCOUNT', Values: ['222222222222'] },
+    });
+  });
+
+  it('reads the whole bill when no linked account is configured', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+
+    await createCostPerAppSource(depsWith(send), fakeGetter()).getReport(MONTH);
+
+    expect(send.mock.calls[0][0].input.Filter).toBeUndefined();
+  });
+
+  it('asks Thanos for the database load and the volume bytes with the queries below', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+    const queries: string[] = [];
+    const answer = fakeGetter();
+    const getter: JsonGetter = async (url, source) => {
+      const query = new URL(url).searchParams.get('query');
+      if (query !== null) {
+        queries.push(query);
+      }
+      return answer(url, source);
+    };
+
+    await createCostPerAppSource(depsWith(send), getter).getReport(MONTH);
+
+    expect(queries).toContain(databaseLoadQuery(''));
+    expect(queries).toContain(volumeBytesQuery('efs-apps', '30d'));
+  });
+
   it('answers with the source that failed when the bill cannot be read', async () => {
     const send = jest.fn().mockRejectedValue(new Error('throttled'));
     const source = createCostPerAppSource(depsWith(send), fakeGetter());
@@ -571,5 +613,27 @@ describe('createCostPerAppSource', () => {
     await expect(source.getReport(MONTH)).rejects.toMatchObject({
       source: 'opencost',
     });
+  });
+});
+
+describe('databaseLoadQuery', () => {
+  it('adds the sessions of a database across its series at each minute, then averages the hour', () => {
+    expect(databaseLoadQuery('')).toBe(
+      'avg_over_time((sum by (datname) (pg_stat_activity_count{state="active"}))[1h:1m])',
+    );
+  });
+
+  it('keeps the server selector next to the active state', () => {
+    expect(databaseLoadQuery('job="postgres-exporter-example"')).toBe(
+      'avg_over_time((sum by (datname) (pg_stat_activity_count{state="active", job="postgres-exporter-example"}))[1h:1m])',
+    );
+  });
+});
+
+describe('volumeBytesQuery', () => {
+  it('reduces each claim to one series on both sides before the join, then adds the claims of a namespace', () => {
+    expect(volumeBytesQuery('efs-apps', '30d')).toBe(
+      'avg_over_time((sum by (namespace) (max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes) * on (namespace, persistentvolumeclaim) group_left() max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="efs-apps"})))[30d:1h])',
+    );
   });
 });

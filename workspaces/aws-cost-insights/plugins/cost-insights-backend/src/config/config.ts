@@ -88,6 +88,15 @@ function readDatabaseMetricSelector(value: string | undefined): string {
   return selector;
 }
 
+function readLinkedAccountId(value: string | undefined): string | undefined {
+  if (value !== undefined && !/^\d{12}$/.test(value)) {
+    throw new Error(
+      'Invalid config value for aws.costInsights.costExplorer.linkedAccountId. Accepted value: a 12-digit AWS account id, quoted',
+    );
+  }
+  return value;
+}
+
 function readCostInsightsAwsConfigCostPerApp(
   config: Config | undefined,
 ): CostInsightsAwsConfigCostPerApp {
@@ -115,6 +124,9 @@ function readCostInsightsAwsConfigCostPerApp(
     sharedServices: costExplorer?.getOptionalStringArray('sharedServices') ?? [
       ...DEFAULT_SHARED_SERVICES,
     ],
+    linkedAccountId: readLinkedAccountId(
+      costExplorer?.getOptionalString('linkedAccountId'),
+    ),
   };
 }
 

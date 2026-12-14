@@ -14,6 +14,12 @@
 import { ConfigReader } from '@backstage/config';
 import { readCostInsightsAwsConfig } from './config';
 
+function costExplorerWith(costExplorer: Record<string, string>) {
+  return readCostInsightsAwsConfig(
+    new ConfigReader({ aws: { costInsights: { costExplorer } } }),
+  );
+}
+
 function costPerAppWith(usage: Record<string, string | number>) {
   return readCostInsightsAwsConfig(
     new ConfigReader({ aws: { costInsights: { usage } } }),
@@ -65,5 +71,30 @@ describe('database settings of the cost per app', () => {
     expect(() =>
       costPerAppWith({ databaseMetricSelector: 'job="a"} or vector(1' }),
     ).toThrow(/databaseMetricSelector/);
+  });
+});
+
+describe('linked account of the cost per app', () => {
+  it('reads the linked account apart from the credentials account', () => {
+    const config = costExplorerWith({
+      accountId: '111111111111',
+      linkedAccountId: '222222222222',
+    });
+
+    expect(config.costExplorer.accountId).toBe('111111111111');
+    expect(config.costPerApp.linkedAccountId).toBe('222222222222');
+  });
+
+  it('leaves the linked account unset when it is not configured', () => {
+    expect(
+      costExplorerWith({ accountId: '111111111111' }).costPerApp
+        .linkedAccountId,
+    ).toBeUndefined();
+  });
+
+  it('refuses a linked account that is not a 12-digit id', () => {
+    expect(() => costExplorerWith({ linkedAccountId: '7303354483' })).toThrow(
+      /linkedAccountId/,
+    );
   });
 });

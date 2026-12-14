@@ -70,6 +70,14 @@ export interface Config {
          * @visibility backend
          */
         sharedServices?: string[];
+        /**
+         * The linked account whose bill is split among apps, as a quoted 12-digit
+         * id. Cost Explorer is still called with the credentials of
+         * costExplorer.accountId, often the payer account. Unset applies no
+         * linked account filter.
+         * @visibility backend
+         */
+        linkedAccountId?: string;
       };
     };
   };

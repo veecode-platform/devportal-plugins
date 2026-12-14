@@ -33,6 +33,8 @@ export type CostInsightsAwsConfigCostPerApp = {
   /** Label matchers that name one server's database metrics, such as job="...". Empty for every server. */
   databaseMetricSelector: string;
   sharedServices: string[];
+  /** The linked account whose bill is split among apps. Unset reads the whole bill the credentials can see. */
+  linkedAccountId: string | undefined;
 };
 
 export type CostInsightsAwsConfigCache = {

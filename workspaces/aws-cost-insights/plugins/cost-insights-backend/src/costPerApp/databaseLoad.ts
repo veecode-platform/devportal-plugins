@@ -24,17 +24,28 @@ export const DATABASE_LOAD = {
   activeState: 'active',
   /** Width of each hour in the query, and the spacing of its points, in seconds. */
   hourSeconds: 3600,
+  /**
+   * Spacing of the samples averaged inside each hour. It divides the hour, so
+   * every hourly point averages the same sixty instants and no two hours share
+   * one.
+   */
+  sampleStep: '1m',
 } as const;
 
 /**
  * Per database, the average number of active sessions in the hour that ends at
- * each point. `selector` holds extra label matchers, such as the job that names
- * one server's exporter, or is empty for every server.
+ * each point. The exporter splits a database's sessions into several series
+ * (by state, user, application, wait event), and a session can move between
+ * them within the hour, so the series are added up per database at each
+ * instant first and only that sum is averaged. `selector` holds extra label
+ * matchers, such as the job that names one server's exporter, or is empty for
+ * every server.
  */
 export function databaseLoadQuery(selector: string): string {
-  const { metric, datnameLabel, stateLabel, activeState } = DATABASE_LOAD;
+  const { metric, datnameLabel, stateLabel, activeState, sampleStep } =
+    DATABASE_LOAD;
   const matchers = [`${stateLabel}="${activeState}"`, selector]
     .filter(matcher => matcher !== '')
     .join(', ');
-  return `sum by (${datnameLabel}) (avg_over_time(${metric}{${matchers}}[1h]))`;
+  return `avg_over_time((sum by (${datnameLabel}) (${metric}{${matchers}}))[1h:${sampleStep}])`;
 }

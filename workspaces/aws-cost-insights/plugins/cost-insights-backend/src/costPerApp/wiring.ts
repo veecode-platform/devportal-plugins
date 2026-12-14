@@ -18,7 +18,11 @@ import { CostInsightsAwsConfig } from '../config';
 import { CostPerAppSource } from './router';
 import { createCostPerAppSource } from './sources';
 
-/** The per-app source, reading the same Cost Explorer account as the rest of the plugin. */
+/**
+ * The per-app source. It calls Cost Explorer with the same credentials as the
+ * rest of the plugin; the account whose bill it splits is
+ * costExplorer.linkedAccountId, read by the source from the per-app config.
+ */
 export async function createCostPerAppSourceFromConfig(
   config: CostInsightsAwsConfig,
   credentialsManager: AwsCredentialsManager,
@@ -39,7 +43,6 @@ export async function createCostPerAppSourceFromConfig(
   return createCostPerAppSource({
     config: config.costPerApp,
     costMetric,
-    accountId,
     costExplorer,
   });
 }
