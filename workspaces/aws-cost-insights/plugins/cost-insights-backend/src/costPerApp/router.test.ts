@@ -13,28 +13,53 @@
 
 import express from 'express';
 import request from 'supertest';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
+import { Entity } from '@backstage/catalog-model';
+import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { buildCostPerApp } from './costPerApp';
 import { fixtureInputs, usd } from './fixtures';
 import {
   createCostPerAppRouter,
   CostPerAppSource,
   CostSourceError,
+  ownerRouteEntityRef,
 } from './router';
 
-function appWith(source: CostPerAppSource) {
+function component(name: string): Entity {
+  return {
+    apiVersion: 'backstage.io/v1alpha1',
+    kind: 'Component',
+    metadata: { name, namespace: 'default' },
+  };
+}
+
+// app-x is in the catalog but has no row in the fixture report.
+const CATALOG = [component('app-a'), component('app-b'), component('app-x')];
+
+function appWith(source: CostPerAppSource, entities: Entity[] = CATALOG) {
   const app = express();
-  app.use(createCostPerAppRouter({ source }));
+  app.use(
+    createCostPerAppRouter({
+      source,
+      catalog: catalogServiceMock({ entities }),
+      httpAuth: mockServices.httpAuth.mock({
+        credentials: jest.fn().mockResolvedValue(mockCredentials.user()),
+      }),
+    }),
+  );
   return app;
 }
+
+const APP_A = '/v1/cost-per-app/entity/default/component/app-a';
 
 const fixtureSource: CostPerAppSource = {
   getReport: async () => buildCostPerApp(fixtureInputs()),
 };
 
-describe('GET /v1/cost-per-app/:app', () => {
+describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
   it('returns the cost lines, database plus files, and total of one app', async () => {
     const response = await request(appWith(fixtureSource)).get(
-      '/v1/cost-per-app/app-a?month=2026-11',
+      `${APP_A}?month=2026-11`,
     );
 
     expect(response.status).toBe(200);
@@ -97,7 +122,7 @@ describe('GET /v1/cost-per-app/:app', () => {
 
   it('shows the database detail of the app, with no idle share under the platform rule', async () => {
     const response = await request(appWith(fixtureSource)).get(
-      '/v1/cost-per-app/app-a?month=2026-11',
+      `${APP_A}?month=2026-11`,
     );
 
     expect(response.body.database).toEqual({
@@ -112,7 +137,7 @@ describe('GET /v1/cost-per-app/:app', () => {
 
   it('returns databaseServer as null in the owner response, so no server total reaches an owner', async () => {
     const response = await request(appWith(fixtureSource)).get(
-      '/v1/cost-per-app/app-a?month=2026-11',
+      `${APP_A}?month=2026-11`,
     );
 
     expect(response.status).toBe(200);
@@ -121,7 +146,7 @@ describe('GET /v1/cost-per-app/:app', () => {
 
   it('does not name or price the other apps in the owner response', async () => {
     const response = await request(appWith(fixtureSource)).get(
-      '/v1/cost-per-app/app-a?month=2026-11',
+      `${APP_A}?month=2026-11`,
     );
 
     expect(JSON.stringify(response.body)).not.toContain('app-b');
@@ -144,7 +169,7 @@ describe('GET /v1/cost-per-app/:app', () => {
     };
 
     const response = await request(appWith(unmeasured)).get(
-      '/v1/cost-per-app/app-a?month=2026-11',
+      `${APP_A}?month=2026-11`,
     );
 
     expect(response.status).toBe(200);
@@ -174,7 +199,7 @@ describe('GET /v1/cost-per-app/:app', () => {
     };
 
     const response = await request(appWith(unmeasured)).get(
-      '/v1/cost-per-app/app-a?month=2026-11',
+      `${APP_A}?month=2026-11`,
     );
 
     expect(response.status).toBe(200);
@@ -188,15 +213,54 @@ describe('GET /v1/cost-per-app/:app', () => {
 
   it('answers 404 for an app with no cost in the month', async () => {
     const response = await request(appWith(fixtureSource)).get(
-      '/v1/cost-per-app/app-x?month=2026-11',
+      '/v1/cost-per-app/entity/default/component/app-x?month=2026-11',
     );
 
     expect(response.status).toBe(404);
+    expect(response.body.error).toBe('app sem custo registrado no mês');
+  });
+
+  it('answers 404 for an entity the catalog does not return to the caller', async () => {
+    const getReport = jest.fn();
+    const response = await request(appWith({ getReport }, [])).get(
+      `${APP_A}?month=2026-11`,
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.body.error).toBe('entidade não encontrada');
+    expect(getReport).not.toHaveBeenCalled();
+  });
+
+  it('reads the app from the entity name, with the segments decoded', async () => {
+    const response = await request(appWith(fixtureSource)).get(
+      '/v1/cost-per-app/entity/default/Component/app%2Da?month=2026-11',
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.app).toBe('app-a');
+  });
+
+  it('answers 502 with the failing source when a cost source is down', async () => {
+    const failing: CostPerAppSource = {
+      getReport: async () => {
+        throw new CostSourceError('opencost', 'OpenCost indisponível');
+      },
+    };
+
+    const response = await request(appWith(failing)).get(
+      `${APP_A}?month=2026-11`,
+    );
+
+    expect(response.status).toBe(502);
+    expect(response.body).toEqual({
+      error: 'fonte de custo indisponível',
+      source: 'opencost',
+    });
   });
 
   it('answers 400 for a month that is not AAAA-MM', async () => {
     const response = await request(appWith(fixtureSource)).get(
-      '/v1/cost-per-app/app-a?month=2026-13',
+      `${APP_A}?month=2026-13`,
     );
 
     expect(response.status).toBe(400);
@@ -285,5 +349,30 @@ describe('GET /v1/cost-per-app', () => {
       error: 'fonte de custo indisponível',
       source: 'aws-bill',
     });
+  });
+});
+
+describe('ownerRouteEntityRef', () => {
+  it('reads the entity of an owner route path below /v1, decoded', () => {
+    expect(
+      ownerRouteEntityRef('/cost-per-app/entity/default/component/app%20a'),
+    ).toEqual({ namespace: 'default', kind: 'component', name: 'app a' });
+    expect(
+      ownerRouteEntityRef('/Cost-Per-App/entity/default/component/app-a/'),
+    ).toEqual({ namespace: 'default', kind: 'component', name: 'app-a' });
+  });
+
+  it('ignores every other path', () => {
+    expect(ownerRouteEntityRef('/cost-per-app')).toBeUndefined();
+    expect(ownerRouteEntityRef('/cost-per-app/app-a')).toBeUndefined();
+    expect(
+      ownerRouteEntityRef('/entity/default/component/app-a/R2%2FP30D'),
+    ).toBeUndefined();
+    expect(
+      ownerRouteEntityRef('/cost-per-app/entity/default/component/a/extra'),
+    ).toBeUndefined();
+    expect(
+      ownerRouteEntityRef('/cost-per-app/entity/default/component/%E0%A4%A'),
+    ).toBeUndefined();
   });
 });

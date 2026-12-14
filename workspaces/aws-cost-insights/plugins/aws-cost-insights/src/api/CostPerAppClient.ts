@@ -1,3 +1,4 @@
+import { CompoundEntityRef } from '@backstage/catalog-model';
 import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
 
 export const COST_PER_APP_LINE_KEYS = [
@@ -115,18 +116,21 @@ async function getJson<T>(
   return (await response.json()) as T;
 }
 
+// The owner route. The backend reads the app from the entity, so an owner
+// without the cost read permission can see their own app.
 export function fetchAppCost(
   discoveryApi: DiscoveryApi,
   fetchApi: FetchApi,
-  app: string,
+  entityRef: CompoundEntityRef,
   month: string,
 ): Promise<AppCost> {
+  const entity = [entityRef.namespace, entityRef.kind, entityRef.name]
+    .map(encodeURIComponent)
+    .join('/');
   return getJson<AppCost>(
     discoveryApi,
     fetchApi,
-    `v1/cost-per-app/${encodeURIComponent(app)}?month=${encodeURIComponent(
-      month,
-    )}`,
+    `v1/cost-per-app/entity/${entity}?month=${encodeURIComponent(month)}`,
   );
 }
 

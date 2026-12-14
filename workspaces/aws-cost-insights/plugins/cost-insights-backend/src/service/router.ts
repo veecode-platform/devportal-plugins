@@ -15,16 +15,24 @@ import express from 'express';
 import Router from 'express-promise-router';
 import { CostInsightsAwsService } from './types';
 import {
+  BackstageCredentials,
   CacheService,
   HttpAuthService,
   LoggerService,
   PermissionsService,
+  UserInfoService,
 } from '@backstage/backend-plugin-api';
+import { CompoundEntityRef, RELATION_OWNED_BY } from '@backstage/catalog-model';
+import { CatalogService } from '@backstage/plugin-catalog-node';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { NotAllowedError } from '@backstage/errors';
 import { costInsightsAwsReadPermission } from '@aws/cost-insights-plugin-for-backstage-common';
 import { CostInsightsCache } from '../cache';
-import { createCostPerAppRouter, CostPerAppSource } from '../costPerApp/router';
+import {
+  createCostPerAppRouter,
+  CostPerAppSource,
+  ownerRouteEntityRef,
+} from '../costPerApp/router';
 import { CostInsightsAwsConfig } from '../config';
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import { Config } from '@backstage/config';
@@ -37,7 +45,45 @@ export interface RouterOptions {
   config: CostInsightsAwsConfig;
   rootConfig: Config;
   permissions: PermissionsService;
+  catalog: CatalogService;
+  userInfo: UserInfoService;
   costPerApp?: CostPerAppSource;
+}
+
+function isUser(credentials: BackstageCredentials): boolean {
+  const principal = credentials.principal as { type?: unknown } | undefined;
+  return principal?.type === 'user';
+}
+
+// True when the caller is a user and one of the entity's ownedBy relations
+// points at the user or at one of the user's groups. The entity is read with
+// the caller's credentials, so an entity they cannot see is not theirs.
+async function callerOwnsEntity(options: {
+  catalog: CatalogService;
+  userInfo: UserInfoService;
+  credentials: BackstageCredentials;
+  entityRef: CompoundEntityRef;
+}): Promise<boolean> {
+  const { catalog, userInfo, credentials, entityRef } = options;
+  if (!isUser(credentials)) {
+    return false;
+  }
+
+  const entity = await catalog.getEntityByRef(entityRef, { credentials });
+  if (!entity) {
+    return false;
+  }
+
+  // Entity refs compare without case, as the catalog compares them.
+  const { ownershipEntityRefs } = await userInfo.getUserInfo(credentials);
+  const claims = new Set(
+    ownershipEntityRefs.map(ref => ref.toLocaleLowerCase('en-US')),
+  );
+  return (entity.relations ?? []).some(
+    relation =>
+      relation.type === RELATION_OWNED_BY &&
+      claims.has(relation.targetRef.toLocaleLowerCase('en-US')),
+  );
 }
 
 export async function createRouter(
@@ -51,6 +97,8 @@ export async function createRouter(
     httpAuth,
     rootConfig,
     permissions,
+    catalog,
+    userInfo,
     costPerApp,
   } = options;
 
@@ -63,20 +111,35 @@ export async function createRouter(
   // *before* the cache middleware ever gets a chance to serve a cached
   // response — a cache hit must never bypass authorization. Mounting on
   // '/v1' also structurally excludes /health, which stays unauthenticated.
+  //
+  // Without the permission, a user may still read the owner route of an
+  // entity they own. Every other /v1 route, including the admin table and
+  // the tag-filtered /v1/entity route, stays behind the permission: an owner
+  // can edit the tags in their own catalog-info.
+  async function authorizeV1(request: express.Request): Promise<void> {
+    const credentials = await httpAuth.credentials(request);
+    const [decision] = await permissions.authorize(
+      [{ permission: costInsightsAwsReadPermission }],
+      { credentials },
+    );
+    if (decision.result === AuthorizeResult.ALLOW) {
+      return;
+    }
+
+    const entityRef = ownerRouteEntityRef(request.path);
+    if (
+      entityRef &&
+      (await callerOwnsEntity({ catalog, userInfo, credentials, entityRef }))
+    ) {
+      return;
+    }
+
+    throw new NotAllowedError();
+  }
+
   router.use('/v1', (request, _response, next) => {
-    httpAuth
-      .credentials(request)
-      .then(credentials =>
-        permissions.authorize([{ permission: costInsightsAwsReadPermission }], {
-          credentials,
-        }),
-      )
-      .then(([decision]) => {
-        if (decision.result === AuthorizeResult.DENY) {
-          throw new NotAllowedError();
-        }
-        next();
-      })
+    authorizeV1(request)
+      .then(() => next())
       .catch(next);
   });
 
@@ -108,7 +171,9 @@ export async function createRouter(
   }
 
   if (costPerApp) {
-    router.use(createCostPerAppRouter({ source: costPerApp }));
+    router.use(
+      createCostPerAppRouter({ source: costPerApp, catalog, httpAuth }),
+    );
   }
 
   router.get(

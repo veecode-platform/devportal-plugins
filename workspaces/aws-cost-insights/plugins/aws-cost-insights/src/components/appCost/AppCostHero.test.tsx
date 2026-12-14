@@ -26,7 +26,12 @@ function costWith(
 async function renderHero(cost: AppCost) {
   await renderInTestApp(
     <TestApiProvider apis={[[translationApiRef, mockApis.translation()]]}>
-      <AppCostHero app="app-a" month="2026-11" cost={cost} isOpen />
+      <AppCostHero
+        entityRef={{ namespace: 'default', kind: 'Component', name: 'app-a' }}
+        month="2026-11"
+        cost={cost}
+        isOpen
+      />
     </TestApiProvider>,
   );
 }

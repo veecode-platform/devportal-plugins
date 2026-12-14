@@ -13,6 +13,9 @@
 
 import express from 'express';
 import Router from 'express-promise-router';
+import { HttpAuthService } from '@backstage/backend-plugin-api';
+import { CompoundEntityRef } from '@backstage/catalog-model';
+import { CatalogService } from '@backstage/plugin-catalog-node';
 import { fromMicros, Micros } from './allocate';
 import {
   AppCost,
@@ -43,6 +46,27 @@ export interface CostPerAppSource {
 
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const SORTS: readonly CostPerAppSort[] = ['total', 'databaseAndFiles'];
+
+// The owner route as the /v1 gate sees it, below its mount. Express matches
+// routes without case and with an optional trailing slash, so this does too.
+const OWNER_PATH = /^\/cost-per-app\/entity\/([^/]+)\/([^/]+)\/([^/]+)\/?$/i;
+
+// The entity named by an owner route path, decoded the way Express decodes the
+// route params. Undefined for any other path.
+export function ownerRouteEntityRef(
+  path: string,
+): CompoundEntityRef | undefined {
+  const match = OWNER_PATH.exec(path);
+  if (!match) {
+    return undefined;
+  }
+  try {
+    const [namespace, kind, name] = match.slice(1).map(decodeURIComponent);
+    return { namespace, kind, name };
+  } catch {
+    return undefined;
+  }
+}
 
 function queryString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
@@ -169,8 +193,10 @@ async function loadReport(
 
 export function createCostPerAppRouter(options: {
   source: CostPerAppSource;
+  catalog: CatalogService;
+  httpAuth: HttpAuthService;
 }): express.Router {
-  const { source } = options;
+  const { source, catalog, httpAuth } = options;
   const router = Router();
 
   router.get('/v1/cost-per-app', async (request, response) => {
@@ -200,27 +226,43 @@ export function createCostPerAppRouter(options: {
       );
   });
 
-  router.get('/v1/cost-per-app/:app', async (request, response) => {
-    const { app } = request.params;
-    const month = queryString(request.query.month);
-    if (!month || !MONTH_PATTERN.test(month)) {
-      response.status(400).json({ error: 'month deve ser AAAA-MM' });
-      return;
-    }
+  // The owner's view of one app. The app is the entity's name, read from the
+  // catalog with the caller's credentials, so an entity the caller cannot see
+  // answers 404.
+  router.get(
+    '/v1/cost-per-app/entity/:namespace/:kind/:name',
+    async (request, response) => {
+      const { namespace, kind, name } = request.params;
+      const month = queryString(request.query.month);
+      if (!month || !MONTH_PATTERN.test(month)) {
+        response.status(400).json({ error: 'month deve ser AAAA-MM' });
+        return;
+      }
 
-    const report = await loadReport(source, month, response);
-    if (!report) {
-      return;
-    }
+      const entity = await catalog.getEntityByRef(
+        { namespace, kind, name },
+        { credentials: await httpAuth.credentials(request) },
+      );
+      if (!entity) {
+        response.status(404).json({ error: 'entidade não encontrada' });
+        return;
+      }
 
-    const row = report.rows.find(candidate => candidate.app === app);
-    if (!row) {
-      response.status(404).json({ error: 'app sem custo registrado no mês' });
-      return;
-    }
+      const report = await loadReport(source, month, response);
+      if (!report) {
+        return;
+      }
 
-    response.status(200).json(appJson(row, month));
-  });
+      const app = entity.metadata.name;
+      const row = report.rows.find(candidate => candidate.app === app);
+      if (!row) {
+        response.status(404).json({ error: 'app sem custo registrado no mês' });
+        return;
+      }
+
+      response.status(200).json(appJson(row, month));
+    },
+  );
 
   return router;
 }

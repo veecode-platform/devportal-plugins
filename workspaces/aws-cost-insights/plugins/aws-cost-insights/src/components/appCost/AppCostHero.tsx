@@ -1,4 +1,5 @@
 import { FC } from 'react';
+import { CompoundEntityRef } from '@backstage/catalog-model';
 import { Box, Paper, Typography } from '@material-ui/core';
 import Alert from '@material-ui/lab/Alert';
 import Skeleton from '@material-ui/lab/Skeleton';
@@ -19,12 +20,12 @@ import { useAppCostMonth } from './useAppCostData';
 // The change against the previous closed month. It is hidden while that month
 // loads, and when this month has no total to compare.
 const AppCostDelta: FC<{
-  app: string;
+  entityRef: CompoundEntityRef;
   month: string;
   total: number | null;
-}> = ({ app, month, total }) => {
+}> = ({ entityRef, month, total }) => {
   const before = previousMonth(month);
-  const { state } = useAppCostMonth(app, before);
+  const { state } = useAppCostMonth(entityRef, before);
   if (total === null) return null;
   if (state.status === 'loading') return <Skeleton width={200} />;
   const previous = state.status === 'ready' ? state.cost.total : null;
@@ -36,11 +37,11 @@ const AppCostDelta: FC<{
 // The summary column: the month's total and its change, then the database and
 // files amount in an outlined box.
 export const AppCostHero: FC<{
-  app: string;
+  entityRef: CompoundEntityRef;
   month: string;
   cost: AppCost;
   isOpen: boolean;
-}> = ({ app, month, cost, isOpen }) => {
+}> = ({ entityRef, month, cost, isOpen }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
   const locale = t('costShared.locale');
   const unmeasured = cost.lines
@@ -71,7 +72,9 @@ export const AppCostHero: FC<{
         </Typography>
         {isOpen && <OpenMonthChip />}
       </Box>
-      {!isOpen && <AppCostDelta app={app} month={month} total={cost.total} />}
+      {!isOpen && (
+        <AppCostDelta entityRef={entityRef} month={month} total={cost.total} />
+      )}
       {cost.total === null && (
         <Box mt={1}>
           <Alert severity="warning">

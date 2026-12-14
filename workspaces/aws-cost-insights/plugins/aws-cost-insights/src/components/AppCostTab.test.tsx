@@ -40,6 +40,9 @@ const CLUSTER_TITLE = 'In-cluster spend · last 7 days';
 
 type Reply = { status: number; body: unknown };
 
+// The AWS card's client in the last render, to prove it was never asked.
+let lastCostClient: { getCatalogEntityDailyCost: jest.Mock };
+
 // The clock is fixed to 3 December 2026, so the open month is December, the
 // last closed month is November, and the six history months are June to November.
 beforeEach(() => {
@@ -206,6 +209,7 @@ function renderTab({
   const costClient = {
     getCatalogEntityDailyCost: jest.fn().mockResolvedValue(sampleAwsCost),
   };
+  lastCostClient = costClient;
 
   render(
     <TestApiProvider
@@ -237,6 +241,17 @@ jest.mock('@backstage/plugin-catalog-react', () => ({
   useEntity: () => ({ entity: mockEntity }),
 }));
 
+// The cost read permission as the tab sees it; finops by default.
+let mockCostRead: { loading: boolean; allowed: boolean };
+
+jest.mock('@backstage/plugin-permission-react', () => ({
+  usePermission: () => mockCostRead,
+}));
+
+beforeEach(() => {
+  mockCostRead = { loading: false, allowed: true };
+});
+
 function renderFor(
   entity: Entity,
   options: { search?: string; route?: (url: string) => Reply } = {},
@@ -262,6 +277,15 @@ describe('EntityAppCostContent', () => {
     expect(screen.getByText('Your app in the cluster')).toBeInTheDocument();
     expect(screen.getByText('$10.00')).toBeInTheDocument();
     expect(screen.queryByText(AWS_TITLE)).toBeNull();
+  });
+
+  it('asks the owner route for the entity, not for a bare app name', async () => {
+    const fetchApi = renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }));
+
+    expect(await screen.findByText('$25.00')).toBeInTheDocument();
+    expect(fetchApi.fetch).toHaveBeenCalledWith(
+      `${COST_BASE}/v1/cost-per-app/entity/default/Component/sample-app?month=2026-11`,
+    );
   });
 
   it('shows the change from the previous month in dollars', async () => {
@@ -448,5 +472,37 @@ describe('EntityAppCostContent', () => {
       screen.queryByRole('button', { name: /Technical details/ }),
     ).toBeNull();
     expect(screen.queryByText('Cost of sample-app')).toBeNull();
+  });
+
+  it('shows the month card without the technical details to a caller without the cost read permission', async () => {
+    mockCostRead = { loading: false, allowed: false };
+    const fetchApi = renderFor(
+      entityWith({ [LABEL_SELECTOR]: LABEL, [TAGS]: 'Name=sample-app' }),
+    );
+
+    expect(await screen.findByText('$25.00')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Technical details/ }),
+    ).toBeNull();
+    expect(screen.queryByText(AWS_TITLE)).toBeNull();
+    expect(screen.queryByText(CLUSTER_TITLE)).toBeNull();
+    expect(lastCostClient.getCatalogEntityDailyCost).not.toHaveBeenCalled();
+    expect(
+      fetchApi.fetch.mock.calls.some(([url]) =>
+        String(url).includes('allocation/compute'),
+      ),
+    ).toBe(false);
+  });
+
+  it('does not show the technical details while the permission is loading', async () => {
+    mockCostRead = { loading: true, allowed: false };
+    renderFor(
+      entityWith({ [LABEL_SELECTOR]: LABEL, [TAGS]: 'Name=sample-app' }),
+    );
+
+    expect(await screen.findByText('$25.00')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Technical details/ }),
+    ).toBeNull();
   });
 });

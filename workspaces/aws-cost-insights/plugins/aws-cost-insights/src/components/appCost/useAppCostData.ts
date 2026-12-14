@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { CompoundEntityRef } from '@backstage/catalog-model';
 import {
   DiscoveryApi,
   FetchApi,
@@ -23,13 +24,13 @@ export type MonthState =
 async function loadMonth(
   discoveryApi: DiscoveryApi,
   fetchApi: FetchApi,
-  app: string,
+  entityRef: CompoundEntityRef,
   month: string,
 ): Promise<MonthState> {
   try {
     return {
       status: 'ready',
-      cost: await fetchAppCost(discoveryApi, fetchApi, app, month),
+      cost: await fetchAppCost(discoveryApi, fetchApi, entityRef, month),
     };
   } catch (err) {
     if (err instanceof CostPerAppError && err.status === 404) {
@@ -42,7 +43,10 @@ async function loadMonth(
   }
 }
 
-export function useAppCostMonth(app: string, month: string) {
+// The effects depend on the ref's fields, not on the object, so a caller may
+// build a new ref on every render.
+export function useAppCostMonth(entityRef: CompoundEntityRef, month: string) {
+  const { namespace, kind, name } = entityRef;
   const discoveryApi = useApi(discoveryApiRef);
   const fetchApi = useApi(fetchApiRef);
   const [attempt, setAttempt] = useState(0);
@@ -51,22 +55,25 @@ export function useAppCostMonth(app: string, month: string) {
   useEffect(() => {
     let active = true;
     setState({ status: 'loading' });
-    loadMonth(discoveryApi, fetchApi, app, month).then(next => {
-      if (active) setState(next);
-    });
+    loadMonth(discoveryApi, fetchApi, { namespace, kind, name }, month).then(
+      next => {
+        if (active) setState(next);
+      },
+    );
     return () => {
       active = false;
     };
-  }, [discoveryApi, fetchApi, app, month, attempt]);
+  }, [discoveryApi, fetchApi, namespace, kind, name, month, attempt]);
 
   return { state, retry: () => setAttempt(count => count + 1) };
 }
 
 // Mounted only when the history view is open, so its six months load on demand.
 export function useAppCostHistory(
-  app: string,
+  entityRef: CompoundEntityRef,
   lastClosed: string,
 ): Record<string, MonthState> {
+  const { namespace, kind, name } = entityRef;
   const discoveryApi = useApi(discoveryApiRef);
   const fetchApi = useApi(fetchApiRef);
   const months = useMemo(
@@ -79,7 +86,12 @@ export function useAppCostHistory(
     let active = true;
     Promise.all(
       months.map(async month => {
-        const state = await loadMonth(discoveryApi, fetchApi, app, month);
+        const state = await loadMonth(
+          discoveryApi,
+          fetchApi,
+          { namespace, kind, name },
+          month,
+        );
         return [month, state] as const;
       }),
     ).then(entries => {
@@ -88,7 +100,7 @@ export function useAppCostHistory(
     return () => {
       active = false;
     };
-  }, [discoveryApi, fetchApi, app, months]);
+  }, [discoveryApi, fetchApi, namespace, kind, name, months]);
 
   return states;
 }

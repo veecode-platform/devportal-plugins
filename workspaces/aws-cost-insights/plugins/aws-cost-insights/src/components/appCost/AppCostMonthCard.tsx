@@ -1,4 +1,5 @@
 import { FC, useMemo, useState } from 'react';
+import { CompoundEntityRef } from '@backstage/catalog-model';
 import { Box, Card, CardContent, Grid, Typography } from '@material-ui/core';
 import Alert from '@material-ui/lab/Alert';
 import Skeleton from '@material-ui/lab/Skeleton';
@@ -21,13 +22,14 @@ import { useAppCostMonth } from './useAppCostData';
 
 type View = 'month' | 'history';
 
-const AppCostThisMonth: FC<{ app: string; month: string; isOpen: boolean }> = ({
-  app,
-  month,
-  isOpen,
-}) => {
+const AppCostThisMonth: FC<{
+  entityRef: CompoundEntityRef;
+  app: string;
+  month: string;
+  isOpen: boolean;
+}> = ({ entityRef, app, month, isOpen }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
-  const { state, retry } = useAppCostMonth(app, month);
+  const { state, retry } = useAppCostMonth(entityRef, month);
 
   if (state.status === 'loading') {
     return (
@@ -54,7 +56,7 @@ const AppCostThisMonth: FC<{ app: string; month: string; isOpen: boolean }> = ({
     <Grid container spacing={3}>
       <Grid item xs={12} md={4}>
         <AppCostHero
-          app={app}
+          entityRef={entityRef}
           month={month}
           cost={state.cost}
           isOpen={isOpen}
@@ -68,13 +70,15 @@ const AppCostThisMonth: FC<{ app: string; month: string; isOpen: boolean }> = ({
   );
 };
 
+// The entity ref reaches the backend; the app name is only shown.
 export const AppCostMonthCard: FC<{
+  entityRef: CompoundEntityRef;
   app: string;
   today: Date;
   month: string;
   notOffered: string | null;
   onMonthChange: (month: string) => void;
-}> = ({ app, today, month, notOffered, onMonthChange }) => {
+}> = ({ entityRef, app, today, month, notOffered, onMonthChange }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
   const locale = t('costShared.locale');
   const [view, setView] = useState<View>('month');
@@ -134,6 +138,7 @@ export const AppCostMonthCard: FC<{
 
         {view === 'history' ? (
           <AppCostHistory
+            entityRef={entityRef}
             app={app}
             lastClosed={lastClosed}
             onSelectMonth={selected => {
@@ -143,6 +148,7 @@ export const AppCostMonthCard: FC<{
           />
         ) : (
           <AppCostThisMonth
+            entityRef={entityRef}
             app={app}
             month={month}
             isOpen={isOpenMonth(month, today)}

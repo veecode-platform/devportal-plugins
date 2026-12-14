@@ -17,9 +17,13 @@ import { ConfigReader } from '@backstage/config';
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import {
+  BackstageCredentials,
   CacheService,
   PermissionsService,
+  UserInfoService,
 } from '@backstage/backend-plugin-api';
+import { Entity, RELATION_OWNED_BY } from '@backstage/catalog-model';
+import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { createRouter } from './router';
 import { CostInsightsAwsService } from './types';
 import { readCostInsightsAwsConfig } from '../config';
@@ -57,11 +61,31 @@ function buildPrimedCache(body: unknown): {
   return { cache, get };
 }
 
+// app-a belongs to the team-a group; the mock caller is user:default/mock.
+const APP_A: Entity = {
+  apiVersion: 'backstage.io/v1alpha1',
+  kind: 'Component',
+  metadata: { name: 'app-a', namespace: 'default' },
+  relations: [{ type: RELATION_OWNED_BY, targetRef: 'group:default/team-a' }],
+};
+
+const OWNER_ROUTE = '/v1/cost-per-app/entity/default/component/app-a';
+
+// The caller's ownership claims: in team-a, the owner of app-a, or not.
+const OWNER = mockServices.userInfo({
+  ownershipEntityRefs: ['user:default/mock', 'group:default/team-a'],
+});
+const NOT_OWNER = mockServices.userInfo({
+  ownershipEntityRefs: ['user:default/mock', 'group:default/team-b'],
+});
+
 async function buildApp(options: {
   permissions: PermissionsService;
   cacheEnable?: boolean;
   costPerApp?: CostPerAppSource;
   cache?: CacheService;
+  userInfo?: UserInfoService;
+  credentials?: BackstageCredentials;
 }): Promise<express.Express> {
   const config = readCostInsightsAwsConfig(
     new ConfigReader({
@@ -77,12 +101,16 @@ async function buildApp(options: {
     logger: mockServices.logger.mock(),
     costInsightsAwsService: mockCostInsightsAwsService,
     httpAuth: mockServices.httpAuth.mock({
-      credentials: jest.fn().mockResolvedValue(mockCredentials.user()),
+      credentials: jest
+        .fn()
+        .mockResolvedValue(options.credentials ?? mockCredentials.user()),
     }),
     cache: options.cache ?? mockServices.cache.mock(),
     config,
     rootConfig: new ConfigReader({}),
     permissions: options.permissions,
+    catalog: catalogServiceMock({ entities: [APP_A] }),
+    userInfo: options.userInfo ?? NOT_OWNER,
     costPerApp: options.costPerApp,
   });
 
@@ -304,6 +332,147 @@ describe('createRouter', () => {
       expect(response.status).toEqual(200);
       expect(response.body.bill).toEqual(100);
       expect(getReport).toHaveBeenCalledWith('2026-11');
+    });
+  });
+  describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
+    function fixtureSource() {
+      return {
+        getReport: jest
+          .fn()
+          .mockResolvedValue(buildCostPerApp(fixtureInputs())),
+      };
+    }
+
+    const denied = () =>
+      mockServices.permissions({ result: AuthorizeResult.DENY });
+
+    it('returns 200 to an owner without the cost read permission', async () => {
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        costPerApp,
+      });
+
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+      expect(response.status).toEqual(200);
+      expect(response.body.app).toEqual('app-a');
+      expect(response.body.databaseServer).toBeNull();
+      expect(costPerApp.getReport).toHaveBeenCalledWith('2026-11');
+    });
+
+    it('returns 403 to a caller without the permission who does not own the entity', async () => {
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: NOT_OWNER,
+        costPerApp,
+      });
+
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+      expect(response.status).toEqual(403);
+      expect(costPerApp.getReport).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 to a caller without the permission for an entity the catalog does not return', async () => {
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        costPerApp,
+      });
+
+      const response = await request(app).get(
+        '/v1/cost-per-app/entity/default/component/app-b?month=2026-11',
+      );
+
+      expect(response.status).toEqual(403);
+      expect(costPerApp.getReport).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 to a service caller without the permission', async () => {
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        credentials: mockCredentials.service(),
+        costPerApp,
+      });
+
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+      expect(response.status).toEqual(403);
+      expect(costPerApp.getReport).not.toHaveBeenCalled();
+    });
+
+    it('returns 200 to a caller with the permission who does not own the entity', async () => {
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        userInfo: NOT_OWNER,
+        costPerApp,
+      });
+
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+      expect(response.status).toEqual(200);
+      expect(response.body.app).toEqual('app-a');
+    });
+
+    it('keeps the admin table at 403 for an owner without the permission', async () => {
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        costPerApp,
+      });
+
+      const response = await request(app).get('/v1/cost-per-app?month=2026-11');
+
+      expect(response.status).toEqual(403);
+      expect(costPerApp.getReport).not.toHaveBeenCalled();
+    });
+
+    it('keeps the tag-filtered entity route at 403 for an owner without the permission', async () => {
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(
+        '/v1/entity/default/component/app-a/R2%2FP30D%2F2024-01-31',
+      );
+
+      expect(response.status).toEqual(403);
+      expect(
+        mockCostInsightsAwsService.getCatalogEntityDailyCost,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 to a non-owner even when the cache holds the owner response', async () => {
+      const costPerApp = fixtureSource();
+      const ownerResponse = { app: 'app-a', month: '2026-11', total: 25 };
+      const { cache, get: primedGet } = buildPrimedCache(ownerResponse);
+
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: NOT_OWNER,
+        cacheEnable: true,
+        cache,
+        costPerApp,
+      });
+
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+      expect(response.status).toEqual(403);
+      expect(response.body).not.toEqual(ownerResponse);
+      expect(primedGet).not.toHaveBeenCalled();
+      expect(costPerApp.getReport).not.toHaveBeenCalled();
     });
   });
 });

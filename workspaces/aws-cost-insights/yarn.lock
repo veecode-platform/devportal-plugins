@@ -15139,6 +15139,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@veecode-platform/plugin-aws-cost-insights@workspace:plugins/aws-cost-insights"
   dependencies:
+    "@aws/cost-insights-plugin-for-backstage-common": "workspace:^"
     "@backstage-community/plugin-cost-insights": "npm:^0.22.0"
     "@backstage-community/plugin-cost-insights-common": "npm:^0.9.0"
     "@backstage/catalog-model": "npm:^1.9.0"
@@ -15149,6 +15150,7 @@ __metadata:
     "@backstage/dev-utils": "npm:^1.1.24"
     "@backstage/errors": "npm:^1.3.1"
     "@backstage/plugin-catalog-react": "npm:^3.1.0"
+    "@backstage/plugin-permission-react": "npm:^0.5.5"
     "@backstage/test-utils": "npm:^1.7.19"
     "@backstage/theme": "npm:^0.7.3"
     "@material-ui/core": "npm:^4.12.4"

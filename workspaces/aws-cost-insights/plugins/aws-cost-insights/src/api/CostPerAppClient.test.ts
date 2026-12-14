@@ -13,6 +13,7 @@ import {
 } from './CostPerAppClient';
 
 const BASE = 'http://localhost:7007/api/cost-insights-aws';
+const APP_A = { namespace: 'default', kind: 'Component', name: 'app-a' };
 
 const discoveryApi = {
   getBaseUrl: jest.fn().mockResolvedValue(BASE),
@@ -27,16 +28,34 @@ function fetchReturning(response: Record<string, unknown>) {
 }
 
 describe('CostPerAppClient requests', () => {
-  it('asks for one app and month with the app name encoded', async () => {
+  it('asks the owner route for one entity and month', async () => {
     const fetchApi = fetchReturning({
       ok: true,
       json: async () => ({ app: 'app-a' }),
     });
 
-    await fetchAppCost(discoveryApi, fetchApi, 'app-a', '2026-11');
+    await fetchAppCost(discoveryApi, fetchApi, APP_A, '2026-11');
 
     expect(fetchApi.fetch).toHaveBeenCalledWith(
-      `${BASE}/v1/cost-per-app/app-a?month=2026-11`,
+      `${BASE}/v1/cost-per-app/entity/default/Component/app-a?month=2026-11`,
+    );
+  });
+
+  it('encodes each segment of the entity ref', async () => {
+    const fetchApi = fetchReturning({
+      ok: true,
+      json: async () => ({ app: 'a/b' }),
+    });
+
+    await fetchAppCost(
+      discoveryApi,
+      fetchApi,
+      { namespace: 'team a', kind: 'Component', name: 'a/b?c' },
+      '2026-11',
+    );
+
+    expect(fetchApi.fetch).toHaveBeenCalledWith(
+      `${BASE}/v1/cost-per-app/entity/team%20a/Component/a%2Fb%3Fc?month=2026-11`,
     );
   });
 
@@ -52,10 +71,10 @@ describe('CostPerAppClient requests', () => {
     });
 
     await expect(
-      fetchAppCost(discoveryApi, fetchApi, 'app-a', '2026-11'),
+      fetchAppCost(discoveryApi, fetchApi, APP_A, '2026-11'),
     ).rejects.toMatchObject({ status: 502, source: 'aws-bill' });
     await expect(
-      fetchAppCost(discoveryApi, fetchApi, 'app-a', '2026-11'),
+      fetchAppCost(discoveryApi, fetchApi, APP_A, '2026-11'),
     ).rejects.toBeInstanceOf(CostPerAppError);
   });
 

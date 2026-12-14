@@ -21,6 +21,7 @@ import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { createGetTrailingCostsAction } from './actions';
 import { costInsightsAwsPermissions } from '@aws/cost-insights-plugin-for-backstage-common';
 import { DefaultAwsCredentialsManager } from '@backstage/integration-aws-node';
+import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { createCostPerAppSourceFromConfig } from './costPerApp/wiring';
 
 export const costInsightsAwsPlugin = createBackendPlugin({
@@ -37,6 +38,8 @@ export const costInsightsAwsPlugin = createBackendPlugin({
         actionsRegistry: actionsRegistryServiceRef,
         permissions: coreServices.permissions,
         permissionsRegistry: coreServices.permissionsRegistry,
+        catalog: catalogServiceRef,
+        userInfo: coreServices.userInfo,
       },
       async init({
         logger,
@@ -48,6 +51,8 @@ export const costInsightsAwsPlugin = createBackendPlugin({
         actionsRegistry,
         permissions,
         permissionsRegistry,
+        catalog,
+        userInfo,
       }) {
         const pluginConfig = readCostInsightsAwsConfig(config);
 
@@ -67,6 +72,8 @@ export const costInsightsAwsPlugin = createBackendPlugin({
             config: pluginConfig,
             rootConfig: config,
             permissions,
+            catalog,
+            userInfo,
             costPerApp,
           }),
         );

@@ -1,4 +1,5 @@
 import { FC, useMemo } from 'react';
+import { CompoundEntityRef } from '@backstage/catalog-model';
 import {
   Box,
   Button,
@@ -66,14 +67,15 @@ function toRow(month: string, state: MonthState | undefined): HistoryRow {
 }
 
 export const AppCostHistory: FC<{
+  entityRef: CompoundEntityRef;
   app: string;
   lastClosed: string;
   onSelectMonth: (month: string) => void;
-}> = ({ app, lastClosed, onSelectMonth }) => {
+}> = ({ entityRef, app, lastClosed, onSelectMonth }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
   const locale = t('costShared.locale');
   const colors = useCostColors();
-  const states = useAppCostHistory(app, lastClosed);
+  const states = useAppCostHistory(entityRef, lastClosed);
   const rows = useMemo(
     () =>
       closedMonthsEndingAt(lastClosed, 6).map(month =>
