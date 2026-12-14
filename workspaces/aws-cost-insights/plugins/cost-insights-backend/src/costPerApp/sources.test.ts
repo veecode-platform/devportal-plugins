@@ -631,9 +631,9 @@ describe('databaseLoadQuery', () => {
 });
 
 describe('volumeBytesQuery', () => {
-  it('reduces each claim to one series on both sides before the join, then adds the claims of a namespace', () => {
+  it('reduces each claim to one series on both sides before the join, then counts the shared folder of a namespace once', () => {
     expect(volumeBytesQuery('efs-apps', '30d')).toBe(
-      'avg_over_time((sum by (namespace) (max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes) * on (namespace, persistentvolumeclaim) group_left() max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="efs-apps"})))[30d:1h])',
+      'avg_over_time((max by (namespace) (max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes) * on (namespace, persistentvolumeclaim) group_left() max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="efs-apps"})))[30d:1h])',
     );
   });
 });

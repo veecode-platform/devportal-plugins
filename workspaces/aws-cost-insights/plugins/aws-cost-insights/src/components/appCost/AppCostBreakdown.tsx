@@ -13,7 +13,7 @@ import ChevronRightIcon from '@material-ui/icons/ChevronRight';
 import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';
-import { AppCost, DatabaseDetail } from '../../api/CostPerAppClient';
+import { AppCost, AppDatabaseDetail } from '../../api/CostPerAppClient';
 import {
   CostValue,
   GROUP_LABEL_KEYS,
@@ -32,17 +32,23 @@ const LINE_INDENT = 40;
 const DETAIL_INDENT = 64;
 
 // The owner's part of the database line. The server's idle capacity is the
-// admin's to see, so no idle figure appears here.
+// admin's to see, so no idle figure appears here. The sessions and the share
+// of the server come only to holders of the cost read permission; without
+// them the server row has no note.
 const DatabaseDetailRows: FC<{
-  detail: DatabaseDetail;
+  detail: AppDatabaseDetail;
   showShares: boolean;
 }> = ({ detail, showShares }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
   const locale = t('costShared.locale');
-  const serverNote = t('databaseCost.owner.serverDetail' as any, {
-    sessions: formatSessions(detail.avgActiveSessions, locale),
-    share: formatShare(detail.capacityShare, locale),
-  });
+  const { avgActiveSessions, capacityShare } = detail;
+  const serverNote =
+    typeof avgActiveSessions === 'number' && typeof capacityShare === 'number'
+      ? t('databaseCost.owner.serverDetail' as any, {
+          sessions: formatSessions(avgActiveSessions, locale),
+          share: formatShare(capacityShare, locale),
+        })
+      : null;
   const dataNote = t('databaseCost.owner.dataSize' as any, {
     size: formatSize(detail.sizeBytes, locale),
   });
@@ -54,9 +60,11 @@ const DatabaseDetailRows: FC<{
           <Typography variant="body2">
             {t('databaseCost.owner.server')}
           </Typography>
-          <Typography variant="body2" color="textSecondary">
-            {serverNote}
-          </Typography>
+          {serverNote !== null && (
+            <Typography variant="body2" color="textSecondary">
+              {serverNote}
+            </Typography>
+          )}
         </TableCell>
         {showShares && <TableCell />}
         <TableCell align="right">

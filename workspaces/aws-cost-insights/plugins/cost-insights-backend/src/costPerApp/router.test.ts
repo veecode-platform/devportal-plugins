@@ -19,10 +19,12 @@ import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { buildCostPerApp } from './costPerApp';
 import { fixtureInputs, usd } from './fixtures';
 import {
+  CostPerAppAccess,
   createCostPerAppRouter,
   CostPerAppSource,
   CostSourceError,
   ownerRouteEntityRef,
+  setCostPerAppAccess,
 } from './router';
 
 function component(name: string): Entity {
@@ -36,8 +38,20 @@ function component(name: string): Entity {
 // app-x is in the catalog but has no row in the fixture report.
 const CATALOG = [component('app-a'), component('app-b'), component('app-x')];
 
-function appWith(source: CostPerAppSource, entities: Entity[] = CATALOG) {
+// The access stands in for the /v1 gate's decision; null means the gate left
+// none.
+function appWith(
+  source: CostPerAppSource,
+  entities: Entity[] = CATALOG,
+  access: CostPerAppAccess | null = 'full',
+) {
   const app = express();
+  if (access) {
+    app.use((_request, response, next) => {
+      setCostPerAppAccess(response, access);
+      next();
+    });
+  }
   app.use(
     createCostPerAppRouter({
       source,
@@ -133,6 +147,34 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
       capacityShare: 0.25,
       sizeBytes: 1_000_000_000,
     });
+  });
+
+  it('gives a caller without the cost read permission the app amounts and size, but no share or sessions of the server', async () => {
+    const response = await request(
+      appWith(fixtureSource, CATALOG, 'owner'),
+    ).get(`${APP_A}?month=2026-11`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.database).toEqual({
+      server: 5,
+      idle: 0,
+      data: 2,
+      sizeBytes: 1_000_000_000,
+    });
+    expect(JSON.stringify(response.body)).not.toMatch(
+      /capacityShare|avgActiveSessions/,
+    );
+    expect(response.body.total).toBe(25);
+  });
+
+  it('answers the owner view when the gate left no decision', async () => {
+    const response = await request(appWith(fixtureSource, CATALOG, null)).get(
+      `${APP_A}?month=2026-11`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.database).not.toHaveProperty('capacityShare');
+    expect(response.body.database).not.toHaveProperty('avgActiveSessions');
   });
 
   it('returns databaseServer as null in the owner response, so no server total reaches an owner', async () => {

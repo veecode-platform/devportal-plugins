@@ -373,6 +373,72 @@ describe('createRouter', () => {
       expect(costPerApp.getReport).toHaveBeenCalledWith('2026-11');
     });
 
+    it('gives an owner without the permission no share or sessions of the database server', async () => {
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+      expect(response.status).toEqual(200);
+      expect(response.body.database.server).toEqual(5);
+      expect(response.body.database).not.toHaveProperty('capacityShare');
+      expect(response.body.database).not.toHaveProperty('avgActiveSessions');
+    });
+
+    it('gives a caller with the permission the share and sessions of the database server', async () => {
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+      expect(response.status).toEqual(200);
+      expect(response.body.database).toMatchObject({
+        capacityShare: 0.25,
+        avgActiveSessions: 0.5,
+      });
+    });
+
+    it('never serves an owner the full response cached for a caller with the permission', async () => {
+      const url = `${OWNER_ROUTE}?month=2026-11`;
+      const fullBody = {
+        app: 'app-a',
+        database: { server: 5, capacityShare: 0.25, avgActiveSessions: 0.5 },
+      };
+      // The response cache stores under its own prefix.
+      const get = jest.fn(async (key: string) =>
+        key === `cost-insights:${url}` ? JSON.stringify(fullBody) : undefined,
+      );
+      const cache = mockServices.cache.mock({
+        withOptions: jest.fn().mockReturnValue({
+          get,
+          set: jest.fn().mockResolvedValue(undefined),
+          delete: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        cacheEnable: true,
+        cache,
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(url);
+
+      expect(response.status).toEqual(200);
+      expect(get).toHaveBeenCalledWith(`cost-insights:owner:${url}`);
+      expect(response.body.database).not.toHaveProperty('capacityShare');
+      expect(response.body.database).not.toHaveProperty('avgActiveSessions');
+    });
+
     it('returns 403 to a caller without the permission who does not own the entity', async () => {
       const costPerApp = fixtureSource();
       const app = await buildApp({

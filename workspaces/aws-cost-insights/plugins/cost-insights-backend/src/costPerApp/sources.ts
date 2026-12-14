@@ -138,13 +138,16 @@ export function appFromNamespace(
  * Bytes used per namespace on the apps' volumes, averaged hourly over the
  * month. A volume mounted on two nodes has one kubelet series per node, and
  * kube-state-metrics may run twice, so both sides are reduced to one series per
- * claim before the join; then a namespace adds up its claims.
+ * claim before the join. The namespace then takes the largest claim, not the
+ * sum: the storage class gives every claim of a namespace the same folder
+ * (/apps/<namespace>, ensureUniqueDirectory=false), so each claim reports the
+ * whole folder, and adding them would count it once per claim.
  */
 export function volumeBytesQuery(storageClass: string, days: string): string {
   const perClaim = 'namespace, persistentvolumeclaim';
   const used = `max by (${perClaim}) (kubelet_volume_stats_used_bytes)`;
   const ofClass = `max by (${perClaim}) (kube_persistentvolumeclaim_info{storageclass="${storageClass}"})`;
-  return `avg_over_time((sum by (namespace) (${used} * on (${perClaim}) group_left() ${ofClass}))[${days}:1h])`;
+  return `avg_over_time((max by (namespace) (${used} * on (${perClaim}) group_left() ${ofClass}))[${days}:1h])`;
 }
 
 type OpenCostBody = {

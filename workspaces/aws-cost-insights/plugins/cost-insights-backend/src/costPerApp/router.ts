@@ -47,6 +47,28 @@ export interface CostPerAppSource {
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const SORTS: readonly CostPerAppSort[] = ['total', 'databaseAndFiles'];
 
+/**
+ * What the /v1 gate allowed the caller: the full response with the cost read
+ * permission, or the owner's view of their own app without it.
+ */
+export type CostPerAppAccess = 'full' | 'owner';
+
+const ACCESS_LOCAL = 'costPerAppAccess';
+
+export function setCostPerAppAccess(
+  response: express.Response,
+  access: CostPerAppAccess,
+): void {
+  response.locals[ACCESS_LOCAL] = access;
+}
+
+// Only an explicit full grant gets the full response.
+export function costPerAppAccessOf(
+  response: express.Response,
+): CostPerAppAccess {
+  return response.locals[ACCESS_LOCAL] === 'full' ? 'full' : 'owner';
+}
+
 // The owner route as the /v1 gate sees it, below its mount. Express matches
 // routes without case and with an optional trailing slash, so this does too.
 const OWNER_PATH = /^\/cost-per-app\/entity\/([^/]+)\/([^/]+)\/([^/]+)\/?$/i;
@@ -112,6 +134,22 @@ function detailJson(detail: DatabaseDetail | null) {
   };
 }
 
+// The app's own amounts and its own database size, which the owner can read in
+// the database anyway. The capacity share is the server amount divided by the
+// instance cost, and the average sessions give that share with the server's
+// vCPU count, so either one turns the server amount into the instance total.
+function ownerDetailJson(detail: DatabaseDetail | null) {
+  if (detail === null) {
+    return null;
+  }
+  return {
+    server: fromMicros(detail.server),
+    idle: fromMicros(detail.idle),
+    data: fromMicros(detail.data),
+    sizeBytes: detail.sizeBytes,
+  };
+}
+
 function serverJson(server: DatabaseServer | null) {
   if (server === null) {
     return null;
@@ -130,8 +168,9 @@ function serverJson(server: DatabaseServer | null) {
 }
 
 // The whole server's totals would let an owner subtract the other apps' costs,
-// so the owner response never carries them.
-export function appJson(row: AppCost, month: string) {
+// so this response never carries them. A caller without the cost read
+// permission also gets no ratio of the server: see ownerDetailJson.
+export function appJson(row: AppCost, month: string, access: CostPerAppAccess) {
   return {
     app: row.app,
     month,
@@ -140,7 +179,10 @@ export function appJson(row: AppCost, month: string) {
       ...lineMeta(key),
       ...valueJson(row.amounts[key]),
     })),
-    database: detailJson(row.database),
+    database:
+      access === 'full'
+        ? detailJson(row.database)
+        : ownerDetailJson(row.database),
     databaseAndFiles: nullableUsd(row.databaseAndFiles),
     total: nullableUsd(row.total),
     databaseServer: null,
@@ -260,7 +302,9 @@ export function createCostPerAppRouter(options: {
         return;
       }
 
-      response.status(200).json(appJson(row, month));
+      response
+        .status(200)
+        .json(appJson(row, month, costPerAppAccessOf(response)));
     },
   );
 

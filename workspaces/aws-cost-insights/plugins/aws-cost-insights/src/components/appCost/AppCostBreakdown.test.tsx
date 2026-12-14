@@ -7,6 +7,7 @@ import {
 import { translationApiRef } from '@backstage/core-plugin-api/alpha';
 import {
   AppCost,
+  AppDatabaseDetail,
   AppLine,
   CostPerAppLineKey,
   DatabaseDetail,
@@ -35,7 +36,7 @@ function lineOf(key: CostPerAppLineKey, amount: number | null): AppLine {
 // Running is 13, data is 10 and shared is 3, so the total is 26.
 function costWith(
   database: number | null,
-  detail: DatabaseDetail | null,
+  detail: AppDatabaseDetail | null,
   total: number | null = 26,
 ): AppCost {
   return {
@@ -155,6 +156,28 @@ describe('owner receipt', () => {
     expect(
       within(rowWith('Data')).getByText("Your app's database: 2.1 GiB."),
     ).toBeInTheDocument();
+  });
+
+  it('shows the server and data amounts without a server note when the share and sessions are left out', async () => {
+    const ownerDetail: AppDatabaseDetail = {
+      server: DETAIL.server,
+      idle: DETAIL.idle,
+      data: DETAIL.data,
+      sizeBytes: DETAIL.sizeBytes,
+    };
+    await renderBreakdown(costWith(9.5, ownerDetail));
+
+    fireEvent.click(databaseButton());
+
+    expect(within(rowWith('Server')).getByText('$6.00')).toBeInTheDocument();
+    expect(
+      within(rowWith('Server')).queryByText(/active sessions|capacity/),
+    ).not.toBeInTheDocument();
+    expect(within(rowWith('Data')).getByText('$2.40')).toBeInTheDocument();
+    expect(
+      within(rowWith('Data')).getByText("Your app's database: 2.1 GiB."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/NaN|undefined/)).not.toBeInTheDocument();
   });
 
   it('shows no idle figure and no database details toggle', async () => {

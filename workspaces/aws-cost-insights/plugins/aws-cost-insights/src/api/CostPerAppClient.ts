@@ -37,6 +37,15 @@ export interface DatabaseDetail {
   sizeBytes: number;
 }
 
+// The app's part of the database line, as the owner route answers it. A caller
+// without the cost read permission gets no sessions and no capacity share:
+// either one would turn the server amount into the server's total.
+export type AppDatabaseDetail = Omit<
+  DatabaseDetail,
+  'avgActiveSessions' | 'capacityShare'
+> &
+  Partial<Pick<DatabaseDetail, 'avgActiveSessions' | 'capacityShare'>>;
+
 // The shared database server for the month. Null when it is not measured.
 export interface DatabaseServer {
   instanceCost: number;
@@ -57,7 +66,7 @@ export interface AppCost {
   lines: AppLine[];
   databaseAndFiles: number | null;
   total: number | null;
-  database: DatabaseDetail | null;
+  database: AppDatabaseDetail | null;
 }
 
 export interface CostPerAppRow {

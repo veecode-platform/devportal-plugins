@@ -29,9 +29,12 @@ import { NotAllowedError } from '@backstage/errors';
 import { costInsightsAwsReadPermission } from '@aws/cost-insights-plugin-for-backstage-common';
 import { CostInsightsCache } from '../cache';
 import {
+  CostPerAppAccess,
+  costPerAppAccessOf,
   createCostPerAppRouter,
   CostPerAppSource,
   ownerRouteEntityRef,
+  setCostPerAppAccess,
 } from '../costPerApp/router';
 import { CostInsightsAwsConfig } from '../config';
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
@@ -126,14 +129,16 @@ export async function createRouter(
   // System they own. Every other /v1 route, including the admin table and
   // the tag-filtered /v1/entity route, stays behind the permission: an owner
   // can edit the tags in their own catalog-info.
-  async function authorizeV1(request: express.Request): Promise<void> {
+  async function authorizeV1(
+    request: express.Request,
+  ): Promise<CostPerAppAccess> {
     const credentials = await httpAuth.credentials(request);
     const [decision] = await permissions.authorize(
       [{ permission: costInsightsAwsReadPermission }],
       { credentials },
     );
     if (decision.result === AuthorizeResult.ALLOW) {
-      return;
+      return 'full';
     }
 
     const entityRef = ownerRouteEntityRef(request.path);
@@ -142,15 +147,20 @@ export async function createRouter(
       isAppSystem(entityRef) &&
       (await callerOwnsEntity({ catalog, userInfo, credentials, entityRef }))
     ) {
-      return;
+      return 'owner';
     }
 
     throw new NotAllowedError();
   }
 
-  router.use('/v1', (request, _response, next) => {
+  // The decision travels with the response, so the owner route trims its
+  // answer without asking the permission again.
+  router.use('/v1', (request, response, next) => {
     authorizeV1(request)
-      .then(() => next())
+      .then(access => {
+        setCostPerAppAccess(response, access);
+        next();
+      })
       .catch(next);
   });
 
@@ -159,7 +169,12 @@ export async function createRouter(
     cacheClient = CostInsightsCache.fromConfig(config, { cache, logger });
 
     router.use((req, res, next) => {
-      const cacheKey = req.originalUrl;
+      // The owner's view of a URL is smaller than the full one, so the two are
+      // cached apart: a full answer must never be served to an owner.
+      const cacheKey =
+        costPerAppAccessOf(res) === 'full'
+          ? req.originalUrl
+          : `owner:${req.originalUrl}`;
 
       if (cacheClient) {
         cacheClient.get(cacheKey).then(e => {
