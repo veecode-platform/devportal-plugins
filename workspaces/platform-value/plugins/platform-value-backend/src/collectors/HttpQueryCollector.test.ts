@@ -259,14 +259,14 @@ describe('HttpQueryCollector', () => {
     });
   });
 
-  it('reports a network failure as an error, logs it, and still reads the other days', async () => {
+  it('reports a network failure as an error and still reads the other days', async () => {
     const { fetchFn } = fakeFetch((url): Reply => {
       if (url.searchParams.get('time') === promTime('2026-12-13')) {
         throw new TypeError('fetch failed');
       }
       return vector('9');
     });
-    const { collector, logger } = createCollector({ fetchFn });
+    const { collector } = createCollector({ fetchFn });
 
     const readings = await collector.readDays(PROMETHEUS_MEASURE, [
       '2026-12-13',
@@ -280,9 +280,31 @@ describe('HttpQueryCollector', () => {
       },
       { day: '2026-12-14', reading: { status: 'ok', value: 9 } },
     ]);
+  });
+
+  it('logs one warning per measure with the number of failed days and the first message', async () => {
+    const { fetchFn } = fakeFetch((url): Reply => {
+      const time = url.searchParams.get('time');
+      if (time === promTime('2026-12-12')) {
+        throw new TypeError('connect ECONNREFUSED');
+      }
+      if (time === promTime('2026-12-13')) {
+        throw new TypeError('fetch failed');
+      }
+      return vector('9');
+    });
+    const { collector, logger } = createCollector({ fetchFn });
+
+    await collector.readDays(PROMETHEUS_MEASURE, [
+      '2026-12-12',
+      '2026-12-13',
+      '2026-12-14',
+    ]);
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
-      'Could not evaluate a query measure for a day',
-      expect.objectContaining({ measure: 'requests', day: '2026-12-13' }),
+      'Could not evaluate a query measure on some days',
+      { measure: 'requests', failedDays: 2, error: 'connect ECONNREFUSED' },
     );
   });
 

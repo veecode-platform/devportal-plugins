@@ -34,6 +34,7 @@ exports.up = async function up(knex) {
     table.string('last_run_at', 40).nullable();
     table.string('last_success_at', 40).nullable();
     table.text('last_error').nullable();
+    table.string('covered_from', 10).nullable();
   });
 };
 

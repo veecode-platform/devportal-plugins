@@ -11,6 +11,7 @@ import {
   SourceStatus,
   TemplateEstimate,
   TemplateRun,
+  TIME_SAVED_ANNOTATION,
   TimeSavedDetail,
   ValueSummary,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
@@ -30,7 +31,11 @@ import {
 import { aggregateReadings, median } from '../domain/aggregate';
 import { countRun } from '../domain/counting';
 import { dayInZone, daysOf, periodEnding } from '../domain/time';
-import { DatabaseStore, SourceRunStatus } from '../store/DatabaseStore';
+import {
+  DatabaseStore,
+  SourceOutcome,
+  SourceRunStatus,
+} from '../store/DatabaseStore';
 
 const BUILTIN_IDS = ['time-saved', 'template-runs', 'run-duration'] as const;
 type BuiltinId = (typeof BUILTIN_IDS)[number];
@@ -39,12 +44,17 @@ function isBuiltinId(id: string): id is BuiltinId {
   return BUILTIN_IDS.some(builtin => builtin === id);
 }
 
-const NOT_COLLECTED: MeasureReading = {
+const NOT_COLLECTED_YET: MeasureReading = {
   status: 'no-data',
   reason: 'not collected yet',
 };
 
-type SourceOutcome = { ok: true } | { ok: false; error: string };
+const NOT_COLLECTED_DAY: MeasureReading = {
+  status: 'no-data',
+  reason: 'not collected',
+};
+
+const NO_ESTIMATE_REASON = `no completed run has a time estimate; add the ${TIME_SAVED_ANNOTATION} annotation to the template`;
 
 export interface PlatformValueServiceOptions {
   store: DatabaseStore;
@@ -92,23 +102,18 @@ export class PlatformValueService {
   async getSummary(days: number): Promise<ValueSummary> {
     const period = this.#periodOf(days);
     const statuses = await this.#store.getSourceStatuses();
-    const collected = this.#collectedFrom(statuses);
+    const covered = this.#coveredDays(period, statuses);
     const runs = await this.#store.getRuns(period);
     const daysInPeriod = daysOf(period).length;
 
     const measures: MeasureSummary[] = [];
     for (const measure of this.#allMeasures()) {
       if (isBuiltinId(measure.id)) {
+        const reading = summaryReading(measure.id, runs, covered);
         measures.push({
           ...definitionOf(measure),
-          reading: collected
-            ? builtinReading(
-                measure.id,
-                runs,
-                'no completed runs in the period',
-              )
-            : NOT_COLLECTED,
-          daysWithData: collected ? daysInPeriod : 0,
+          reading,
+          daysWithData: reading.status === 'ok' ? covered.length : 0,
           daysInPeriod,
         });
       } else {
@@ -151,10 +156,14 @@ export class PlatformValueService {
 
   async getTimeSaved(days: number): Promise<TimeSavedDetail> {
     const period = this.#periodOf(days);
+    const covered = this.#coveredDays(
+      period,
+      await this.#store.getSourceStatuses(),
+    );
     const runs = await this.#store.getRuns(period);
     return {
       period,
-      totalHours: sumCountedHours(runs),
+      total: summaryReading('time-saved', runs, covered),
       excludedGroups: this.#config.excludedGroups,
       templates: templateEstimates(runs),
       runs: runs.slice().reverse().map(toTemplateRun),
@@ -176,8 +185,24 @@ export class PlatformValueService {
     return this.#config.sources[source] !== undefined;
   }
 
-  #collectedFrom(statuses: Map<SourceId, SourceRunStatus>): boolean {
-    return statuses.get('scaffolder')?.lastSuccessAt !== undefined;
+  /**
+   * The days of the period that the template runs cover: from the first day
+   * of the collections to the day of the last successful one.
+   */
+  #coveredDays(
+    period: Period,
+    statuses: Map<SourceId, SourceRunStatus>,
+  ): string[] {
+    const scaffolder = statuses.get('scaffolder');
+    const coveredFrom = scaffolder?.coveredFrom;
+    if (scaffolder?.lastSuccessAt === undefined || coveredFrom === undefined) {
+      return [];
+    }
+    const coveredTo = dayInZone(
+      scaffolder.lastSuccessAt,
+      this.#config.timeZone,
+    );
+    return daysOf(period).filter(day => day >= coveredFrom && day <= coveredTo);
   }
 
   #sourceStatuses(statuses: Map<SourceId, SourceRunStatus>): SourceStatus[] {
@@ -197,8 +222,8 @@ export class PlatformValueService {
   }
 
   async #builtinPoints(id: BuiltinId, period: Period): Promise<DailyPoint[]> {
-    const collected = this.#collectedFrom(
-      await this.#store.getSourceStatuses(),
+    const covered = new Set(
+      this.#coveredDays(period, await this.#store.getSourceStatuses()),
     );
     const runsByDay = groupBy(
       await this.#store.getRuns(period),
@@ -206,13 +231,13 @@ export class PlatformValueService {
     );
     return daysOf(period).map(day => ({
       day,
-      reading: collected
+      reading: covered.has(day)
         ? builtinReading(
             id,
             runsByDay.get(day) ?? [],
             'no completed runs that day',
           )
-        : NOT_COLLECTED,
+        : NOT_COLLECTED_DAY,
     }));
   }
 
@@ -238,19 +263,19 @@ export class PlatformValueService {
   }
 
   async #collectRuns(today: string, at: string): Promise<void> {
+    const backfill = periodEnding(today, this.#config.backfillDays);
     try {
-      const hasRuns = await this.#store.hasRuns();
-      const period = periodEnding(
-        today,
-        hasRuns ? this.#config.lookbackDays : this.#config.backfillDays,
-      );
-      const known = await this.#store.getKnownRuns(period);
-      const runs = await this.#runCollector.collect(period, known);
+      const known = await this.#store.getKnownRuns(backfill);
+      const runs = await this.#runCollector.collect(backfill, known);
       await this.#store.upsertRuns(
         runs.map(run => settle(run, known.get(run.taskId))),
         at,
       );
-      await this.#record('scaffolder', { ok: true }, at);
+      await this.#record(
+        'scaffolder',
+        { ok: true, coveredFrom: backfill.from },
+        at,
+      );
     } catch (error) {
       const message = errorMessage(error);
       this.#logger.error(`Collecting template runs failed: ${message}`);
@@ -259,6 +284,7 @@ export class PlatformValueService {
   }
 
   async #collectReadings(today: string, at: string): Promise<void> {
+    const coveredFrom = periodEnding(today, this.#config.backfillDays).from;
     const attempted = new Set<'prometheus' | 'loki'>();
     const failures = new Map<'prometheus' | 'loki', string>();
     for (const measure of this.#config.measures) {
@@ -275,7 +301,9 @@ export class PlatformValueService {
       const failure = failures.get(source);
       await this.#record(
         source,
-        failure === undefined ? { ok: true } : { ok: false, error: failure },
+        failure === undefined
+          ? { ok: true, coveredFrom }
+          : { ok: false, error: failure },
         at,
       );
     }
@@ -288,16 +316,9 @@ export class PlatformValueService {
     at: string,
   ): Promise<string | undefined> {
     try {
-      const hasReadings = await this.#store.hasReadings(measure.id);
-      const days = daysOf(
-        periodEnding(
-          today,
-          hasReadings ? this.#config.lookbackDays : this.#config.backfillDays,
-        ),
-      );
       const readings = await this.#queryCollector.readDays(
         toQueryMeasure(measure),
-        days,
+        await this.#daysToRead(measure.id, today),
       );
       await this.#store.upsertReadings(measure.id, readings, at);
       return firstFailure(readings);
@@ -306,6 +327,22 @@ export class PlatformValueService {
       this.#logger.error(`Reading ${measure.id} failed: ${message}`);
       return message;
     }
+  }
+
+  /**
+   * The lookback days, plus each backfill day that has no data yet or whose
+   * last read failed, so an outage during the first backfill is retried.
+   */
+  async #daysToRead(measureId: string, today: string): Promise<string[]> {
+    const backfill = periodEnding(today, this.#config.backfillDays);
+    const withData = new Set(
+      (await this.#store.getReadings(measureId, backfill))
+        .filter(({ reading }) => reading.status === 'ok')
+        .map(({ day }) => day),
+    );
+    const unread = daysOf(backfill).filter(day => !withData.has(day));
+    const lookback = daysOf(periodEnding(today, this.#config.lookbackDays));
+    return [...new Set([...lookback, ...unread])].sort();
   }
 
   async #record(
@@ -329,31 +366,44 @@ export class PlatformValueService {
  * collector stands.
  */
 function settle(run: CollectedRun, known: KnownRun | undefined): CollectedRun {
+  const frozen =
+    known?.estimateHours !== undefined
+      ? {
+          estimateHours: known.estimateHours,
+          estimateSource: known.estimateSource,
+        }
+      : {
+          estimateHours: run.estimateHours,
+          estimateSource: run.estimateSource,
+        };
   if (isExcluded(run)) {
-    return run;
+    return { ...run, ...frozen };
   }
-  if (known?.estimateHours !== undefined) {
-    return {
-      ...run,
-      estimateSource: known.estimateSource,
-      counting: countRun(
-        { status: run.status, createdBy: run.createdBy },
-        known.estimateHours,
-        new Set(),
-      ),
-    };
-  }
-  const collectedHours = run.counting.counted
-    ? run.counting.estimateHours
-    : undefined;
   return {
     ...run,
+    ...frozen,
     counting: countRun(
       { status: run.status, createdBy: run.createdBy },
-      collectedHours,
+      frozen.estimateHours,
       new Set(),
     ),
   };
+}
+
+function summaryReading(
+  id: BuiltinId,
+  runs: CollectedRun[],
+  covered: string[],
+): MeasureReading {
+  if (covered.length === 0) {
+    return NOT_COLLECTED_YET;
+  }
+  const coveredDays = new Set(covered);
+  return builtinReading(
+    id,
+    runs.filter(run => coveredDays.has(run.day)),
+    'no completed runs in the period',
+  );
 }
 
 function builtinReading(
@@ -362,7 +412,7 @@ function builtinReading(
   noCompletedReason: string,
 ): MeasureReading {
   if (id === 'time-saved') {
-    return { status: 'ok', value: sumCountedHours(runs) };
+    return timeSavedReading(runs);
   }
   if (id === 'template-runs') {
     return { status: 'ok', value: runs.filter(isEligible).length };
@@ -373,6 +423,14 @@ function builtinReading(
   return value === undefined
     ? { status: 'no-data', reason: noCompletedReason }
     : { status: 'ok', value };
+}
+
+function timeSavedReading(runs: CollectedRun[]): MeasureReading {
+  const eligible = runs.filter(isEligible);
+  if (eligible.length > 0 && eligible.every(run => !run.counting.counted)) {
+    return { status: 'no-data', reason: NO_ESTIMATE_REASON };
+  }
+  return { status: 'ok', value: sumCountedHours(runs) };
 }
 
 function isExcluded(run: CollectedRun): boolean {
@@ -397,15 +455,13 @@ function templateEstimates(runs: CollectedRun[]): TemplateEstimate[] {
     .map(([templateRef, templateRuns]): TemplateEstimate => {
       const newestFirst = templateRuns.slice().reverse();
       const latestEstimated = newestFirst.find(
-        run => estimateOf(run) !== undefined,
+        run => run.estimateHours !== undefined,
       );
       return {
         templateRef,
         title: newestFirst.find(run => run.templateTitle !== undefined)
           ?.templateTitle,
-        estimateHours: latestEstimated
-          ? estimateOf(latestEstimated)
-          : undefined,
+        estimateHours: latestEstimated?.estimateHours,
         estimateSource: latestEstimated?.estimateSource,
         runs: templateRuns.length,
         countedRuns: templateRuns.filter(run => run.counting.counted).length,

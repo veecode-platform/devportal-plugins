@@ -8,7 +8,13 @@ import {
 export interface CollectedRun extends TemplateRun {
   /** Day of `createdAt` in the configured time zone, YYYY-MM-DD. */
   day: string;
-  /** Where the estimate came from, frozen when the run was first collected. */
+  /**
+   * The template's estimate for this run, whether or not the run counts. It is
+   * frozen when the run is first collected, so a run that completes later
+   * keeps the estimate it started with.
+   */
+  estimateHours?: number;
+  /** Where the estimate came from, frozen with it. */
   estimateSource?: string;
 }
 

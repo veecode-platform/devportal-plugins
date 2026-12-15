@@ -1,3 +1,4 @@
+import { Typography } from '@material-ui/core';
 import { useTheme } from '@material-ui/core/styles';
 import type {
   DailyPoint,
@@ -36,6 +37,13 @@ function describeSeries({ measure, points }: MeasureSeries): string {
 export const TemplateRunsChart = ({ series }: { series: MeasureSeries }) => {
   const theme = useTheme();
   const { measure, points } = series;
+  if (points.length === 0) {
+    return (
+      <Typography variant="body2" color="textSecondary">
+        No runs in this period
+      </Typography>
+    );
+  }
   const width = Math.max(points.length * SLOT_MIN_WIDTH, MIN_WIDTH);
   const slot = width / points.length;
   const barWidth = slot * 0.6;

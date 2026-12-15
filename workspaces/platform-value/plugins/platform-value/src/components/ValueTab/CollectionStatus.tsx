@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Button, Typography } from '@material-ui/core';
 import { Alert } from '@material-ui/lab';
 import { useApi } from '@backstage/core-plugin-api';
@@ -9,6 +10,16 @@ import { SOURCE_LABELS } from './labels';
 
 const RETRY_AFTER_COLLECT_MS = 3000;
 
+function sourceStatusText(source: SourceStatus): string {
+  const collected = source.lastSuccessAt
+    ? `last collected ${formatDateTime(source.lastSuccessAt)}`
+    : 'not collected yet';
+  const covered = source.coveredFrom
+    ? `, covered from ${source.coveredFrom}`
+    : '';
+  return `${SOURCE_LABELS[source.id]}: ${collected}${covered}`;
+}
+
 export const CollectionStatus = ({
   sources,
   onCollected,
@@ -17,11 +28,22 @@ export const CollectionStatus = ({
   onCollected: () => void;
 }) => {
   const api = useApi(platformValueApiRef);
+  const [collectedAt, setCollectedAt] = useState<number>();
   const [collection, collectNow] = useAsyncFn(async () => {
     await api.collectNow();
-    await new Promise(resolve => setTimeout(resolve, RETRY_AFTER_COLLECT_MS));
-    onCollected();
-  }, [api, onCollected]);
+    setCollectedAt(Date.now());
+  }, [api]);
+
+  useEffect(() => {
+    if (collectedAt === undefined) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setCollectedAt(undefined);
+      onCollected();
+    }, RETRY_AFTER_COLLECT_MS);
+    return () => clearTimeout(timer);
+  }, [collectedAt, onCollected]);
 
   return (
     <section aria-label="Collection status">
@@ -29,13 +51,7 @@ export const CollectionStatus = ({
         .filter(source => source.configured)
         .map(source => (
           <div key={source.id}>
-            <Typography variant="body2">
-              {`${SOURCE_LABELS[source.id]}: ${
-                source.lastSuccessAt
-                  ? `last collected ${formatDateTime(source.lastSuccessAt)}`
-                  : 'not collected yet'
-              }`}
-            </Typography>
+            <Typography variant="body2">{sourceStatusText(source)}</Typography>
             {source.lastError && (
               <Alert severity="warning">
                 {`${SOURCE_LABELS[source.id]}: ${source.lastError}`}

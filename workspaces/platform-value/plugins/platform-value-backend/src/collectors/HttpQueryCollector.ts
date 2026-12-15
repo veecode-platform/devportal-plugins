@@ -56,7 +56,7 @@ export class HttpQueryCollector implements DailyQueryCollector {
     }
 
     const now = this.now().getTime();
-    return mapWithConcurrency(
+    const readings = await mapWithConcurrency(
       days,
       MAX_CONCURRENT_REQUESTS,
       async (day): Promise<DailyReading> => {
@@ -64,17 +64,24 @@ export class HttpQueryCollector implements DailyQueryCollector {
         if (evaluatedAt.getTime() > now) {
           return { day, reading: noData('day not finished') };
         }
-        const reading = await this.readAt(source, measure, evaluatedAt);
-        if (reading.status === 'error') {
-          logger.warn('Could not evaluate a query measure for a day', {
-            measure: measure.id,
-            day,
-            error: reading.message,
-          });
-        }
-        return { day, reading };
+        return {
+          day,
+          reading: await this.readAt(source, measure, evaluatedAt),
+        };
       },
     );
+
+    const failures = readings.flatMap(({ reading }) =>
+      reading.status === 'error' ? [reading.message] : [],
+    );
+    if (failures.length > 0) {
+      logger.warn('Could not evaluate a query measure on some days', {
+        measure: measure.id,
+        failedDays: failures.length,
+        error: failures[0],
+      });
+    }
+    return readings;
   }
 
   private async readAt(

@@ -116,6 +116,11 @@ export interface SourceStatus {
   lastRunAt?: string;
   lastSuccessAt?: string;
   lastError?: string;
+  /**
+   * First day, YYYY-MM-DD, that a successful collection covered. Days before
+   * it have no data from this source.
+   */
+  coveredFrom?: string;
 }
 
 /** @public */
@@ -188,7 +193,8 @@ export interface TemplateEstimate {
 /** @public */
 export interface TimeSavedDetail {
   period: Period;
-  totalHours: number;
+  /** The same reading as the time-saved measure in the summary. */
+  total: MeasureReading;
   excludedGroups: string[];
   templates: TemplateEstimate[];
   runs: TemplateRun[];

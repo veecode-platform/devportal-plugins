@@ -18,13 +18,15 @@ The page has two tabs:
 - **Adoption** embeds Red Hat's Adoption Insights page. It needs the Adoption
   Insights plugins to be installed and enabled.
 - **Value** shows the four headline cards, the template runs per day chart, and a
-  table of every measure. It also shows when each source was last collected, with
-  a **Collect now** button. Select 7, 28 (default), or 90 days in the header.
+  table of every measure. It also shows when each source was last collected and the
+  first day its data covers, with a **Collect now** button. Select 7, 28 (default),
+  or 90 days in the header.
 
 Select a card or a row to see the detail:
 
-- Time saved shows the rule, the excluded groups, the estimate for each template,
-  and every run with the reason it did or did not count.
+- Time saved shows the rule, the excluded groups, the total for the period (or why
+  it has none), the estimate for each template, and every run with the reason it did
+  or did not count.
 - Other measures show their description, source, type, and each day's value.
 
 Reading the Value tab needs the `platform-value.read` permission. Without it, the

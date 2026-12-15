@@ -23,6 +23,7 @@ function run(overrides: Partial<CollectedRun> = {}): CollectedRun {
     completedAt: '2026-12-10T10:30:00.000Z',
     durationMinutes: 30,
     counting: { counted: true, estimateHours: 45 },
+    estimateHours: 45,
     estimateSource: 'template annotation',
     ...overrides,
   };
@@ -103,7 +104,7 @@ describe('DatabaseStore', () => {
     });
   });
 
-  it('exposes the frozen estimate of counted runs to the collector', async () => {
+  it('keeps the estimate of every run, counted or not, for the collector', async () => {
     const store = await createStore();
     await store.upsertRuns(
       [
@@ -114,7 +115,8 @@ describe('DatabaseStore', () => {
           completedAt: undefined,
           durationMinutes: undefined,
           counting: { counted: false, reason: 'not-completed' },
-          estimateSource: undefined,
+          estimateHours: 2,
+          estimateSource: 'snapshot owner',
         }),
       ],
       '2026-12-15T00:00:00.000Z',
@@ -131,15 +133,20 @@ describe('DatabaseStore', () => {
     expect(known.get('pending')).toEqual({
       status: 'processing',
       completedAt: undefined,
-      estimateHours: undefined,
-      estimateSource: undefined,
+      estimateHours: 2,
+      estimateSource: 'snapshot owner',
     });
-    expect(await store.hasRuns()).toBe(true);
+    expect(
+      (await store.getRuns(period)).find(r => r.taskId === 'pending'),
+    ).toMatchObject({
+      estimateHours: 2,
+      estimateSource: 'snapshot owner',
+      counting: { counted: false, reason: 'not-completed' },
+    });
   });
 
   it('round-trips ok, no-data and error readings and keeps them per measure', async () => {
     const store = await createStore();
-    expect(await store.hasReadings('prom-requests')).toBe(false);
 
     await store.upsertReadings(
       'prom-requests',
@@ -162,7 +169,6 @@ describe('DatabaseStore', () => {
       '2026-12-13T00:00:00.000Z',
     );
 
-    expect(await store.hasReadings('prom-requests')).toBe(true);
     expect(await store.getReadings('prom-requests', period)).toEqual([
       { day: '2026-12-10', reading: { status: 'ok', value: 12.5 } },
       {
@@ -182,7 +188,7 @@ describe('DatabaseStore', () => {
 
     await store.recordSourceRun(
       'scaffolder',
-      { ok: true },
+      { ok: true, coveredFrom: '2026-09-17' },
       '2026-12-14T06:00:00.000Z',
     );
     await store.recordSourceRun(
@@ -195,17 +201,38 @@ describe('DatabaseStore', () => {
       lastRunAt: '2026-12-15T06:00:00.000Z',
       lastSuccessAt: '2026-12-14T06:00:00.000Z',
       lastError: 'catalog unreachable',
+      coveredFrom: '2026-09-17',
     });
 
     await store.recordSourceRun(
       'scaffolder',
-      { ok: true },
+      { ok: true, coveredFrom: '2026-09-18' },
       '2026-12-16T06:00:00.000Z',
     );
 
     expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
       lastRunAt: '2026-12-16T06:00:00.000Z',
       lastSuccessAt: '2026-12-16T06:00:00.000Z',
+      coveredFrom: '2026-09-17',
+    });
+  });
+
+  it('moves the covered-from day back when a successful run collected an earlier window', async () => {
+    const store = await createStore();
+
+    await store.recordSourceRun(
+      'prometheus',
+      { ok: true, coveredFrom: '2026-09-18' },
+      '2026-12-14T06:00:00.000Z',
+    );
+    await store.recordSourceRun(
+      'prometheus',
+      { ok: true, coveredFrom: '2026-09-10' },
+      '2026-12-15T06:00:00.000Z',
+    );
+
+    expect((await store.getSourceStatuses()).get('prometheus')).toMatchObject({
+      coveredFrom: '2026-09-10',
     });
   });
 });

@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Typography } from '@material-ui/core';
+import { LinearProgress, Typography } from '@material-ui/core';
 import { makeStyles } from '@material-ui/core/styles';
 import { Progress, ResponseErrorPanel } from '@backstage/core-components';
 import { useApi } from '@backstage/core-plugin-api';
 import type { MeasureSummary } from '@veecode-platform/backstage-plugin-platform-value-common';
-import useAsync from 'react-use/esm/useAsync';
 import useAsyncRetry from 'react-use/esm/useAsyncRetry';
 import { platformValueApiRef } from '../../api';
 import { CollectionStatus } from './CollectionStatus';
@@ -23,7 +22,7 @@ export const ValueOverview = ({ days }: { days: PeriodDays }) => {
   const classes = useStyles();
   const api = useApi(platformValueApiRef);
   const summary = useAsyncRetry(() => api.getSummary(days), [api, days]);
-  const runs = useAsync(
+  const runs = useAsyncRetry(
     () => api.getSeries(TEMPLATE_RUNS_MEASURE_ID, days),
     [api, days],
   );
@@ -39,9 +38,13 @@ export const ValueOverview = ({ days }: { days: PeriodDays }) => {
 
   return (
     <>
+      {(summary.loading || runs.loading) && <LinearProgress />}
       <CollectionStatus
         sources={overview.sources}
-        onCollected={summary.retry}
+        onCollected={() => {
+          summary.retry();
+          runs.retry();
+        }}
       />
       <HeadlineCards summary={overview} onOpen={setSelected} />
       <Typography variant="h6" component="h2" className={classes.heading}>

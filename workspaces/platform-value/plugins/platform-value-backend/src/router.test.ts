@@ -37,7 +37,7 @@ const series: MeasureSeries = {
 
 const detail: TimeSavedDetail = {
   period: { from: '2026-12-01', to: '2026-12-15' },
-  totalHours: 0,
+  total: { status: 'ok', value: 0 },
   excludedGroups: [],
   templates: [],
   runs: [],

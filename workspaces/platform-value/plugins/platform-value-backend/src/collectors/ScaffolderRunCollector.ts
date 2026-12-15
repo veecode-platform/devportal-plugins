@@ -154,6 +154,7 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
           excludedUsers,
         ),
         day,
+        estimateHours: estimate?.hours,
         estimateSource: estimate?.source,
       };
     });
@@ -164,8 +165,8 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
     token: string,
     period: Period,
   ): Promise<TaskRecord[]> {
-    const { timeZone, logger } = this.options;
-    const tasks: TaskRecord[] = [];
+    const { timeZone } = this.options;
+    const tasksById = new Map<string, TaskRecord>();
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const url = `${base}/v2/tasks?order=desc:created_at&limit=${PAGE_SIZE}&offset=${
         page * PAGE_SIZE
@@ -177,19 +178,25 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
         taskPageSchema,
         'scaffolder task list',
       );
-      tasks.push(...body.tasks);
+      for (const task of body.tasks) {
+        if (!tasksById.has(task.id)) {
+          tasksById.set(task.id, task);
+        }
+      }
       if (
         body.tasks.length < PAGE_SIZE ||
         oldestDay(body.tasks, timeZone) < period.from
       ) {
-        return tasks;
+        return [...tasksById.values()];
       }
     }
-    logger.warn(
-      'Stopped reading scaffolder tasks at the page limit before the start of the period',
-      { pages: MAX_PAGES, pageSize: PAGE_SIZE },
+    // Returning the pages read would let the older days of the window pass as
+    // collected days without runs.
+    throw new Error(
+      `the scaffolder holds more than ${
+        MAX_PAGES * PAGE_SIZE
+      } tasks inside the collection window; lower platformValue.backfillDays`,
     );
-    return tasks;
   }
 
   private async completedAt(
@@ -215,7 +222,19 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
       const completions = events.filter(event =>
         COMPLETION_EVENT_TYPES.includes(event.type),
       );
-      return completions[completions.length - 1]?.createdAt;
+      const completion = completions[completions.length - 1];
+      if (completion) {
+        return completion.createdAt;
+      }
+      const lastEvent = events[events.length - 1];
+      if (lastEvent === undefined) {
+        return undefined;
+      }
+      this.options.logger.debug(
+        'Scaffolder task has no completion event; its last event is taken as the finish time',
+        { taskId: task.id, lastEvent: lastEvent.type },
+      );
+      return lastEvent.createdAt;
     } catch (error) {
       this.options.logger.warn(
         'Could not read when a scaffolder task finished',

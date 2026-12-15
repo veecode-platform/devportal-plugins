@@ -224,20 +224,39 @@ describe('ScaffolderRunCollector', () => {
       expect(runs).toHaveLength(102);
     });
 
-    it('stops at the page limit and logs a warning', async () => {
-      const pages = Array.from({ length: 200 }, (_, page) =>
-        openTasks(`page-${page}`, PAGE_SIZE),
-      );
-      const { collector, requests, logger } = setup({ pages });
+    it('counts a task once when offset paging returns it on two pages', async () => {
+      const { collector, requests } = setup({
+        pages: [
+          openTasks('p', PAGE_SIZE),
+          [
+            { id: 'p-99', status: 'open', createdAt: '2026-12-14T10:00:00Z' },
+            { id: 'late', status: 'open', createdAt: '2026-12-14T09:00:00Z' },
+          ],
+        ],
+      });
 
       const runs = await collector.collect(PERIOD, new Map());
 
-      expect(requests).toHaveLength(200);
-      expect(runs).toHaveLength(200 * PAGE_SIZE);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('page limit'),
-        { pages: 200, pageSize: 100 },
+      expect(requests.map(r => r.url.searchParams.get('offset'))).toEqual([
+        '0',
+        '100',
+      ]);
+      expect(
+        runs.map(run => run.taskId).filter(id => id === 'p-99'),
+      ).toHaveLength(1);
+      expect(runs).toHaveLength(PAGE_SIZE + 1);
+    });
+
+    it('fails instead of returning a window it could not read to the start', async () => {
+      const pages = Array.from({ length: 200 }, (_, page) =>
+        openTasks(`page-${page}`, PAGE_SIZE),
       );
+      const { collector, requests } = setup({ pages });
+
+      await expect(collector.collect(PERIOD, new Map())).rejects.toThrow(
+        /more than 20000 tasks inside the collection window/,
+      );
+      expect(requests).toHaveLength(200);
     });
 
     it('fails with a clear error when a page does not match the expected shape', async () => {
@@ -422,6 +441,87 @@ describe('ScaffolderRunCollector', () => {
       );
     });
 
+    it('takes the last event as the finish time when a finished task has no completion event', async () => {
+      const { collector, requests, logger } = setup({
+        pages: [
+          [
+            {
+              id: 'quiet-failure',
+              status: 'failed',
+              createdAt: '2026-12-14T10:00:00Z',
+            },
+          ],
+        ],
+        events: {
+          'quiet-failure': [
+            { type: 'log', createdAt: '2026-12-14T10:10:00Z' },
+            { type: 'log', createdAt: '2026-12-14T10:25:00Z' },
+          ],
+        },
+      });
+
+      const [run] = await collector.collect(PERIOD, new Map());
+
+      expect(run).toMatchObject({
+        completedAt: '2026-12-14T10:25:00Z',
+        durationMinutes: 25,
+      });
+      expect(logger.debug).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ taskId: 'quiet-failure' }),
+      );
+      expect(eventPaths(requests)).toHaveLength(1);
+    });
+
+    it('does not read the events of a finished task again once its finish time is stored', async () => {
+      const first = setup({
+        pages: [
+          [
+            {
+              id: 'quiet-failure',
+              status: 'failed',
+              createdAt: '2026-12-14T10:00:00Z',
+            },
+          ],
+        ],
+        events: {
+          'quiet-failure': [{ type: 'log', createdAt: '2026-12-14T10:25:00Z' }],
+        },
+      });
+      const [stored] = await first.collector.collect(PERIOD, new Map());
+      const known = new Map<string, KnownRun>([
+        [
+          'quiet-failure',
+          { status: stored.status, completedAt: stored.completedAt },
+        ],
+      ]);
+
+      const [again] = await first.collector.collect(PERIOD, known);
+
+      expect(again.completedAt).toBe('2026-12-14T10:25:00Z');
+      expect(eventPaths(first.requests)).toHaveLength(1);
+    });
+
+    it('leaves the finish time undefined when a finished task has no events at all', async () => {
+      const { collector, requests } = setup({
+        pages: [
+          [
+            {
+              id: 'silent',
+              status: 'failed',
+              createdAt: '2026-12-14T10:00:00Z',
+            },
+          ],
+        ],
+      });
+
+      const [run] = await collector.collect(PERIOD, new Map());
+
+      expect(run.completedAt).toBeUndefined();
+      expect(run.durationMinutes).toBeUndefined();
+      expect(eventPaths(requests)).toHaveLength(1);
+    });
+
     it('reads at most four event lists at once', async () => {
       let inFlight = 0;
       let maxInFlight = 0;
@@ -486,6 +586,52 @@ describe('ScaffolderRunCollector', () => {
 
       expect(run.counting).toEqual({ counted: true, estimateHours: 20 });
       expect(run.estimateSource).toBe('frozen-owner');
+    });
+
+    it('records the estimate of every run, counted or not, with its source', async () => {
+      const { collector } = setup({
+        pages: [
+          [
+            {
+              id: 'by-snapshot',
+              status: 'failed',
+              createdAt: '2026-12-14T10:00:00Z',
+              snapshot: {
+                annotations: {
+                  [TIME_SAVED_ANNOTATION]: 'PT30H',
+                  [TIME_SAVED_SOURCE_ANNOTATION]: 'snapshot-owner',
+                },
+              },
+            },
+            {
+              id: 'by-catalog',
+              status: 'processing',
+              createdAt: '2026-12-14T10:00:00Z',
+            },
+            {
+              id: 'plain',
+              status: 'processing',
+              createdAt: '2026-12-14T10:00:00Z',
+              templateRef: 'template:default/plain',
+            },
+          ],
+        ],
+      });
+
+      const runs = await collector.collect(PERIOD, new Map());
+      const byId = Object.fromEntries(runs.map(run => [run.taskId, run]));
+
+      expect(byId['by-snapshot']).toMatchObject({
+        counting: { counted: false, reason: 'not-completed' },
+        estimateHours: 30,
+        estimateSource: 'snapshot-owner',
+      });
+      expect(byId['by-catalog']).toMatchObject({
+        counting: { counted: false, reason: 'not-completed' },
+        estimateHours: 45,
+        estimateSource: 'platform-team',
+      });
+      expect(byId.plain.estimateHours).toBeUndefined();
     });
 
     it('uses the estimate copied into the run before the current template', async () => {

@@ -1,5 +1,6 @@
 import { mockServices, TestDatabases } from '@backstage/backend-test-utils';
 import { NotFoundError } from '@backstage/errors';
+import { Period } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { PlatformValueConfig } from '../config';
 import {
   CollectedRun,
@@ -14,6 +15,9 @@ const databases = TestDatabases.create({ ids: ['SQLITE_3'] });
 
 const FIRST_DAY = new Date('2026-12-15T12:00:00Z');
 const NEXT_DAY = new Date('2026-12-16T12:00:00Z');
+
+const NO_ESTIMATE_REASON =
+  'no completed run has a time estimate; add the veecode.io/time-saved annotation to the template';
 
 const PROMETHEUS_REQUESTS = {
   id: 'requests',
@@ -55,6 +59,7 @@ function completedRun(overrides: Partial<CollectedRun> = {}): CollectedRun {
     completedAt: '2026-12-14T10:30:00.000Z',
     durationMinutes: 30,
     counting: { counted: true, estimateHours: 45 },
+    estimateHours: 45,
     estimateSource: 'annotation v1',
     ...overrides,
   };
@@ -63,6 +68,34 @@ function completedRun(overrides: Partial<CollectedRun> = {}): CollectedRun {
 async function createStore(): Promise<DatabaseStore> {
   const client = await databases.init('SQLITE_3');
   return DatabaseStore.create({ database: { getClient: async () => client } });
+}
+
+function serviceWith(
+  store: DatabaseStore,
+  options: {
+    config?: PlatformValueConfig;
+    runCollector: TemplateRunCollector;
+    readDays?: (
+      measure: QueryMeasure,
+      days: string[],
+    ) => Promise<DailyReading[]>;
+    now: () => Date;
+  },
+): PlatformValueService {
+  return new PlatformValueService({
+    store,
+    config: options.config ?? config(),
+    runCollector: options.runCollector,
+    queryCollector: {
+      readDays:
+        options.readDays ??
+        (async (_measure, days) =>
+          days.map(day => ({ day, reading: { status: 'ok', value: 1 } }))),
+    },
+    logger: mockServices.logger.mock(),
+    trigger: async () => {},
+    now: options.now,
+  });
 }
 
 /** A service over a fresh database; the test controls the runs collected and the clock. */
@@ -81,17 +114,18 @@ async function harness(
   const runCollector: TemplateRunCollector = {
     collect: async () => runs,
   };
-  const readDays =
-    options.readDays ??
-    (async (_measure: QueryMeasure, days: string[]): Promise<DailyReading[]> =>
-      days.map(day => ({ day, reading: { status: 'ok', value: 1 } })));
   const trigger = jest.fn(async () => {});
 
   const service = new PlatformValueService({
     store,
     config: options.config ?? config(),
     runCollector,
-    queryCollector: { readDays },
+    queryCollector: {
+      readDays:
+        options.readDays ??
+        (async (_measure, days) =>
+          days.map(day => ({ day, reading: { status: 'ok', value: 1 } }))),
+    },
     logger: mockServices.logger.mock(),
     trigger,
     now: () => clock,
@@ -182,6 +216,7 @@ describe('PlatformValueService', () => {
         createdBy: 'user:default/bob',
         durationMinutes: 60,
         counting: { counted: false, reason: 'no-estimate' },
+        estimateHours: undefined,
         estimateSource: undefined,
       }),
       completedRun({
@@ -215,6 +250,7 @@ describe('PlatformValueService', () => {
     setRuns([
       completedRun({
         counting: { counted: true, estimateHours: 50 },
+        estimateHours: 50,
         estimateSource: 'annotation v2',
       }),
     ]);
@@ -237,6 +273,72 @@ describe('PlatformValueService', () => {
     ]);
   });
 
+  it('counts the estimate a run started with, not the one the template has when the run completes', async () => {
+    const { service, setRuns, setClock } = await harness();
+    setRuns([
+      completedRun({
+        taskId: 'started-first',
+        status: 'processing',
+        completedAt: undefined,
+        durationMinutes: undefined,
+        counting: { counted: false, reason: 'not-completed' },
+        estimateHours: 2,
+        estimateSource: 'snapshot owner',
+      }),
+    ]);
+    await service.collect();
+
+    setClock(NEXT_DAY);
+    setRuns([
+      completedRun({
+        taskId: 'started-first',
+        counting: { counted: true, estimateHours: 5 },
+        estimateHours: 5,
+        estimateSource: 'catalog owner',
+      }),
+    ]);
+    await service.collect();
+
+    const detail = await service.getTimeSaved(7);
+
+    expect(detail.total).toEqual({ status: 'ok', value: 2 });
+    expect(detail.templates).toEqual([
+      expect.objectContaining({
+        estimateHours: 2,
+        estimateSource: 'snapshot owner',
+        hours: 2,
+      }),
+    ]);
+  });
+
+  it('takes a template estimate from its latest run that has one, counted or not', async () => {
+    const { service, setRuns } = await harness();
+    setRuns([
+      completedRun({
+        taskId: 'waiting',
+        status: 'open',
+        completedAt: undefined,
+        durationMinutes: undefined,
+        counting: { counted: false, reason: 'not-completed' },
+        estimateHours: 12,
+        estimateSource: 'open owner',
+      }),
+    ]);
+    await service.collect();
+
+    const detail = await service.getTimeSaved(7);
+
+    expect(detail.templates).toEqual([
+      expect.objectContaining({
+        estimateHours: 12,
+        estimateSource: 'open owner',
+        runs: 1,
+        countedRuns: 0,
+        hours: 0,
+      }),
+    ]);
+  });
+
   it('keeps the last success and records the error when a later collection of runs fails', async () => {
     const store = await createStore();
     let calls = 0;
@@ -249,13 +351,8 @@ describe('PlatformValueService', () => {
         throw new Error('catalog unreachable');
       },
     };
-    const service = new PlatformValueService({
-      store,
-      config: config(),
+    const service = serviceWith(store, {
       runCollector,
-      queryCollector: { readDays: async () => [] },
-      logger: mockServices.logger.mock(),
-      trigger: async () => {},
       now: () => FIRST_DAY,
     });
 
@@ -269,11 +366,71 @@ describe('PlatformValueService', () => {
       lastRunAt: FIRST_DAY.toISOString(),
       lastSuccessAt: FIRST_DAY.toISOString(),
       lastError: 'catalog unreachable',
+      coveredFrom: '2026-09-17',
     });
     expect(summary.measures.find(m => m.id === 'time-saved')?.reading).toEqual({
       status: 'ok',
       value: 45,
     });
+  });
+
+  it('reads the whole backfill window for template runs on every collection', async () => {
+    const store = await createStore();
+    const periods: Period[] = [];
+    let clock = FIRST_DAY;
+    const service = serviceWith(store, {
+      config: config({ backfillDays: 90, lookbackDays: 7 }),
+      runCollector: {
+        collect: async period => {
+          periods.push(period);
+          return [];
+        },
+      },
+      now: () => clock,
+    });
+
+    await service.collect();
+    clock = NEXT_DAY;
+    await service.collect();
+
+    expect(periods).toEqual([
+      { from: '2026-09-17', to: '2026-12-15' },
+      { from: '2026-09-18', to: '2026-12-16' },
+    ]);
+  });
+
+  it('re-reads the backfill days that failed or have no data, and skips the older days that have data', async () => {
+    const requested: string[][] = [];
+    const { service, setClock } = await harness({
+      config: config({
+        sources: { prometheus: { baseUrl: 'https://metrics.example.test' } },
+        measures: [PROMETHEUS_REQUESTS],
+        backfillDays: 10,
+        lookbackDays: 3,
+      }),
+      readDays: async (_measure, days) => {
+        requested.push(days);
+        return days.map(
+          (day): DailyReading =>
+            requested.length === 1 && day <= '2026-12-08'
+              ? { day, reading: { status: 'error', message: 'timeout' } }
+              : { day, reading: { status: 'ok', value: 1 } },
+        );
+      },
+    });
+
+    await service.collect();
+    setClock(NEXT_DAY);
+    await service.collect();
+
+    expect(requested[0]).toHaveLength(10);
+    expect(requested[1]).toEqual([
+      '2026-12-07',
+      '2026-12-08',
+      '2026-12-14',
+      '2026-12-15',
+      '2026-12-16',
+    ]);
   });
 
   it('sums the days with data, skips days without data, and keeps the readings of a failed source', async () => {
@@ -319,6 +476,133 @@ describe('PlatformValueService', () => {
       lastError: 'timeout after 30s',
       lastSuccessAt: FIRST_DAY.toISOString(),
     });
+  });
+
+  it('counts only the covered days in a period and reads the days before the coverage as not collected', async () => {
+    const { service, setRuns } = await harness({
+      config: config({ backfillDays: 3 }),
+    });
+    setRuns([completedRun()]);
+    await service.collect();
+
+    const summary = await service.getSummary(7);
+    const series = await service.getSeries('time-saved', 7);
+
+    expect(summary.measures.find(m => m.id === 'time-saved')).toMatchObject({
+      reading: { status: 'ok', value: 45 },
+      daysWithData: 3,
+      daysInPeriod: 7,
+    });
+    expect(series.points).toEqual([
+      ...['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12'].map(day => ({
+        day,
+        reading: { status: 'no-data', reason: 'not collected' },
+      })),
+      { day: '2026-12-13', reading: { status: 'ok', value: 0 } },
+      { day: '2026-12-14', reading: { status: 'ok', value: 45 } },
+      { day: '2026-12-15', reading: { status: 'ok', value: 0 } },
+    ]);
+  });
+
+  it('covers the days up to the last successful collection, not up to today', async () => {
+    const store = await createStore();
+    let clock = FIRST_DAY;
+    let failing = false;
+    const service = serviceWith(store, {
+      runCollector: {
+        collect: async () => {
+          if (failing) {
+            throw new Error('catalog unreachable');
+          }
+          return [
+            completedRun({
+              taskId: 'day-15',
+              day: '2026-12-15',
+              createdAt: '2026-12-15T09:00:00.000Z',
+            }),
+          ];
+        },
+      },
+      now: () => clock,
+    });
+    await service.collect();
+
+    clock = NEXT_DAY;
+    failing = true;
+    await service.collect();
+
+    const summary = await service.getSummary(2);
+    const series = await service.getSeries('template-runs', 2);
+
+    expect(summary.measures.find(m => m.id === 'template-runs')).toMatchObject({
+      reading: { status: 'ok', value: 1 },
+      daysWithData: 1,
+      daysInPeriod: 2,
+    });
+    expect(series.points).toEqual([
+      { day: '2026-12-15', reading: { status: 'ok', value: 1 } },
+      {
+        day: '2026-12-16',
+        reading: { status: 'no-data', reason: 'not collected' },
+      },
+    ]);
+  });
+
+  it('reads time saved as no-data when completed runs have no estimate, and as zero when no run is eligible', async () => {
+    const { service, setRuns } = await harness();
+    setRuns([
+      completedRun({
+        taskId: 'no-estimate',
+        counting: { counted: false, reason: 'no-estimate' },
+        estimateHours: undefined,
+        estimateSource: undefined,
+      }),
+    ]);
+    await service.collect();
+
+    const summary = await service.getSummary(7);
+    const detail = await service.getTimeSaved(7);
+    const series = await service.getSeries('time-saved', 3);
+
+    expect(summary.measures.find(m => m.id === 'time-saved')).toMatchObject({
+      reading: { status: 'no-data', reason: NO_ESTIMATE_REASON },
+      daysWithData: 0,
+    });
+    expect(detail.total).toEqual({
+      status: 'no-data',
+      reason: NO_ESTIMATE_REASON,
+    });
+    expect(series.points).toEqual([
+      { day: '2026-12-13', reading: { status: 'ok', value: 0 } },
+      {
+        day: '2026-12-14',
+        reading: { status: 'no-data', reason: NO_ESTIMATE_REASON },
+      },
+      { day: '2026-12-15', reading: { status: 'ok', value: 0 } },
+    ]);
+  });
+
+  it('reads time saved as a real zero when no completed run is eligible', async () => {
+    const { service, setRuns } = await harness();
+    setRuns([
+      completedRun({
+        status: 'failed',
+        durationMinutes: undefined,
+        counting: { counted: false, reason: 'not-completed' },
+      }),
+    ]);
+    await service.collect();
+
+    const summary = await service.getSummary(7);
+    const series = await service.getSeries('time-saved', 1);
+
+    expect(summary.measures.find(m => m.id === 'time-saved')?.reading).toEqual({
+      status: 'ok',
+      value: 0,
+    });
+    expect(series.points).toEqual([
+      { day: '2026-12-15', reading: { status: 'ok', value: 0 } },
+    ]);
   });
 
   it('reports the period median as no-data when no completed run has a duration', async () => {
@@ -370,6 +654,7 @@ describe('PlatformValueService', () => {
         createdAt: '2026-12-13T09:00:00.000Z',
         templateTitle: 'Old title',
         counting: { counted: true, estimateHours: 40 },
+        estimateHours: 40,
         estimateSource: 'annotation v0',
       }),
       completedRun({ taskId: 'newer', createdAt: '2026-12-14T09:00:00.000Z' }),
@@ -379,6 +664,7 @@ describe('PlatformValueService', () => {
         templateTitle: 'Small',
         createdAt: '2026-12-14T11:00:00.000Z',
         counting: { counted: true, estimateHours: 10 },
+        estimateHours: 10,
       }),
     ]);
     await service.collect();
@@ -386,7 +672,7 @@ describe('PlatformValueService', () => {
     const detail = await service.getTimeSaved(7);
 
     expect(detail.excludedGroups).toEqual(['group:default/platform-team']);
-    expect(detail.totalHours).toBe(95);
+    expect(detail.total).toEqual({ status: 'ok', value: 95 });
     expect(detail.runs.map(run => run.taskId)).toEqual([
       'small',
       'newer',

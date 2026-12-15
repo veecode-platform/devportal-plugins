@@ -55,10 +55,14 @@ collected. Failed runs and runs by the platform team never count.
 
 **Context:** Metrics and log stores keep data for weeks; the value figures must cover a year or more.
 
-**Decision:** A scheduled task collects every day and recomputes the last `lookbackDays` days, so late changes are
-picked up; the first run goes back `backfillDays`. Template runs come from the scaffolder API with the plugin's own
-service token; run events are read only for finished runs, because the events endpoint waits 30 seconds on a run
-without events. Query measures are evaluated at the end of each finished day and must return one number.
+**Decision:** A scheduled task collects every day. Template runs come from the scaffolder API with the plugin's own
+service token, and every collection reads the last `backfillDays` days: runs already stored skip their event lookup,
+and run events are read only for finished runs, because the events endpoint waits 30 seconds on a run without events.
+Query measures are evaluated at the end of each finished day and must return one number; each collection reads the
+last `lookbackDays` days plus every older day of the window without a good reading, so an outage is retried. Each
+source records the first day a successful collection covered, and a day before it reads as no data.
 
 **Consequences:** History starts at the first collection and, for query measures, at the source's retention. A
-deleted scaffolder task stays in the plugin's tables.
+deleted scaffolder task stays in the plugin's tables. A scaffolder with more than 20,000 tasks inside the window fails
+the collection with a message to lower `backfillDays`. Anyone who can read the page can start a collection; the
+scheduler runs one at a time.

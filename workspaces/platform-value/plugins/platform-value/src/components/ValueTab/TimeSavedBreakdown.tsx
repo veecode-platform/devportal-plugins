@@ -6,7 +6,7 @@ import useAsync from 'react-use/esm/useAsync';
 import { platformValueApiRef } from '../../api';
 import { TemplateEstimatesTable } from './TemplateEstimatesTable';
 import { TemplateRunsTable } from './TemplateRunsTable';
-import { formatValue } from './format';
+import { readingDetailText } from './format';
 import type { PeriodDays } from './period';
 
 const Breakdown = ({ detail }: { detail: TimeSavedDetail }) => (
@@ -16,7 +16,7 @@ const Breakdown = ({ detail }: { detail: TimeSavedDetail }) => (
       on each template. Failed runs and runs by excluded groups do not count.
     </Typography>
     <Typography paragraph>
-      {`Total for the period: ${formatValue(detail.totalHours, 'hours')}.`}
+      {`Total for the period: ${readingDetailText(detail.total, 'hours')}.`}
     </Typography>
     <Typography variant="subtitle2">Excluded groups</Typography>
     {detail.excludedGroups.length > 0 ? (

@@ -88,6 +88,7 @@ export function valueSummary(
         id: 'scaffolder',
         configured: true,
         lastSuccessAt: '2026-12-15T09:00:00Z',
+        coveredFrom: '2026-11-18',
       },
       {
         id: 'prometheus',
@@ -116,10 +117,12 @@ export function templateRunsSeries(points: DailyPoint[]): MeasureSeries {
   };
 }
 
-export function timeSavedDetail(): TimeSavedDetail {
+export function timeSavedDetail(
+  total: MeasureReading = { status: 'ok', value: 270 },
+): TimeSavedDetail {
   return {
     period,
-    totalHours: 270,
+    total,
     excludedGroups: ['group:default/platform-admins'],
     templates: [
       {

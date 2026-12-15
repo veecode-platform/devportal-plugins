@@ -10,21 +10,23 @@ export interface Config {
     timeZone?: string;
 
     /**
-     * When collection runs. Every run recomputes the last `lookbackDays` days.
+     * When collection runs. Every run reads template runs for the last
+     * `backfillDays` days and recomputes query measures for the last `lookbackDays`.
      * @default { frequency: { hours: 24 }, timeout: { minutes: 30 }, initialDelay: { minutes: 1 } }
      */
     schedule?: SchedulerServiceTaskScheduleDefinitionConfig;
 
     /**
-     * Days recomputed on every run, so late changes (a retried run, a delayed
-     * metric) are picked up.
+     * Days of query measures recomputed on every run, so a metric that arrives
+     * late is picked up.
      * @default 7
      */
     lookbackDays?: number;
 
     /**
-     * Days collected on the first run. Query sources can only go back as far
-     * as their own retention.
+     * Days of template runs read on every run. Query days in this window that
+     * have no data, or whose last read failed, are read again on every run.
+     * Query sources can only go back as far as their own retention.
      * @default 90
      */
     backfillDays?: number;

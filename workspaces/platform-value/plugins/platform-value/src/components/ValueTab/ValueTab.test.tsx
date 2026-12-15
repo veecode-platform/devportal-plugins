@@ -9,8 +9,9 @@ import {
   permissionApiRef,
   type PermissionApi,
 } from '@backstage/plugin-permission-react';
+import type { ValueSummary } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { platformValueApiRef, type PlatformValueApi } from '../../api';
-import { templateRunsSeries, valueSummary } from './fixtures';
+import { templateRunsSeries, timeSavedDetail, valueSummary } from './fixtures';
 import { mockPlatformValueApi } from './testHelpers';
 import { ValueTab } from './ValueTab';
 
@@ -100,6 +101,104 @@ describe('ValueTab', () => {
     expect(
       within(templates).getByRole('cell', { name: '45 h' }),
     ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Total for the period: 270 h.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the time saved total as No data with its reason, never as 0 h', async () => {
+    await renderValueTab({
+      api: mockPlatformValueApi({
+        getTimeSaved: jest
+          .fn()
+          .mockResolvedValue(
+            timeSavedDetail({ status: 'no-data', reason: 'No completed runs' }),
+          ),
+      }),
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: /time saved 270 h/i }),
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText(
+        'Total for the period: No data (No completed runs).',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/Total for the period: 0 h/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the time saved total as Could not read with its message', async () => {
+    await renderValueTab({
+      api: mockPlatformValueApi({
+        getTimeSaved: jest
+          .fn()
+          .mockResolvedValue(
+            timeSavedDetail({ status: 'error', message: 'query timed out' }),
+          ),
+      }),
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: /time saved 270 h/i }),
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText(
+        'Total for the period: Could not read: query timed out.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says so instead of drawing an empty chart when no runs fall in the period', async () => {
+    await renderValueTab({
+      api: mockPlatformValueApi({
+        getSeries: jest.fn().mockResolvedValue(templateRunsSeries([])),
+      }),
+    });
+
+    expect(
+      await screen.findByText('No runs in this period'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('img', { name: /Template runs per day/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the last values under a progress bar while a new period loads', async () => {
+    let finishReload: (summary: ValueSummary) => void = () => undefined;
+    const reload = new Promise<ValueSummary>(resolve => {
+      finishReload = resolve;
+    });
+    const api = mockPlatformValueApi({
+      getSummary: jest
+        .fn()
+        .mockResolvedValueOnce(valueSummary())
+        .mockReturnValueOnce(reload),
+    });
+    await renderValueTab({ api });
+    await screen.findByRole('img', { name: /Template runs per day/ });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Period' }));
+    await userEvent.click(
+      await screen.findByRole('option', { name: 'Last 7 days' }),
+    );
+
+    await waitFor(() => expect(api.getSummary).toHaveBeenLastCalledWith(7));
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /time saved 270 h/i }),
+    ).toBeInTheDocument();
+
+    finishReload(valueSummary());
+    await waitFor(() =>
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument(),
+    );
   });
 
   it('lists the days of another measure and reads a day without data with its reason', async () => {

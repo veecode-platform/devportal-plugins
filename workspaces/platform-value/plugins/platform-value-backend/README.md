@@ -4,12 +4,12 @@ The backend of the `platform-value` plugin. It collects daily readings of what t
 
 ## What it collects
 
-The scheduled task `platform-value:collect` runs once a day by default. Each run recomputes the last `lookbackDays` days. The first run reads `backfillDays` days.
+The scheduled task `platform-value:collect` runs once a day by default, and the scheduler runs one collection at a time.
 
-- **Template runs** come from the scaffolder. Each run keeps its creator, status, duration, and the estimate that its template declares.
-- **Query measures** come from a Prometheus-compatible API or from Loki. Each measure is one query that returns one number, evaluated at the end of each day.
+- **Template runs** come from the scaffolder. Each collection reads the last `backfillDays` days. Each run keeps its creator, status, duration, and the estimate that its template declares.
+- **Query measures** come from a Prometheus-compatible API or from Loki. Each measure is one query that returns one number, evaluated at the end of each day. Each collection recomputes the last `lookbackDays` days, and also reads each day of the backfill window that has no data yet or whose last read failed.
 
-A run adds time saved when it completed, its creator is not excluded, and its template has a valid estimate. The estimate is frozen the first time the run counts. A later change to the template does not change past runs.
+A run adds time saved when it completed, its creator is not excluded, and its template has a valid estimate. The estimate is frozen the first time the run is collected, whether or not the run counts yet. A later change to the template does not change past runs.
 
 A value that could not be collected is reported as `no-data` or `error`. It is never reported as zero.
 
@@ -17,17 +17,17 @@ A value that could not be collected is reported as `no-data` or `error`. It is n
 
 The keys and their types are in [config.d.ts](config.d.ts). Every key lives under `platformValue`:
 
-| Key                                  | Default        | Meaning                                                                                  |
-| ------------------------------------ | -------------- | ---------------------------------------------------------------------------------------- |
-| `timeZone`                           | `UTC`          | The IANA time zone that decides which day a run or reading belongs to.                   |
-| `lookbackDays`                       | `7`            | Days recomputed on every run.                                                            |
-| `backfillDays`                       | `90`           | Days collected on the first run.                                                         |
-| `schedule`                           | every 24 hours | When the collection runs.                                                                |
-| `timeSaved.excludedUsers`            | none           | Entity refs whose runs never count.                                                      |
-| `timeSaved.excludedGroups`           | none           | Runs started by members of these groups never count.                                     |
-| `sources.prometheus`, `sources.loki` | not set        | Base URL and optional headers of each query source.                                      |
-| `measures`                           | none           | Query measures: `id`, `title`, `category`, `unit`, `source`, `query`, and `aggregation`. |
-| `headlines`                          | see below      | The measure each category card shows.                                                    |
+| Key                                  | Default        | Meaning                                                                                                                     |
+| ------------------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `timeZone`                           | `UTC`          | The IANA time zone that decides which day a run or reading belongs to.                                                      |
+| `lookbackDays`                       | `7`            | Days of query measures recomputed on every run.                                                                             |
+| `backfillDays`                       | `90`           | Days of template runs read on every run. Query days in this window with no data, or whose last read failed, are read again. |
+| `schedule`                           | every 24 hours | When the collection runs.                                                                                                   |
+| `timeSaved.excludedUsers`            | none           | Entity refs whose runs never count.                                                                                         |
+| `timeSaved.excludedGroups`           | none           | Runs started by members of these groups never count.                                                                        |
+| `sources.prometheus`, `sources.loki` | not set        | Base URL and optional headers of each query source.                                                                         |
+| `measures`                           | none           | Query measures: `id`, `title`, `category`, `unit`, `source`, `query`, and `aggregation`.                                    |
+| `headlines`                          | see below      | The measure each category card shows.                                                                                       |
 
 The defaults for `headlines` are `time-saved` for time saved, `template-runs` for queue avoided, and the first configured measure of each of the other two categories. Override a category by naming a built-in or configured measure.
 
@@ -61,15 +61,19 @@ The plugin does not read `backstage.io/time-saved`, so Adoption Insights does no
 
 All routes sit under `/api/platform-value`. Every route except `/health` requires a signed-in user with the `platform-value.read` permission. A denied user gets `403`. A request without credentials gets `401`.
 
-| Method and path                   | Response                                                       |
-| --------------------------------- | -------------------------------------------------------------- |
-| `GET /health`                     | `{ "status": "ok" }`. No credentials needed.                   |
-| `GET /summary?days=N`             | The period, the headline measures, and each source's status.   |
-| `GET /measures/:id/series?days=N` | One measure, one point per day.                                |
-| `GET /time-saved?days=N`          | Total hours, templates ranked by hours, and runs newest first. |
-| `POST /collect`                   | Starts a collection now and answers `202`.                     |
+| Method and path                   | Response                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------- |
+| `GET /health`                     | `{ "status": "ok" }`. No credentials needed.                               |
+| `GET /summary?days=N`             | The period, the headline measures, and each source's status.               |
+| `GET /measures/:id/series?days=N` | One measure, one point per day.                                            |
+| `GET /time-saved?days=N`          | Time saved as a reading, templates ranked by hours, and runs newest first. |
+| `POST /collect`                   | Starts a collection now and answers `202`.                                 |
 
 `days` takes an integer from 1 to 366. The default is 28. Any other value returns `400`.
+
+Each source's status includes `coveredFrom`, the first day its successful collections cover; a built-in measure reads `no-data` before that day and after the last successful collection.
+
+`POST /collect` needs the same `platform-value.read` permission as the reads. A collection that is already running cannot be started again: the request is refused with a conflict and starts nothing.
 
 ## Permission
 

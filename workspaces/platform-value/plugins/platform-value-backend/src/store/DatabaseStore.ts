@@ -61,12 +61,20 @@ const sourceRow = z.object({
   last_run_at: z.string().nullable(),
   last_success_at: z.string().nullable(),
   last_error: z.string().nullable(),
+  covered_from: z.string().nullable(),
 });
+
+const coverageRow = z.object({ covered_from: z.string().nullable() });
+
+export type SourceOutcome =
+  | { ok: true; coveredFrom: string }
+  | { ok: false; error: string };
 
 export interface SourceRunStatus {
   lastRunAt?: string;
   lastSuccessAt?: string;
   lastError?: string;
+  coveredFrom?: string;
 }
 
 function chunks<T>(items: T[]): T[][] {
@@ -102,6 +110,7 @@ function toRun(row: RunRow): CollectedRun {
     completedAt: row.completed_at ?? undefined,
     durationMinutes: row.duration_minutes ?? undefined,
     counting: toCounting(row),
+    estimateHours: row.estimate_hours ?? undefined,
     estimateSource: row.estimate_source ?? undefined,
   };
 }
@@ -120,10 +129,14 @@ function toRunRow(run: CollectedRun, collectedAt: string) {
     duration_minutes: run.durationMinutes ?? null,
     counted: counting.counted,
     not_counted_reason: counting.counted ? null : counting.reason,
-    estimate_hours: counting.counted ? counting.estimateHours : null,
+    estimate_hours: run.estimateHours ?? null,
     estimate_source: run.estimateSource ?? null,
     collected_at: collectedAt,
   };
+}
+
+function earlierDay(stored: string | null, candidate: string): string {
+  return stored === null || candidate < stored ? candidate : stored;
 }
 
 function toReading(row: ReadingRow): MeasureReading {
@@ -234,11 +247,6 @@ export class DatabaseStore {
     );
   }
 
-  async hasRuns(): Promise<boolean> {
-    const row = await this.#db(RUNS).first('task_id');
-    return row !== undefined;
-  }
-
   async upsertReadings(
     measureId: string,
     readings: DailyReading[],
@@ -276,30 +284,40 @@ export class DatabaseStore {
     return rows.map(row => ({ day: row.day, reading: toReading(row) }));
   }
 
-  async hasReadings(measureId: string): Promise<boolean> {
-    const row = await this.#db(READINGS)
-      .where('measure_id', measureId)
-      .first('day');
-    return row !== undefined;
-  }
-
   async recordSourceRun(
     source: SourceId,
-    outcome: { ok: true } | { ok: false; error: string },
+    outcome: SourceOutcome,
     at: string,
   ): Promise<void> {
-    const update = outcome.ok
-      ? { last_run_at: at, last_success_at: at, last_error: null }
-      : { last_run_at: at, last_error: outcome.error };
-    await this.#db(SOURCES)
-      .insert({
-        source,
-        last_run_at: at,
-        last_success_at: outcome.ok ? at : null,
-        last_error: outcome.ok ? null : outcome.error,
-      })
-      .onConflict('source')
-      .merge(update);
+    await this.#db.transaction(async trx => {
+      const current = coverageRow
+        .optional()
+        .parse(
+          await trx(SOURCES).where('source', source).first('covered_from'),
+        );
+      const stored = current?.covered_from ?? null;
+      const coveredFrom = outcome.ok
+        ? earlierDay(stored, outcome.coveredFrom)
+        : stored;
+      const update = outcome.ok
+        ? {
+            last_run_at: at,
+            last_success_at: at,
+            last_error: null,
+            covered_from: coveredFrom,
+          }
+        : { last_run_at: at, last_error: outcome.error };
+      await trx(SOURCES)
+        .insert({
+          source,
+          last_run_at: at,
+          last_success_at: outcome.ok ? at : null,
+          last_error: outcome.ok ? null : outcome.error,
+          covered_from: coveredFrom,
+        })
+        .onConflict('source')
+        .merge(update);
+    });
   }
 
   async getSourceStatuses(): Promise<Map<SourceId, SourceRunStatus>> {
@@ -311,6 +329,7 @@ export class DatabaseStore {
           'last_run_at',
           'last_success_at',
           'last_error',
+          'covered_from',
         ),
       );
     return new Map<SourceId, SourceRunStatus>(
@@ -320,6 +339,7 @@ export class DatabaseStore {
           lastRunAt: row.last_run_at ?? undefined,
           lastSuccessAt: row.last_success_at ?? undefined,
           lastError: row.last_error ?? undefined,
+          coveredFrom: row.covered_from ?? undefined,
         },
       ]),
     );
