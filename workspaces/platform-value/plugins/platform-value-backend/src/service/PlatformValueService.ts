@@ -41,6 +41,10 @@ import {
 const BUILTIN_IDS = ['time-saved', 'template-runs', 'run-duration'] as const;
 type BuiltinId = (typeof BUILTIN_IDS)[number];
 
+type QuerySourceId = 'prometheus' | 'loki';
+/** The query sources in the order a collection records them. */
+const QUERY_SOURCES: readonly QuerySourceId[] = ['prometheus', 'loki'];
+
 function isBuiltinId(id: string): id is BuiltinId {
   return BUILTIN_IDS.some(builtin => builtin === id);
 }
@@ -168,12 +172,13 @@ export class PlatformValueService {
       await this.#store.getSourceStatuses(),
     );
     const runs = await this.#store.getRuns(period);
+    const coveredRuns = runsOnCoveredDays(runs, covered);
     return {
       period,
       total: summaryReading('time-saved', runs, covered),
       excludedGroups: this.#config.excludedGroups,
-      templates: templateEstimates(runs),
-      runs: runs.slice().reverse().map(toTemplateRun),
+      templates: templateEstimates(coveredRuns),
+      runs: coveredRuns.slice().reverse().map(toTemplateRun),
     };
   }
 
@@ -260,10 +265,12 @@ export class PlatformValueService {
     try {
       const known = await this.#store.getKnownRuns(backfill);
       const runs = await this.#runCollector.collect(backfill, known, signal);
+      signal.throwIfAborted();
       await this.#store.upsertRuns(
         runs.map(run => settle(run, known.get(run.taskId))),
         at,
       );
+      signal.throwIfAborted();
       await this.#record(
         'scaffolder',
         { ok: true, coveredFrom: backfill.from },
@@ -282,27 +289,31 @@ export class PlatformValueService {
     signal: AbortSignal,
   ): Promise<void> {
     const coveredFrom = periodEnding(today, this.#config.backfillDays).from;
-    const attempted = new Set<'prometheus' | 'loki'>();
-    const failures = new Map<'prometheus' | 'loki', string>();
+    const failures = new Map<QuerySourceId, string>();
     for (const measure of this.#config.measures) {
       if (!this.#isConfigured(measure.source)) {
         continue;
       }
-      attempted.add(measure.source);
       const failure = await this.#collectMeasure(measure, today, at, signal);
       if (failure !== undefined && !failures.has(measure.source)) {
         failures.set(measure.source, failure);
       }
     }
-    for (const source of attempted) {
+    const measured = new Set(
+      this.#config.measures.map(measure => measure.source),
+    );
+    for (const source of QUERY_SOURCES) {
+      if (!this.#isConfigured(source)) {
+        continue;
+      }
       const failure = failures.get(source);
-      await this.#record(
-        source,
-        failure === undefined
-          ? { ok: true, coveredFrom }
-          : { ok: false, error: failure },
-        at,
-      );
+      if (failure !== undefined) {
+        await this.#record(source, { ok: false, error: failure }, at);
+      } else if (measured.has(source)) {
+        await this.#record(source, { ok: true, coveredFrom }, at);
+      } else {
+        await this.#record(source, { ok: true }, at);
+      }
     }
   }
 
@@ -320,6 +331,7 @@ export class PlatformValueService {
         days,
         signal,
       );
+      signal.throwIfAborted();
       // A failed or empty re-read must not replace the ok reading stored for
       // its day. The failure still counts for the source, below.
       await this.#store.upsertReadings(
@@ -454,12 +466,19 @@ function summaryReading(
   if (covered.length === 0) {
     return NOT_COLLECTED_YET;
   }
-  const coveredDays = new Set(covered);
   return builtinReading(
     id,
-    runs.filter(run => coveredDays.has(run.day)),
+    runsOnCoveredDays(runs, covered),
     'no completed runs in the period',
   );
+}
+
+function runsOnCoveredDays(
+  runs: CollectedRun[],
+  covered: string[],
+): CollectedRun[] {
+  const coveredDays = new Set(covered);
+  return runs.filter(run => coveredDays.has(run.day));
 }
 
 function builtinReading(

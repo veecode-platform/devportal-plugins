@@ -9,6 +9,7 @@ import {
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { z } from 'zod/v3';
 import { CollectedRun, DailyReading, KnownRun } from '../collectors/types';
+import { TERMINAL_RUN_STATUSES } from '../domain/counting';
 import { addCoverage, CoverageInterval } from '../domain/coverage';
 
 const RUNS = 'platform_value_template_run';
@@ -18,6 +19,8 @@ const COVERAGE = 'platform_value_source_coverage';
 
 /** Rows per insert; keeps every statement under SQLite's bound-parameter limit. */
 const CHUNK_SIZE = 500;
+
+const TERMINAL_PLACEHOLDERS = TERMINAL_RUN_STATUSES.map(() => '?').join(', ');
 
 const runRow = z.object({
   task_id: z.string(),
@@ -71,9 +74,13 @@ const coverageRow = z.object({
   through_at: z.string(),
 });
 
-/** The days a successful collection read: from `coveredFrom`, through the time it ran. */
+/**
+ * The outcome of one collection of a source. A successful collection that read
+ * days has `coveredFrom`, the first day it read; the days run through the time
+ * it ran. One that read no days has no `coveredFrom` and adds no coverage.
+ */
 export type SourceOutcome =
-  | { ok: true; coveredFrom: string }
+  | { ok: true; coveredFrom?: string }
   | { ok: false; error: string };
 
 export interface SourceRunStatus {
@@ -212,9 +219,19 @@ export class DatabaseStore {
       return;
     }
     const rows = unique.map(run => toRunRow(run, collectedAt));
+    // A collection can stall and finish after a newer one has stored the same
+    // task. The stored row stays when it was collected later, and when it has
+    // finished while this write has not.
     await this.#db.transaction(async trx => {
       for (const chunk of chunks(rows)) {
-        await trx(RUNS).insert(chunk).onConflict('task_id').merge();
+        await trx(RUNS)
+          .insert(chunk)
+          .onConflict('task_id')
+          .merge()
+          .whereRaw(
+            `NOT (${RUNS}.collected_at > excluded.collected_at OR (${RUNS}.status IN (${TERMINAL_PLACEHOLDERS}) AND excluded.status NOT IN (${TERMINAL_PLACEHOLDERS})))`,
+            [...TERMINAL_RUN_STATUSES, ...TERMINAL_RUN_STATUSES],
+          );
       }
     });
   }
@@ -265,12 +282,14 @@ export class DatabaseStore {
     const rows = readings.map(reading =>
       toReadingRow(measureId, reading, collectedAt),
     );
+    // As for runs: a stored reading that a later collection wrote stays.
     await this.#db.transaction(async trx => {
       for (const chunk of chunks(rows)) {
         await trx(READINGS)
           .insert(chunk)
           .onConflict(['measure_id', 'day'])
-          .merge();
+          .merge()
+          .whereRaw(`${READINGS}.collected_at <= excluded.collected_at`);
       }
     });
   }
@@ -297,15 +316,12 @@ export class DatabaseStore {
     at: string,
   ): Promise<void> {
     await this.#db.transaction(async trx => {
-      if (outcome.ok) {
-        await this.#recordCoverage(trx, source, {
-          from: outcome.coveredFrom,
-          through: at,
-        });
-      }
       const update = outcome.ok
         ? { last_run_at: at, last_success_at: at, last_error: null }
         : { last_run_at: at, last_error: outcome.error };
+      // The status row is written first: PostgreSQL locks it for this
+      // transaction, so collections of one source take turns. An outcome older
+      // than the stored last run is superseded and changes nothing.
       await trx(SOURCES)
         .insert({
           source,
@@ -314,7 +330,29 @@ export class DatabaseStore {
           last_error: outcome.ok ? null : outcome.error,
         })
         .onConflict('source')
-        .merge(update);
+        .merge(update)
+        .whereRaw(
+          `${SOURCES}.last_run_at IS NULL OR ${SOURCES}.last_run_at <= ?`,
+          [at],
+        );
+      const latest = z
+        .object({ last_run_at: z.string() })
+        .parse(
+          await trx(SOURCES)
+            .select('last_run_at')
+            .where('source', source)
+            .first(),
+        );
+      if (
+        outcome.ok &&
+        outcome.coveredFrom !== undefined &&
+        latest.last_run_at === at
+      ) {
+        await this.#recordCoverage(trx, source, {
+          from: outcome.coveredFrom,
+          through: at,
+        });
+      }
     });
   }
 

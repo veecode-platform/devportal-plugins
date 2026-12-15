@@ -1,5 +1,12 @@
 import { RunCounting } from '@veecode-platform/backstage-plugin-platform-value-common';
 
+/** The scaffolder task statuses after which a run no longer changes. */
+export const TERMINAL_RUN_STATUSES: readonly string[] = [
+  'completed',
+  'failed',
+  'cancelled',
+];
+
 /**
  * A run adds time saved only when it completed, someone outside the excluded
  * set started it, and its template carries an estimate.

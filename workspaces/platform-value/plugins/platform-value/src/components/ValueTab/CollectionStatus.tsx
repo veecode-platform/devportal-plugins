@@ -3,7 +3,10 @@ import { Button, Typography } from '@material-ui/core';
 import { Alert } from '@material-ui/lab';
 import { useApi } from '@backstage/core-plugin-api';
 import { ResponseError } from '@backstage/errors';
-import type { SourceStatus } from '@veecode-platform/backstage-plugin-platform-value-common';
+import type {
+  SourceId,
+  SourceStatus,
+} from '@veecode-platform/backstage-plugin-platform-value-common';
 import { platformValueApiRef } from '../../api';
 import { formatDateTime, formatDay } from './format';
 import { SOURCE_LABELS } from './labels';
@@ -14,10 +17,12 @@ const CONFLICT_STATUS = 409;
 const STILL_RUNNING =
   'The collection is still running. The page will show it on the next reload.';
 
+type RunMarks = ReadonlyMap<SourceId, string | undefined>;
+
 type Phase =
   | { kind: 'idle' }
   | { kind: 'starting' }
-  | { kind: 'collecting'; lastRunAtBefore: string | undefined }
+  | { kind: 'collecting'; runMarksBefore: RunMarks }
   | { kind: 'still-running' };
 
 function sourceStatusText(source: SourceStatus): string {
@@ -30,8 +35,22 @@ function sourceStatusText(source: SourceStatus): string {
   return `${SOURCE_LABELS[source.id]}: ${collected}${covered}`;
 }
 
-function scaffolderLastRunAt(sources: SourceStatus[]): string | undefined {
-  return sources.find(source => source.id === 'scaffolder')?.lastRunAt;
+function configuredRunMarks(sources: SourceStatus[]): RunMarks {
+  return new Map(
+    sources
+      .filter(source => source.configured)
+      .map((source): [SourceId, string | undefined] => [
+        source.id,
+        source.lastRunAt,
+      ]),
+  );
+}
+
+function allRunsChanged(sources: SourceStatus[], runMarks: RunMarks): boolean {
+  return Array.from(runMarks).every(
+    ([id, lastRunAtBefore]) =>
+      sources.find(source => source.id === id)?.lastRunAt !== lastRunAtBefore,
+  );
 }
 
 function isConflict(error: unknown): boolean {
@@ -67,7 +86,7 @@ export const CollectionStatus = ({
     if (phase.kind !== 'collecting') {
       return undefined;
     }
-    const { lastRunAtBefore } = phase;
+    const { runMarksBefore } = phase;
     let waiting = true;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
     const capTimer = setTimeout(() => {
@@ -80,7 +99,7 @@ export const CollectionStatus = ({
         if (!waiting) {
           return;
         }
-        if (scaffolderLastRunAt(summary.sources) !== lastRunAtBefore) {
+        if (allRunsChanged(summary.sources, runMarksBefore)) {
           waiting = false;
           setPhase({ kind: 'idle' });
           onCollectedRef.current();
@@ -102,7 +121,7 @@ export const CollectionStatus = ({
   }, [phase, api, days]);
 
   const startCollection = async () => {
-    const lastRunAtBefore = scaffolderLastRunAt(sources);
+    const runMarksBefore = configuredRunMarks(sources);
     setStartError(undefined);
     setPhase({ kind: 'starting' });
     try {
@@ -114,7 +133,7 @@ export const CollectionStatus = ({
         return;
       }
     }
-    setPhase({ kind: 'collecting', lastRunAtBefore });
+    setPhase({ kind: 'collecting', runMarksBefore });
   };
 
   const collecting = phase.kind === 'collecting';

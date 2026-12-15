@@ -12,17 +12,16 @@ import {
   TIME_SAVED_SOURCE_ANNOTATION,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { z } from 'zod/v3';
-import { countRun } from '../domain/counting';
+import { countRun, TERMINAL_RUN_STATUSES } from '../domain/counting';
 import { parseEstimateHours } from '../domain/estimate';
 import { dayInZone } from '../domain/time';
-import { requestSignal } from './request';
+import { raceRequest, requestSignal } from './request';
 import { CollectedRun, KnownRun, TemplateRunCollector } from './types';
 
 const SCAFFOLDER_ID = 'scaffolder';
 const PAGE_SIZE = 100;
 const MAX_PAGES = 200;
 const MAX_EVENT_REQUESTS = 4;
-const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled'];
 const COMPLETION_EVENT_TYPES = ['completion', 'cancelled'];
 const TEMPLATE_FIELDS = [
   'kind',
@@ -106,7 +105,7 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
       targetPluginId: SCAFFOLDER_ID,
     });
     const base = await discovery.getBaseUrl(SCAFFOLDER_ID);
-    const excludedUsers = await this.excludedUserRefs(credentials);
+    const excludedUsers = await this.excludedUserRefs(credentials, signal);
 
     const dated = (await this.listTasks(base, token, period, signal))
       .map(task => ({ task, day: dayInZone(task.createdAt, timeZone) }))
@@ -123,7 +122,11 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
         dated.flatMap(({ task }) => task.spec.templateInfo?.entityRef ?? []),
       ),
     ];
-    const templates = await this.fetchTemplates(templateRefs, credentials);
+    const templates = await this.fetchTemplates(
+      templateRefs,
+      credentials,
+      signal,
+    );
 
     return dated.map(({ task, day }, index) => {
       const snapshot = task.spec.templateInfo?.entity?.metadata;
@@ -208,7 +211,7 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
     signal: AbortSignal,
   ): Promise<string | undefined> {
     signal.throwIfAborted();
-    if (!TERMINAL_STATUSES.includes(task.status)) {
+    if (!TERMINAL_RUN_STATUSES.includes(task.status)) {
       return undefined;
     }
     if (frozen?.status === task.status && frozen.completedAt !== undefined) {
@@ -253,20 +256,25 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
 
   private async excludedUserRefs(
     credentials: BackstageCredentials,
+    signal: AbortSignal,
   ): Promise<Set<string>> {
     const { catalog, excludedUsers, excludedGroups } = this.options;
     const members = await Promise.all(
       excludedGroups.map(async groupRef => {
-        const { items } = await catalog.getEntities(
-          {
-            filter: { kind: 'User', 'relations.memberof': groupRef },
-            fields: USER_FIELDS,
-          },
-          { credentials },
+        const { items } = await raceRequest(
+          catalog.getEntities(
+            {
+              filter: { kind: 'User', 'relations.memberof': groupRef },
+              fields: USER_FIELDS,
+            },
+            { credentials },
+          ),
+          signal,
         );
         return items.map(user => stringifyEntityRef(user));
       }),
     );
+    signal.throwIfAborted();
     return new Set(
       [...excludedUsers, ...members.flat()].map(ref => ref.toLowerCase()),
     );
@@ -275,15 +283,20 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
   private async fetchTemplates(
     refs: string[],
     credentials: BackstageCredentials,
+    signal: AbortSignal,
   ): Promise<Map<string, Entity>> {
     const templates = new Map<string, Entity>();
     if (refs.length === 0) {
       return templates;
     }
-    const { items } = await this.options.catalog.getEntitiesByRefs(
-      { entityRefs: refs, fields: TEMPLATE_FIELDS },
-      { credentials },
+    const { items } = await raceRequest(
+      this.options.catalog.getEntitiesByRefs(
+        { entityRefs: refs, fields: TEMPLATE_FIELDS },
+        { credentials },
+      ),
+      signal,
     );
+    signal.throwIfAborted();
     refs.forEach((ref, index) => {
       const entity = items[index];
       if (entity) {

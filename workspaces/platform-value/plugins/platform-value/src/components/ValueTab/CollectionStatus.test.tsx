@@ -1,7 +1,10 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import type { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
-import type { ValueSummary } from '@veecode-platform/backstage-plugin-platform-value-common';
+import type {
+  SourceId,
+  ValueSummary,
+} from '@veecode-platform/backstage-plugin-platform-value-common';
 import { platformValueApiRef, type PlatformValueApi } from '../../api';
 import { PlatformValueClient } from '../../api/PlatformValueClient';
 import { CollectionStatus } from './CollectionStatus';
@@ -17,14 +20,16 @@ const WAIT_CAP_MS = 2 * 60 * 1000;
 const STILL_RUNNING =
   'The collection is still running. The page will show it on the next reload.';
 
-function summaryWithScaffolderRun(lastRunAt: string): ValueSummary {
-  const summary = valueSummary();
-  return {
-    ...summary,
-    sources: summary.sources.map(source =>
-      source.id === 'scaffolder' ? { ...source, lastRunAt } : source,
-    ),
-  };
+type RunTimes = Partial<Record<SourceId, string>>;
+
+function sourcesWithRuns(runs: RunTimes): ValueSummary['sources'] {
+  return valueSummary().sources.map(source =>
+    source.id in runs ? { ...source, lastRunAt: runs[source.id] } : source,
+  );
+}
+
+function summaryWithRuns(runs: RunTimes): ValueSummary {
+  return { ...valueSummary(), sources: sourcesWithRuns(runs) };
 }
 
 function clientAnswering(response: Response): PlatformValueClient {
@@ -39,7 +44,7 @@ function clientAnswering(response: Response): PlatformValueClient {
 
 async function renderStatus({
   api = mockPlatformValueApi(),
-  sources = summaryWithScaffolderRun(BEFORE).sources,
+  sources = sourcesWithRuns({ scaffolder: BEFORE, prometheus: BEFORE }),
   onCollected = jest.fn(),
 }: {
   api?: PlatformValueApi;
@@ -98,13 +103,17 @@ describe('CollectionStatus', () => {
     expect(screen.getAllByText(/covered from/)).toHaveLength(1);
   });
 
-  it('polls the summary until the scaffolder run changes, then reloads the page once', async () => {
+  it('keeps collecting while only the scaffolder run changes, then reloads the page once when every configured run has changed', async () => {
     jest.useFakeTimers();
     try {
       const getSummary = jest
         .fn()
-        .mockResolvedValueOnce(summaryWithScaffolderRun(BEFORE))
-        .mockResolvedValueOnce(summaryWithScaffolderRun(AFTER));
+        .mockResolvedValueOnce(
+          summaryWithRuns({ scaffolder: AFTER, prometheus: BEFORE }),
+        )
+        .mockResolvedValueOnce(
+          summaryWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
+        );
       const { api, onCollected } = await renderStatus({
         api: mockPlatformValueApi({ getSummary }),
       });
@@ -118,6 +127,9 @@ describe('CollectionStatus', () => {
       expect(api.getSummary).toHaveBeenCalledTimes(1);
       expect(api.getSummary).toHaveBeenLastCalledWith(DAYS);
       expect(onCollected).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole('button', { name: 'Collecting…' }),
+      ).toBeDisabled();
 
       await advanceTime(POLL_STEP_MS);
       expect(onCollected).toHaveBeenCalledTimes(1);
@@ -125,6 +137,46 @@ describe('CollectionStatus', () => {
 
       await advanceTime(30000);
       expect(api.getSummary).toHaveBeenCalledTimes(2);
+      expect(onCollected).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not wait for an unconfigured source, even one whose run never changes', async () => {
+    jest.useFakeTimers();
+    try {
+      const sources = sourcesWithRuns({
+        scaffolder: BEFORE,
+        prometheus: BEFORE,
+        loki: BEFORE,
+      });
+      const getSummary = jest
+        .fn()
+        .mockResolvedValueOnce(
+          summaryWithRuns({
+            scaffolder: AFTER,
+            prometheus: BEFORE,
+            loki: BEFORE,
+          }),
+        )
+        .mockResolvedValueOnce(
+          summaryWithRuns({
+            scaffolder: AFTER,
+            prometheus: AFTER,
+            loki: BEFORE,
+          }),
+        );
+      const { onCollected } = await renderStatus({
+        api: mockPlatformValueApi({ getSummary }),
+        sources,
+      });
+
+      await collectNow();
+      await advanceTime(POLL_STEP_MS);
+      expect(onCollected).not.toHaveBeenCalled();
+
+      await advanceTime(POLL_STEP_MS);
       expect(onCollected).toHaveBeenCalledTimes(1);
     } finally {
       jest.useRealTimers();
@@ -144,7 +196,9 @@ describe('CollectionStatus', () => {
       const api = mockPlatformValueApi({
         getSummary: jest
           .fn()
-          .mockResolvedValue(summaryWithScaffolderRun(AFTER)),
+          .mockResolvedValue(
+            summaryWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
+          ),
         collectNow: () => client.collectNow(),
       });
       const { onCollected } = await renderStatus({ api });
@@ -171,7 +225,9 @@ describe('CollectionStatus', () => {
         api: mockPlatformValueApi({
           getSummary: jest
             .fn()
-            .mockResolvedValue(summaryWithScaffolderRun(BEFORE)),
+            .mockResolvedValue(
+              summaryWithRuns({ scaffolder: BEFORE, prometheus: BEFORE }),
+            ),
         }),
       });
 
@@ -194,7 +250,9 @@ describe('CollectionStatus', () => {
         api: mockPlatformValueApi({
           getSummary: jest
             .fn()
-            .mockResolvedValue(summaryWithScaffolderRun(AFTER)),
+            .mockResolvedValue(
+              summaryWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
+            ),
         }),
       });
 

@@ -1,8 +1,11 @@
 import { mockServices, TestDatabases } from '@backstage/backend-test-utils';
 import { NotFoundError } from '@backstage/errors';
+import { CatalogService } from '@backstage/plugin-catalog-node';
+import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { Period } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { PlatformValueConfig } from '../config';
 import { HttpQueryCollector } from '../collectors/HttpQueryCollector';
+import { ScaffolderRunCollector } from '../collectors/ScaffolderRunCollector';
 import {
   CollectedRun,
   DailyQueryCollector,
@@ -16,6 +19,7 @@ const databases = TestDatabases.create({ ids: ['SQLITE_3'] });
 
 const FIRST_DAY = new Date('2026-12-15T12:00:00Z');
 const NEXT_DAY = new Date('2026-12-16T12:00:00Z');
+const WINDOW: Period = { from: '2026-09-17', to: '2026-12-15' };
 
 const NO_ESTIMATE_REASON =
   'no completed run has a time estimate; add the veecode.io/time-saved annotation to the template';
@@ -75,6 +79,9 @@ async function createStore(): Promise<DatabaseStore> {
     timeZone: 'UTC',
   });
 }
+
+const delay = (ms: number) =>
+  new Promise<void>(resolve => setTimeout(resolve, ms));
 
 /** A query collector that answers every day with the value 1, unless `readDays` is given. */
 function fakeQueryCollector(
@@ -598,6 +605,220 @@ describe('PlatformValueService', () => {
     expect(requests).toBeLessThan(10);
   });
 
+  it('stores no run of a collection that aborted while its runs were being read', async () => {
+    const store = await createStore();
+    const controller = new AbortController();
+    const service = serviceWith(store, {
+      runCollector: {
+        collect: async () => {
+          // A collector that does not check the signal still returns its runs.
+          controller.abort();
+          return [completedRun({ taskId: 'read-after-abort' })];
+        },
+      },
+      now: () => FIRST_DAY,
+    });
+
+    await service.collect(controller.signal);
+
+    expect(await store.getRuns(WINDOW)).toEqual([]);
+    expect(
+      (await service.getSummary(7)).sources.find(s => s.id === 'scaffolder'),
+    ).toMatchObject({
+      lastError: expect.stringMatching(/aborted/),
+      lastSuccessAt: undefined,
+    });
+  });
+
+  it('records no scaffolder success for a collection that aborted after storing its runs', async () => {
+    const store = await createStore();
+    const controller = new AbortController();
+    const upsertRuns = store.upsertRuns.bind(store);
+    jest
+      .spyOn(store, 'upsertRuns')
+      .mockImplementation(async (runs, collectedAt) => {
+        await upsertRuns(runs, collectedAt);
+        controller.abort();
+      });
+    const service = serviceWith(store, {
+      runCollector: { collect: async () => [completedRun()] },
+      now: () => FIRST_DAY,
+    });
+
+    await service.collect(controller.signal);
+
+    expect(
+      (await service.getSummary(7)).sources.find(s => s.id === 'scaffolder'),
+    ).toMatchObject({
+      lastError: expect.stringMatching(/aborted/),
+      lastSuccessAt: undefined,
+    });
+  });
+
+  it('stores no reading of a collection that aborted while its readings were being read', async () => {
+    const store = await createStore();
+    const controller = new AbortController();
+    const service = serviceWith(store, {
+      config: config({
+        sources: { prometheus: PROMETHEUS },
+        measures: [PROMETHEUS_REQUESTS],
+        backfillDays: 3,
+        lookbackDays: 3,
+      }),
+      runCollector: { collect: async () => [] },
+      queryCollector: fakeQueryCollector(async (_measure, days) => {
+        controller.abort();
+        return days.map(day => ({ day, reading: { status: 'ok', value: 1 } }));
+      }),
+      now: () => FIRST_DAY,
+    });
+
+    await service.collect(controller.signal);
+
+    const series = await service.getSeries('requests', 3);
+    expect(series.points.map(point => point.reading)).toEqual([
+      { status: 'no-data', reason: 'not collected' },
+      { status: 'no-data', reason: 'not collected' },
+      { status: 'no-data', reason: 'not collected' },
+    ]);
+    expect(
+      (await service.getSummary(3)).sources.find(s => s.id === 'prometheus'),
+    ).toMatchObject({ lastError: expect.stringMatching(/aborted/) });
+  });
+
+  it('ends a collection whose catalog call never answers once its signal aborts, and stores nothing', async () => {
+    const store = await createStore();
+    const controller = new AbortController();
+    const catalog = Object.assign(catalogServiceMock({ entities: [] }), {
+      getEntities: () => new Promise<never>(() => {}),
+    }) as CatalogService;
+    const service = serviceWith(store, {
+      runCollector: new ScaffolderRunCollector({
+        auth: mockServices.auth(),
+        discovery: mockServices.discovery(),
+        catalog,
+        logger: mockServices.logger.mock(),
+        timeZone: 'UTC',
+        excludedUsers: [],
+        excludedGroups: ['group:default/platform-team'],
+        fetchFn: async () =>
+          new Response(
+            JSON.stringify({
+              tasks: [
+                {
+                  id: 'waiting-task',
+                  status: 'processing',
+                  createdAt: '2026-12-15T09:00:00Z',
+                  createdBy: 'user:default/ana',
+                  spec: {
+                    templateInfo: { entityRef: 'template:default/new-service' },
+                  },
+                },
+              ],
+            }),
+          ),
+      }),
+      now: () => FIRST_DAY,
+    });
+
+    const collection = service.collect(controller.signal);
+    await delay(10);
+    controller.abort();
+    await collection;
+
+    expect(await store.getRuns(WINDOW)).toEqual([]);
+    expect(
+      (await service.getSummary(7)).sources.find(s => s.id === 'scaffolder'),
+    ).toMatchObject({
+      lastError: expect.stringMatching(/aborted/),
+      lastSuccessAt: undefined,
+    });
+  });
+
+  describe('a collection that is overtaken by a newer one', () => {
+    const OLDER = new Date('2026-12-15T12:00:00Z');
+    const NEWER = new Date('2026-12-15T12:30:00Z');
+
+    /**
+     * The older collection reads the task while it is processing and stalls.
+     * The newer collection completes the task while the older one is stalled;
+     * then the older one resumes.
+     */
+    async function overtaken(options: { abortOlder: boolean }) {
+      const store = await createStore();
+      const olderController = new AbortController();
+      let resume!: () => void;
+      const stalled = new Promise<void>(resolve => {
+        resume = resolve;
+      });
+      const older = serviceWith(store, {
+        runCollector: {
+          collect: async () => {
+            await stalled;
+            return [
+              completedRun({
+                taskId: 'task-1',
+                status: 'processing',
+                completedAt: undefined,
+                durationMinutes: undefined,
+                counting: { counted: false, reason: 'not-completed' },
+              }),
+            ];
+          },
+        },
+        now: () => OLDER,
+      });
+      const olderCollection = older.collect(olderController.signal);
+      if (options.abortOlder) {
+        olderController.abort();
+      }
+
+      const newer = serviceWith(store, {
+        runCollector: {
+          collect: async () => [completedRun({ taskId: 'task-1' })],
+        },
+        now: () => NEWER,
+      });
+      await newer.collect();
+
+      resume();
+      await olderCollection;
+      return { store, newer };
+    }
+
+    it('keeps the newer completed run and the newer success when the older collection resumes after its signal aborted', async () => {
+      const { store, newer } = await overtaken({ abortOlder: true });
+
+      expect(await newer.getTimeSaved(7)).toMatchObject({
+        total: { status: 'ok', value: 45 },
+        runs: [
+          expect.objectContaining({ taskId: 'task-1', status: 'completed' }),
+        ],
+      });
+      expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
+        lastRunAt: NEWER.toISOString(),
+        lastSuccessAt: NEWER.toISOString(),
+        coverage: [{ from: '2026-09-17', through: NEWER.toISOString() }],
+      });
+    });
+
+    it('keeps the newer completed run and the newer success when the older collection finishes without an abort', async () => {
+      const { store, newer } = await overtaken({ abortOlder: false });
+
+      expect(await newer.getTimeSaved(7)).toMatchObject({
+        total: { status: 'ok', value: 45 },
+        runs: [
+          expect.objectContaining({ taskId: 'task-1', status: 'completed' }),
+        ],
+      });
+      expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
+        lastRunAt: NEWER.toISOString(),
+        lastSuccessAt: NEWER.toISOString(),
+        coverage: [{ from: '2026-09-17', through: NEWER.toISOString() }],
+      });
+    });
+  });
+
   it('does not cover a day that the previous collection read before the day ended, with a one-day backfill', async () => {
     const { service, setRuns, setClock } = await harness({
       config: config({ backfillDays: 1 }),
@@ -909,6 +1130,88 @@ describe('PlatformValueService', () => {
         runs: 1,
         countedRuns: 1,
         hours: 10,
+      },
+    ]);
+  });
+
+  it('breaks the time saved down into the runs of covered days only, as the total counts them', async () => {
+    const { service, setRuns, setClock } = await harness();
+    // Collected at 06:00 on 14 Dec: 13 Dec is covered, 14 Dec is not yet.
+    setClock(new Date('2026-12-14T06:00:00Z'));
+    setRuns([
+      completedRun({
+        taskId: 'covered-13',
+        day: '2026-12-13',
+        createdAt: '2026-12-13T09:00:00.000Z',
+        completedAt: '2026-12-13T09:30:00.000Z',
+      }),
+      completedRun({
+        taskId: 'uncovered-14',
+        day: '2026-12-14',
+        createdAt: '2026-12-14T05:00:00.000Z',
+        completedAt: '2026-12-14T05:30:00.000Z',
+      }),
+    ]);
+    await service.collect();
+
+    // Just after midnight on 15 Dec, no collection has run since 14 Dec ended.
+    setClock(new Date('2026-12-15T00:05:00Z'));
+    const detail = await service.getTimeSaved(3);
+
+    expect(detail.total).toEqual({ status: 'ok', value: 45 });
+    expect(detail.templates).toEqual([
+      expect.objectContaining({ runs: 1, countedRuns: 1, hours: 45 }),
+    ]);
+    expect(detail.runs.map(run => run.taskId)).toEqual(['covered-13']);
+  });
+
+  it('reports each source that is configured on every collection, in order, and a source without measures has no coverage', async () => {
+    const store = await createStore();
+    const service = serviceWith(store, {
+      config: config({
+        sources: {
+          prometheus: PROMETHEUS,
+          loki: { baseUrl: 'https://loki.example.test' },
+        },
+        measures: [],
+      }),
+      runCollector: { collect: async () => [] },
+      now: () => FIRST_DAY,
+    });
+    const recordSourceRun = jest.spyOn(store, 'recordSourceRun');
+
+    await service.collect();
+
+    expect(recordSourceRun.mock.calls.map(([source]) => source)).toEqual([
+      'scaffolder',
+      'prometheus',
+      'loki',
+    ]);
+    const summary = await service.getSummary(7);
+    expect(summary.sources).toEqual([
+      {
+        id: 'scaffolder',
+        configured: true,
+        lastRunAt: FIRST_DAY.toISOString(),
+        lastSuccessAt: FIRST_DAY.toISOString(),
+        lastError: undefined,
+        coveredFrom: '2026-09-17',
+      },
+      {
+        id: 'prometheus',
+        configured: true,
+        lastRunAt: FIRST_DAY.toISOString(),
+        lastSuccessAt: FIRST_DAY.toISOString(),
+        lastError: undefined,
+        coveredFrom: undefined,
+      },
+      {
+        id: 'loki',
+        configured: true,
+        lastRunAt: FIRST_DAY.toISOString(),
+        lastSuccessAt: FIRST_DAY.toISOString(),
+        lastError: undefined,
+        coveredFrom: undefined,
       },
     ]);
   });

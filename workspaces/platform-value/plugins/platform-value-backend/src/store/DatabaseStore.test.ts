@@ -107,6 +107,78 @@ describe('DatabaseStore', () => {
     });
   });
 
+  it('keeps the run a newer collection stored when an older collection writes the same task', async () => {
+    const store = await createStore();
+    await store.upsertRuns([run()], '2026-12-11T09:00:00.000Z');
+
+    await store.upsertRuns(
+      [
+        run({
+          status: 'processing',
+          completedAt: undefined,
+          durationMinutes: undefined,
+          counting: { counted: false, reason: 'not-completed' },
+        }),
+      ],
+      '2026-12-10T11:00:00.000Z',
+    );
+
+    expect((await store.getRuns(period))[0]).toMatchObject({
+      status: 'completed',
+      counting: { counted: true, estimateHours: 45 },
+    });
+  });
+
+  it('does not replace a finished run with a run still in progress, even when that one was collected later', async () => {
+    const store = await createStore();
+    await store.upsertRuns([run()], '2026-12-10T11:00:00.000Z');
+
+    await store.upsertRuns(
+      [
+        run({
+          status: 'processing',
+          completedAt: undefined,
+          durationMinutes: undefined,
+          counting: { counted: false, reason: 'not-completed' },
+        }),
+      ],
+      '2026-12-11T09:00:00.000Z',
+    );
+
+    expect((await store.getRuns(period))[0]).toMatchObject({
+      status: 'completed',
+      counting: { counted: true, estimateHours: 45 },
+    });
+  });
+
+  it('keeps only the stale runs of a batch that an older collection writes, and stores the rest', async () => {
+    const store = await createStore();
+    await store.upsertRuns(
+      [run({ taskId: 'stored-later' })],
+      '2026-12-11T09:00:00.000Z',
+    );
+
+    await store.upsertRuns(
+      [
+        run({
+          taskId: 'stored-later',
+          status: 'processing',
+          completedAt: undefined,
+          durationMinutes: undefined,
+          counting: { counted: false, reason: 'not-completed' },
+        }),
+        run({ taskId: 'new-task', day: '2026-12-10' }),
+      ],
+      '2026-12-10T11:00:00.000Z',
+    );
+
+    const runs = await store.getRuns(period);
+    expect(runs.map(item => [item.taskId, item.status])).toEqual([
+      ['new-task', 'completed'],
+      ['stored-later', 'completed'],
+    ]);
+  });
+
   it('keeps the estimate of every run, counted or not, for the collector', async () => {
     const store = await createStore();
     await store.upsertRuns(
@@ -146,6 +218,30 @@ describe('DatabaseStore', () => {
       estimateSource: 'snapshot owner',
       counting: { counted: false, reason: 'not-completed' },
     });
+  });
+
+  it('keeps the reading a newer collection stored when an older collection writes its day', async () => {
+    const store = await createStore();
+    await store.upsertReadings(
+      'prom-requests',
+      [{ day: '2026-12-10', reading: { status: 'ok', value: 12.5 } }],
+      '2026-12-13T00:00:00.000Z',
+    );
+
+    await store.upsertReadings(
+      'prom-requests',
+      [
+        {
+          day: '2026-12-10',
+          reading: { status: 'error', message: 'timeout after 30s' },
+        },
+      ],
+      '2026-12-12T00:00:00.000Z',
+    );
+
+    expect(await store.getReadings('prom-requests', period)).toEqual([
+      { day: '2026-12-10', reading: { status: 'ok', value: 12.5 } },
+    ]);
   });
 
   it('round-trips ok, no-data and error readings and keeps them per measure', async () => {
@@ -217,6 +313,64 @@ describe('DatabaseStore', () => {
       lastRunAt: '2026-12-16T06:00:00.000Z',
       lastSuccessAt: '2026-12-16T06:00:00.000Z',
       coverage: [{ from: '2026-09-17', through: '2026-12-16T06:00:00.000Z' }],
+    });
+  });
+
+  it('keeps the last run and success when an older collection records its outcome later', async () => {
+    const store = await createStore();
+
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: true, coveredFrom: '2026-09-17' },
+      '2026-12-15T06:00:00.000Z',
+    );
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: false, error: 'catalog unreachable' },
+      '2026-12-14T06:00:00.000Z',
+    );
+
+    expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
+      lastRunAt: '2026-12-15T06:00:00.000Z',
+      lastSuccessAt: '2026-12-15T06:00:00.000Z',
+      coverage: [{ from: '2026-09-17', through: '2026-12-15T06:00:00.000Z' }],
+    });
+  });
+
+  it('does not move the coverage back for an older successful collection', async () => {
+    const store = await createStore();
+
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: true, coveredFrom: '2026-09-17' },
+      '2026-12-15T06:00:00.000Z',
+    );
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: true, coveredFrom: '2026-09-10' },
+      '2026-12-14T06:00:00.000Z',
+    );
+
+    expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
+      lastRunAt: '2026-12-15T06:00:00.000Z',
+      lastSuccessAt: '2026-12-15T06:00:00.000Z',
+      coverage: [{ from: '2026-09-17', through: '2026-12-15T06:00:00.000Z' }],
+    });
+  });
+
+  it('records a success that read no days without adding a coverage interval', async () => {
+    const store = await createStore();
+
+    await store.recordSourceRun(
+      'loki',
+      { ok: true },
+      '2026-12-15T06:00:00.000Z',
+    );
+
+    expect((await store.getSourceStatuses()).get('loki')).toEqual({
+      lastRunAt: '2026-12-15T06:00:00.000Z',
+      lastSuccessAt: '2026-12-15T06:00:00.000Z',
+      coverage: [],
     });
   });
 

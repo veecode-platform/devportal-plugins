@@ -1,5 +1,6 @@
 import { mockServices } from '@backstage/backend-test-utils';
 import { Entity } from '@backstage/catalog-model';
+import { CatalogService } from '@backstage/plugin-catalog-node';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import {
   Period,
@@ -101,6 +102,7 @@ function setup(
   fixture: ScaffolderFixture = {},
   options: {
     catalogEntities?: Entity[];
+    catalog?: CatalogService;
     timeZone?: string;
     excludedUsers?: string[];
     excludedGroups?: string[];
@@ -133,9 +135,11 @@ function setup(
   const collector = new ScaffolderRunCollector({
     auth,
     discovery: mockServices.discovery(),
-    catalog: catalogServiceMock({
-      entities: options.catalogEntities ?? [shipService],
-    }),
+    catalog:
+      options.catalog ??
+      catalogServiceMock({
+        entities: options.catalogEntities ?? [shipService],
+      }),
     logger,
     timeZone: options.timeZone ?? 'UTC',
     excludedUsers: options.excludedUsers ?? [],
@@ -794,6 +798,35 @@ describe('ScaffolderRunCollector', () => {
         collector.collect(PERIOD, new Map(), controller.signal),
       ).rejects.toThrow(/aborted/);
     });
+
+    it.each([
+      ['the excluded groups', 'getEntities' as const],
+      ['the templates of the runs', 'getEntitiesByRefs' as const],
+    ])(
+      'ends the collection once its signal aborts while the catalog has not answered for %s',
+      async (_what, method) => {
+        const catalog = Object.assign(
+          catalogServiceMock({ entities: [shipService] }),
+          { [method]: () => new Promise<never>(() => {}) },
+        ) as CatalogService;
+        const { collector } = setup(
+          { pages: [[{ id: 'run-1', createdAt: '2026-12-14T10:00:00Z' }]] },
+          { catalog, excludedGroups: ['group:default/platform-team'] },
+        );
+        const controller = new AbortController();
+
+        const collection = collector
+          .collect(PERIOD, new Map(), controller.signal)
+          .then(
+            () => 'resolved',
+            (error: Error) => error.message,
+          );
+        await delay(10);
+        controller.abort();
+
+        await expect(collection).resolves.toMatch(/aborted/);
+      },
+    );
 
     it('sends no request once the collection is aborted', async () => {
       const { collector, requests } = setup({

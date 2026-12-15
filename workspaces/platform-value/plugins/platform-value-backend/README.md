@@ -13,7 +13,11 @@ A run adds time saved when it completed, its creator is not excluded, and its te
 
 A value that could not be collected is reported as `no-data` or `error`. It is never reported as zero.
 
-Each request to a source times out after 30 seconds. When the scheduler aborts a collection, the collection stops and records the abort as the error of its source.
+Each request to a source times out after 30 seconds, and so does each catalog call of the template runs. When the scheduler aborts a collection, the collection stops, stores nothing it read after the abort, and records the abort as the error of its source.
+
+A collection can finish after a newer one has run, when the older one stalled past its timeout. The older collection never overwrites what the newer one stored. A stored run stays when a later collection stored it, or when it has finished and the older copy has not. A source's status and coverage stay as they are when a newer collection has already recorded its outcome.
+
+Every configured query source records a run on every collection, even when no measure uses it. A source with no measure has a last run and a last success, but no coverage, so its `coveredFrom` stays absent.
 
 ## Configuration
 
@@ -77,7 +81,7 @@ All routes sit under `/api/platform-value`. Every route except `/health` require
 
 `days` takes an integer from 1 to 366. The default is 28. Any other value returns `400`.
 
-A day is covered when a successful collection ran after the day ended, and it reads `no-data` otherwise. Today is covered as a running count once a collection has run today. Each source's status includes `coveredFrom`, the first day of the coverage that holds its latest successful collection.
+A day is covered when a successful collection ran after the day ended, and it reads `no-data` otherwise. Today is covered as a running count once a collection has run today. Each source's status includes `coveredFrom`, the first day of the coverage that holds its latest successful collection. The time-saved endpoint lists and ranks only the runs of covered days, so its breakdown adds up to its total.
 
 `daysWithData` in a summary counts the covered days whose daily reading is `ok`, the same readings that `/measures/:id/series` returns.
 

@@ -51,7 +51,10 @@ entity refs.
 
 **Consequences:** The figure is labelled "Estimated" everywhere. Changing an estimate affects only runs not yet
 collected, and a template that gains an estimate does not add one to runs already collected. Failed runs and runs by
-the platform team never count. A ref of the wrong kind in the excluded lists stops the plugin from starting.
+the platform team never count. A ref of the wrong kind in the excluded lists stops the plugin from starting. When no
+eligible run in the period has an estimate, the period total is no data with that reason, even when the other days are
+real zeros, because a total of 0 h would read as no time saved; for the same reason the total is not summed from the
+daily readings.
 
 ## PDR-004: The plugin keeps one reading per day in its own tables
 
@@ -67,8 +70,9 @@ last `lookbackDays` days plus every older day of the window without a good readi
 or empty re-read keeps the ok reading already stored for its day. Each source keeps the days its successful collections
 read as intervals. A day is covered once a collection ran after the day ended, and today is covered as a running count
 once a collection has run today. A day outside the intervals reads as no data. Every request to a source times out
-after 30 seconds, and an aborted collection stops and records the error for its source. Header values of the query
-sources are secret.
+after 30 seconds, and an aborted collection stops, stores nothing it read after the abort, and records the error for
+its source. An outcome older than the one already stored changes nothing, so a late replica cannot undo a newer
+collection. Header values of the query sources are secret.
 
 **Consequences:** History starts at the first collection and, for query measures, at the source's retention. A
 deleted scaffolder task stays in the plugin's tables. A scaffolder with more than 20,000 tasks inside the window fails
