@@ -4,6 +4,7 @@ import type {
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import {
   formatDateTime,
+  formatDay,
   formatValue,
   readingDetailText,
   readingValueText,
@@ -60,5 +61,13 @@ describe('readingDetailText', () => {
 describe('formatDateTime', () => {
   it('shows the calendar date and time of an ISO instant', () => {
     expect(formatDateTime('2026-12-15T09:00:00Z')).toContain('2026');
+  });
+});
+
+describe('formatDay', () => {
+  it('shows the calendar day itself, whatever the time zone', () => {
+    expect(formatDay('2026-09-17')).toBe(
+      new Date(2026, 8, 17).toLocaleDateString(),
+    );
   });
 });

@@ -28,6 +28,12 @@ export function formatDateTime(isoTime: string): string {
   return new Date(isoTime).toLocaleString();
 }
 
+/** A calendar day, YYYY-MM-DD, in the reader's date format. */
+export function formatDay(day: string): string {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date).toLocaleDateString();
+}
+
 export function readingValueText(
   reading: MeasureReading,
   unit: MeasureUnit,

@@ -5,7 +5,7 @@ import { useApi } from '@backstage/core-plugin-api';
 import type { SourceStatus } from '@veecode-platform/backstage-plugin-platform-value-common';
 import useAsyncFn from 'react-use/esm/useAsyncFn';
 import { platformValueApiRef } from '../../api';
-import { formatDateTime } from './format';
+import { formatDateTime, formatDay } from './format';
 import { SOURCE_LABELS } from './labels';
 
 const RETRY_AFTER_COLLECT_MS = 3000;
@@ -15,7 +15,7 @@ function sourceStatusText(source: SourceStatus): string {
     ? `last collected ${formatDateTime(source.lastSuccessAt)}`
     : 'not collected yet';
   const covered = source.coveredFrom
-    ? `, covered from ${source.coveredFrom}`
+    ? `, covered from ${formatDay(source.coveredFrom)}`
     : '';
   return `${SOURCE_LABELS[source.id]}: ${collected}${covered}`;
 }

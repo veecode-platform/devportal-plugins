@@ -49,7 +49,13 @@ describe('CollectionStatus', () => {
 
     expect(
       screen.getByText(
-        /^Template runs: last collected .*, covered from 2026-11-18$/,
+        new RegExp(
+          `^Template runs: last collected .*, covered from ${new Date(
+            2026,
+            10,
+            18,
+          ).toLocaleDateString()}$`,
+        ),
       ),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/covered from/)).toHaveLength(1);

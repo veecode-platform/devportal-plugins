@@ -1,5 +1,6 @@
 import { Typography } from '@material-ui/core';
 import { useTheme } from '@material-ui/core/styles';
+import useMeasure from 'react-use/esm/useMeasure';
 import type {
   DailyPoint,
   MeasureSeries,
@@ -36,6 +37,8 @@ function describeSeries({ measure, points }: MeasureSeries): string {
  */
 export const TemplateRunsChart = ({ series }: { series: MeasureSeries }) => {
   const theme = useTheme();
+  const [containerRef, { width: containerWidth }] =
+    useMeasure<HTMLDivElement>();
   const { measure, points } = series;
   if (points.length === 0) {
     return (
@@ -44,7 +47,10 @@ export const TemplateRunsChart = ({ series }: { series: MeasureSeries }) => {
       </Typography>
     );
   }
-  const width = Math.max(points.length * SLOT_MIN_WIDTH, MIN_WIDTH);
+  const width = Math.max(
+    points.length * SLOT_MIN_WIDTH,
+    Math.floor(containerWidth) || MIN_WIDTH,
+  );
   const slot = width / points.length;
   const barWidth = slot * 0.6;
   const labelEvery = Math.max(1, Math.ceil(MIN_LABEL_SPACING / slot));
@@ -52,7 +58,7 @@ export const TemplateRunsChart = ({ series }: { series: MeasureSeries }) => {
   const barHeight = (value: number) => ((BASELINE - PEAK_TOP) * value) / peak;
 
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div ref={containerRef} style={{ overflowX: 'auto' }}>
       <svg
         role="img"
         aria-label={describeSeries(series)}
