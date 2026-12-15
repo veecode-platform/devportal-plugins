@@ -103,6 +103,7 @@ describe('aggregateReadings', () => {
     expect(aggregateReadings(readings, 'avg').reading).toEqual(ok(2));
     expect(aggregateReadings(readings, 'max').reading).toEqual(ok(3));
     expect(aggregateReadings(readings, 'last').reading).toEqual(ok(2));
+    expect(aggregateReadings(readings, 'median').reading).toEqual(ok(2));
   });
 
   it('never turns a period without data into zero', () => {

@@ -28,6 +28,7 @@ export function aggregateReadings(
     avg: sum / values.length,
     max: Math.max(...values),
     last: values[values.length - 1],
+    median: median(values)!,
   };
   return {
     reading: { status: 'ok', value: combined[aggregation] },

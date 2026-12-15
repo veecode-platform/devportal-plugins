@@ -16,7 +16,7 @@ export const PlatformValuePage = platformValuePlugin.provide(
   createRoutableExtension({
     name: 'PlatformValuePage',
     component: () =>
-      import('./components/ExampleComponent').then(m => m.ExampleComponent),
+      import('./components/PlatformValuePage').then(m => m.PlatformValuePage),
     mountPoint: rootRouteRef,
   }),
 );

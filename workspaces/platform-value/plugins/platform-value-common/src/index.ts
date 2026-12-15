@@ -88,7 +88,7 @@ export type MeasureReading =
  *
  * @public
  */
-export type PeriodAggregation = 'sum' | 'avg' | 'max' | 'last';
+export type PeriodAggregation = 'sum' | 'avg' | 'max' | 'last' | 'median';
 
 /** @public */
 export interface MeasureDefinition {
@@ -165,6 +165,7 @@ export type RunCounting =
 export interface TemplateRun {
   taskId: string;
   templateRef: string;
+  templateTitle?: string;
   createdBy: string;
   status: string;
   createdAt: string;
