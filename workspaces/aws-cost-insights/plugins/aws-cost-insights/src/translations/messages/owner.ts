@@ -18,8 +18,6 @@ export const ownerMessages = {
   },
   appCost: {
     title: 'Cost of {{app}}',
-    monthLabel: 'Month',
-    total: 'Total',
     heroClosed: 'in {{month}}',
     heroOpen: 'so far in {{month}}',
     databaseAndFilesLabel: 'Database + files',

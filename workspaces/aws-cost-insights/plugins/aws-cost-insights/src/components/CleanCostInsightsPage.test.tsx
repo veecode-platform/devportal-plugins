@@ -1,4 +1,4 @@
-import { configure, fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import {
   renderInTestApp,
   TestApiProvider,
@@ -18,17 +18,6 @@ import {
   CostInsightsApi,
 } from '@backstage-community/plugin-cost-insights';
 import { CleanCostInsightsPage } from './CleanCostInsightsPage';
-
-// The gate machine runs several suites at once, so waits and tests get more time.
-configure({ asyncUtilTimeout: 5000 });
-jest.setTimeout(20000);
-
-// Polyfill ResizeObserver for recharts ResponsiveContainer in JSDOM
-global.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-} as any;
 
 describe('CleanCostInsightsPage group filtering', () => {
   const mockIdentityApi = {

@@ -62,15 +62,11 @@ describe('owner cost strip', () => {
     expect(screen.getByText('11.5%')).toBeInTheDocument();
   });
 
-  it('shows nothing when one line is unmeasured', async () => {
-    await renderStrip(costWith(null, null));
-
-    expect(screen.queryByText('Running your app')).not.toBeInTheDocument();
-    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
-  });
-
-  it('shows nothing when the total is zero', async () => {
-    await renderStrip(costWith(9.5, 0));
+  it.each([
+    ['one line is unmeasured', costWith(null, null)],
+    ['the total is zero', costWith(9.5, 0)],
+  ])('shows nothing when %s', async (_, cost) => {
+    await renderStrip(cost);
 
     expect(screen.queryByText('Your data')).not.toBeInTheDocument();
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();

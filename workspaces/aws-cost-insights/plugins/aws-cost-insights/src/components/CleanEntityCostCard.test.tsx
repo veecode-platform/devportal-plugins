@@ -9,13 +9,6 @@ import {
 } from '@backstage-community/plugin-cost-insights';
 import { CleanEntityCostCard } from './CleanEntityCostCard';
 
-// Polyfill ResizeObserver for recharts ResponsiveContainer in JSDOM
-global.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-} as any;
-
 const mockEntity: import('@backstage/catalog-model').Entity = {
   apiVersion: 'backstage.io/v1alpha1',
   kind: 'Component',

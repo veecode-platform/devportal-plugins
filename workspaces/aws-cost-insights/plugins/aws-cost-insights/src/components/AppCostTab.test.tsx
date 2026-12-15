@@ -1,10 +1,4 @@
-import {
-  configure,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TestApiProvider, mockApis } from '@backstage/test-utils';
 import {
@@ -19,17 +13,6 @@ import { translationApiRef } from '@backstage/core-plugin-api/alpha';
 import { Entity } from '@backstage/catalog-model';
 import { costInsightsApiRef } from '@backstage-community/plugin-cost-insights';
 import { EntityAppCostContent } from './AppCostTab';
-
-// Polyfill ResizeObserver for recharts ResponsiveContainer in JSDOM
-global.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-} as any;
-
-// Each case mounts several MUI trees; on a busy CI machine the defaults are too tight.
-jest.setTimeout(20000);
-configure({ asyncUtilTimeout: 4000 });
 
 const COST_BASE = 'http://localhost:7007/api/cost-insights-aws';
 const LABEL_SELECTOR = 'backstage.io/kubernetes-label-selector';
@@ -266,7 +249,7 @@ function renderFor(
 
 describe('EntityAppCostContent', () => {
   it('shows the month cost and its breakdown when the entity has no AWS tag annotation', async () => {
-    renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }));
+    const fetchApi = renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }));
 
     expect(
       await screen.findByRole('heading', { name: 'Cost of sample-app' }),
@@ -281,12 +264,6 @@ describe('EntityAppCostContent', () => {
     expect(screen.getByText('Your app in the cluster')).toBeInTheDocument();
     expect(screen.getByText('$10.00')).toBeInTheDocument();
     expect(screen.queryByText(AWS_TITLE)).toBeNull();
-  });
-
-  it('asks the owner route for the entity, not for a bare app name', async () => {
-    const fetchApi = renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }));
-
-    expect(await screen.findByText('$25.00')).toBeInTheDocument();
     expect(fetchApi.fetch).toHaveBeenCalledWith(
       `${COST_BASE}/v1/cost-per-app/entity/default/System/sample-app?month=2026-11`,
     );
@@ -408,6 +385,14 @@ describe('EntityAppCostContent', () => {
         String(url).includes('month=2026-06'),
       ),
     ).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'August 2026' }));
+
+    expect(await screen.findByText('in August 2026')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'This month' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('marks a month with no cost, a failed month, and an incomplete month in the history', async () => {
@@ -426,21 +411,6 @@ describe('EntityAppCostContent', () => {
     expect(await screen.findByText('No cost')).toBeInTheDocument();
     expect(await screen.findByText('Could not load')).toBeInTheDocument();
     expect(await screen.findByText('Incomplete')).toBeInTheDocument();
-  });
-
-  it('opens a month when its history row is chosen, and returns to This month', async () => {
-    renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }));
-
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Last 6 months' }),
-    );
-    fireEvent.click(await screen.findByRole('button', { name: 'August 2026' }));
-
-    expect(await screen.findByText('in August 2026')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'This month' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
   });
 
   it('keeps technical details collapsed, then shows the cards its annotations allow', async () => {
@@ -478,8 +448,11 @@ describe('EntityAppCostContent', () => {
     expect(screen.queryByText('Cost of sample-app')).toBeNull();
   });
 
-  it('shows the month card without the technical details to a caller without the cost read permission', async () => {
-    mockCostRead = { loading: false, allowed: false };
+  it.each([
+    ['without the cost read permission', { loading: false, allowed: false }],
+    ['while the permission is loading', { loading: true, allowed: false }],
+  ])('hides the technical details %s', async (_, permission) => {
+    mockCostRead = permission;
     const fetchApi = renderFor(
       entityWith({ [LABEL_SELECTOR]: LABEL, [TAGS]: 'Name=sample-app' }),
     );
@@ -496,18 +469,6 @@ describe('EntityAppCostContent', () => {
         String(url).includes('allocation/compute'),
       ),
     ).toBe(false);
-  });
-
-  it('does not show the technical details while the permission is loading', async () => {
-    mockCostRead = { loading: true, allowed: false };
-    renderFor(
-      entityWith({ [LABEL_SELECTOR]: LABEL, [TAGS]: 'Name=sample-app' }),
-    );
-
-    expect(await screen.findByText('$25.00')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Technical details/ }),
-    ).toBeNull();
   });
 
   it('shows no month card on a piece of the app, and asks no cost per app', async () => {

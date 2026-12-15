@@ -76,38 +76,27 @@ function databaseButton() {
 }
 
 describe('owner receipt', () => {
-  it('shows each group subtotal and each line amount', async () => {
+  it('shows each group subtotal, line amount and share of the total', async () => {
     await renderBreakdown(costWith(9.5, DETAIL));
 
-    expect(
-      within(rowWith('Running your app')).getByText('$13.00'),
-    ).toBeInTheDocument();
-    expect(
-      within(rowWith('Your data')).getByText('$10.00'),
-    ).toBeInTheDocument();
-    expect(
-      within(rowWith('Shared platform')).getByText('$3.00'),
-    ).toBeInTheDocument();
-    expect(within(rowWith('Database')).getByText('$9.50')).toBeInTheDocument();
-    expect(within(rowWith('Files')).getByText('$0.50')).toBeInTheDocument();
+    const figures: Array<[string, string, string]> = [
+      ['Running your app', '$13.00', '50%'],
+      ['Your data', '$10.00', '38.5%'],
+      ['Shared platform', '$3.00', '11.5%'],
+      ['Database', '$9.50', '36.5%'],
+      ['Files', '$0.50', '1.9%'],
+    ];
+    figures.forEach(([label, amount, share]) => {
+      expect(within(rowWith(label)).getByText(amount)).toBeInTheDocument();
+      expect(within(rowWith(label)).getByText(share)).toBeInTheDocument();
+    });
   });
 
-  it('shows each group and line share of the total as text', async () => {
-    await renderBreakdown(costWith(9.5, DETAIL));
-
-    expect(
-      within(rowWith('Running your app')).getByText('50%'),
-    ).toBeInTheDocument();
-    expect(within(rowWith('Your data')).getByText('38.5%')).toBeInTheDocument();
-    expect(within(rowWith('Database')).getByText('36.5%')).toBeInTheDocument();
-    expect(within(rowWith('Files')).getByText('1.9%')).toBeInTheDocument();
-    expect(
-      within(rowWith('Shared platform')).getByText('11.5%'),
-    ).toBeInTheDocument();
-  });
-
-  it('hides the share column when one line is unmeasured', async () => {
-    await renderBreakdown(costWith(null, null, null));
+  it.each([
+    ['a line is unmeasured', costWith(null, null, null)],
+    ['the total is zero', costWith(9.5, DETAIL, 0)],
+  ])('hides the share column when %s', async (_, cost) => {
+    await renderBreakdown(cost);
 
     expect(
       screen.queryByRole('columnheader', { name: 'Share' }),
@@ -118,16 +107,7 @@ describe('owner receipt', () => {
     ).toBeInTheDocument();
   });
 
-  it('hides the shares when the total is zero', async () => {
-    await renderBreakdown(costWith(9.5, DETAIL, 0));
-
-    expect(
-      screen.queryByRole('columnheader', { name: 'Share' }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText('50%')).not.toBeInTheDocument();
-  });
-
-  it('keeps the database collapsed by default and shows its two rows when opened', async () => {
+  it('keeps the database collapsed until opened, then shows its server and data rows with notes and no idle figure', async () => {
     await renderBreakdown(costWith(9.5, DETAIL));
 
     expect(databaseButton()).toHaveAttribute('aria-expanded', 'false');
@@ -137,15 +117,6 @@ describe('owner receipt', () => {
     fireEvent.click(databaseButton());
 
     expect(databaseButton()).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Server')).toBeVisible();
-    expect(screen.getByText('Data')).toBeVisible();
-  });
-
-  it('shows the server and data amounts with their notes in the same amount column', async () => {
-    await renderBreakdown(costWith(9.5, DETAIL));
-
-    fireEvent.click(databaseButton());
-
     expect(within(rowWith('Server')).getByText('$6.00')).toBeInTheDocument();
     expect(
       within(rowWith('Server')).getByText(
@@ -156,6 +127,11 @@ describe('owner receipt', () => {
     expect(
       within(rowWith('Data')).getByText("Your app's database: 2.1 GiB."),
     ).toBeInTheDocument();
+    expect(screen.queryByText('Database details')).not.toBeInTheDocument();
+    expect(screen.queryByText('$1.10')).not.toBeInTheDocument();
+    expect(
+      within(rowWith('Server')).queryByText(/idle/i),
+    ).not.toBeInTheDocument();
   });
 
   it('shows the server and data amounts without a server note when the share and sessions are left out', async () => {
@@ -178,18 +154,6 @@ describe('owner receipt', () => {
       within(rowWith('Data')).getByText("Your app's database: 2.1 GiB."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/NaN|undefined/)).not.toBeInTheDocument();
-  });
-
-  it('shows no idle figure and no database details toggle', async () => {
-    await renderBreakdown(costWith(9.5, DETAIL));
-
-    fireEvent.click(databaseButton());
-
-    expect(screen.queryByText('Database details')).not.toBeInTheDocument();
-    expect(screen.queryByText('$1.10')).not.toBeInTheDocument();
-    expect(
-      within(rowWith('Server')).queryByText(/idle/i),
-    ).not.toBeInTheDocument();
   });
 
   it('puts the note on what changes the amount in the database help, not under the rows', async () => {

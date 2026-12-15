@@ -20,8 +20,6 @@ export const ownerPtMessages = {
   'entityCard.fetchErrorFallback':
     'Erro ao carregar dados de custo da entidade',
   'appCost.title': 'Custo de {{app}}',
-  'appCost.monthLabel': 'Mês',
-  'appCost.total': 'Total',
   'appCost.heroClosed': 'em {{month}}',
   'appCost.heroOpen': 'até agora em {{month}}',
   'appCost.databaseAndFilesLabel': 'Banco de dados + arquivos',

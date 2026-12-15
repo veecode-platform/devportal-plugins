@@ -1,10 +1,4 @@
-import {
-  configure,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   renderInTestApp,
   TestApiProvider,
@@ -29,16 +23,6 @@ import {
 // The month picker is built from the calendar, so the test fixes it:
 // December 2026 is open, and November 2026 is the last closed month.
 const TODAY = new Date(2026, 11, 3);
-
-// The gate machine runs several suites at once, so waits and tests get more time.
-configure({ asyncUtilTimeout: 5000 });
-jest.setTimeout(20000);
-
-global.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-} as any;
 
 type Lines = Record<CostPerAppLineKey, number | null>;
 type Reply = { status: number; body: unknown };
@@ -300,18 +284,6 @@ describe('AppCostCard', () => {
     await waitFor(() => {
       expect(appOrder()).toEqual(['app-e', 'app-c', 'app-b', 'app-a']);
     });
-  });
-
-  it('draws no bar in the ranking table, only the amounts', async () => {
-    await renderCard({
-      '2026-11': reply(COMPLETE),
-      '2026-10': reply(PREVIOUS),
-    });
-    await screen.findByText('$108.00');
-
-    expect(
-      screen.queryByRole('img', { name: /^(Total|Database \+ files): / }),
-    ).toBeNull();
   });
 
   it('explains an incomplete month with one alert, and never says the rows add up', async () => {

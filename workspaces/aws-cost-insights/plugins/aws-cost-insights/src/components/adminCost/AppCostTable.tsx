@@ -38,8 +38,8 @@ const ADMIN_LINE_LABEL_KEYS = {
   clusterDirect: 'adminCost.line.clusterDirect',
   idle: 'adminCost.line.idle',
   platformServices: 'adminCost.line.platformServices',
-  database: 'adminCost.line.database',
-  files: 'adminCost.line.files',
+  database: 'costShared.line.database',
+  files: 'costShared.line.files',
   sharedAws: 'adminCost.line.sharedAws',
 } as const;
 
@@ -193,9 +193,9 @@ export const AppCostTable: FC<Props> = ({
                 {t('adminCost.columns.cluster')}
               </TableCell>
               <TableCell align="right">
-                {t('adminCost.line.database')}
+                {t('costShared.line.database')}
               </TableCell>
-              <TableCell align="right">{t('adminCost.line.files')}</TableCell>
+              <TableCell align="right">{t('costShared.line.files')}</TableCell>
               <TableCell align="right">
                 {t('adminCost.line.sharedAws')}
               </TableCell>
@@ -233,21 +233,17 @@ export const AppCostTable: FC<Props> = ({
                     <TableCell style={{ whiteSpace: 'nowrap' }}>
                       <Link to={ownerTabLink(row.app, month)}>{row.app}</Link>
                     </TableCell>
-                    <TableCell align="right">
-                      <AmountText value={clusterOf(row)} />
-                    </TableCell>
-                    <TableCell align="right">
-                      <AmountText value={amountValue(row.amounts.database)} />
-                    </TableCell>
-                    <TableCell align="right">
-                      <AmountText value={amountValue(row.amounts.files)} />
-                    </TableCell>
-                    <TableCell align="right">
-                      <AmountText value={amountValue(row.amounts.sharedAws)} />
-                    </TableCell>
-                    <TableCell align="right">
-                      <AmountText value={row.databaseAndFiles} />
-                    </TableCell>
+                    {[
+                      clusterOf(row),
+                      amountValue(row.amounts.database),
+                      amountValue(row.amounts.files),
+                      amountValue(row.amounts.sharedAws),
+                      row.databaseAndFiles,
+                    ].map((value, index) => (
+                      <TableCell key={index} align="right">
+                        <AmountText value={value} />
+                      </TableCell>
+                    ))}
                     <TableCell align="right" style={TOTAL_COLUMN}>
                       <AmountText value={row.total} bold />
                       {ofBill(row.total)}
@@ -292,18 +288,16 @@ export const AppCostTable: FC<Props> = ({
                 </Typography>
               </TableCell>
               <TableCell style={SET_APART} />
-              <TableCell align="right" style={SET_APART}>
-                <AmountText value={amountValue(unassigned.amounts.database)} />
-              </TableCell>
-              <TableCell align="right" style={SET_APART}>
-                <AmountText value={amountValue(unassigned.amounts.files)} />
-              </TableCell>
-              <TableCell align="right" style={SET_APART}>
-                <AmountText value={amountValue(unassigned.amounts.sharedAws)} />
-              </TableCell>
-              <TableCell align="right" style={SET_APART}>
-                <AmountText value={unassigned.databaseAndFiles} />
-              </TableCell>
+              {[
+                amountValue(unassigned.amounts.database),
+                amountValue(unassigned.amounts.files),
+                amountValue(unassigned.amounts.sharedAws),
+                unassigned.databaseAndFiles,
+              ].map((value, index) => (
+                <TableCell key={index} align="right" style={SET_APART}>
+                  <AmountText value={value} />
+                </TableCell>
+              ))}
               <TableCell
                 align="right"
                 style={{ ...SET_APART, ...TOTAL_COLUMN }}

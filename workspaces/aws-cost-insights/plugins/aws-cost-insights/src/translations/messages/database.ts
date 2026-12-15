@@ -30,7 +30,6 @@ export const databaseMessages = {
         share: 'Share of server',
         size: 'Size',
         server: 'Server',
-        idle: 'Idle',
         data: 'Data',
       },
       idleRule: {

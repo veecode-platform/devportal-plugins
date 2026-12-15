@@ -27,11 +27,8 @@ export const adminPtMessages = {
   'adminCost.title': 'Custo por aplicação',
   'adminCost.subtitle':
     'Quanto cada aplicação custou no mês, sua parte na conta AWS e o que nenhuma aplicação reivindica.',
-  'adminCost.view.month': 'Este mês',
-  'adminCost.view.history': 'Últimos 6 meses',
   'adminCost.tiles.bill': 'Conta AWS',
   'adminCost.tiles.assigned': 'Atribuído às aplicações',
-  'adminCost.tiles.unassigned': 'Não atribuído',
   'adminCost.tiles.databaseAndFiles': 'Banco + arquivos, todas as aplicações',
   'adminCost.tiles.cluster': 'Cluster, estimado',
   'adminCost.tiles.ofBill': '{{percent}} da conta',
@@ -45,8 +42,6 @@ export const adminPtMessages = {
   'adminCost.line.clusterDirect': 'Aplicação no cluster',
   'adminCost.line.idle': 'Capacidade ociosa do cluster',
   'adminCost.line.platformServices': 'Serviços da plataforma',
-  'adminCost.line.database': 'Banco de dados',
-  'adminCost.line.files': 'Arquivos',
   'adminCost.line.sharedAws': 'AWS compartilhada',
   'adminCost.expand': 'Mostrar as linhas de custo de {{app}}',
   'adminCost.collapse': 'Ocultar as linhas de custo de {{app}}',
@@ -64,8 +59,6 @@ export const adminPtMessages = {
     'Não foi possível carregar o custo por aplicação: {{error}}',
   'adminCost.tableErrorFallback':
     'Não foi possível carregar o custo por aplicação.',
-  'adminCost.history.error': 'Não foi possível carregar',
-  'adminCost.history.incomplete': 'Incompleto',
   'globalCluster.title': 'Gasto no cluster ontem',
   'globalCluster.subtitle':
     'O que as aplicações usaram no cluster da plataforma ontem. Um dia, não um mês.',

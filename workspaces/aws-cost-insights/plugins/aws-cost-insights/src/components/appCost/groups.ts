@@ -3,6 +3,7 @@ import {
   CostPerAppLineKey,
   amountValue,
 } from '../../api/CostPerAppClient';
+import { sumMeasured } from '../adminCost/appCostModel';
 import { COST_LINE_GROUPS, CostLineGroupKey } from '../costShared';
 
 export interface CostGroup {
@@ -17,12 +18,6 @@ export interface AppCostGroups {
   // The total that shares are taken against: null unless every group is
   // measured and the total is above zero.
   shareTotal: number | null;
-}
-
-// The sum of a group's lines, or null when any of them is unmeasured.
-function sumMeasured(values: Array<number | null>): number | null {
-  if (values.some(value => value === null)) return null;
-  return values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
 }
 
 // The owner's bill in one place: the receipt and the strip both read it.

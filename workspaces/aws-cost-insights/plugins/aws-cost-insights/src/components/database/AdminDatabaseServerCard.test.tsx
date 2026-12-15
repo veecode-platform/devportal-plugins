@@ -98,7 +98,7 @@ async function renderCard(table: CostPerAppTable) {
 }
 
 describe('shared database server card', () => {
-  it('shows the server cost, the storage cost and the idle share of the month', async () => {
+  it('shows the month figures, the bar split, the legend and each app row', async () => {
     await renderCard(
       tableWith(SERVER, [row('app-a', APP_A), row('app-b', APP_B)]),
     );
@@ -106,12 +106,6 @@ describe('shared database server card', () => {
     expect(screen.getByText('$100.00')).toBeInTheDocument();
     expect(screen.getByText('$25.00')).toBeInTheDocument();
     expect(screen.getByText('40%')).toBeInTheDocument();
-  });
-
-  it('splits the bar into each app, other databases and idle, and fills it to 100%', async () => {
-    await renderCard(
-      tableWith(SERVER, [row('app-a', APP_A), row('app-b', APP_B)]),
-    );
 
     const bar = screen.getByRole('img', { name: BAR_LABEL });
     const widths = Array.from(bar.children).map(segment =>
@@ -124,14 +118,7 @@ describe('shared database server card', () => {
     expect(widths[2]).toBeCloseTo(10);
     expect(widths[3]).toBeCloseTo(40);
     expect(widths.reduce((acc, width) => acc + width, 0)).toBeCloseTo(100);
-  });
 
-  it('names each app in the legend with its color and amount, in the same order as the bar', async () => {
-    await renderCard(
-      tableWith(SERVER, [row('app-a', APP_A), row('app-b', APP_B)]),
-    );
-
-    const bar = screen.getByRole('img', { name: BAR_LABEL });
     const items = within(screen.getByRole('list')).getAllByRole('listitem');
 
     expect(items).toHaveLength(4);
@@ -151,37 +138,6 @@ describe('shared database server card', () => {
     });
   });
 
-  it('lists each app with its sessions, share, size, server, idle and data', async () => {
-    await renderCard(
-      tableWith(SERVER, [row('app-a', APP_A), row('app-b', APP_B)]),
-    );
-
-    const appRow = within(screen.getByRole('table'))
-      .getByText('app-a')
-      .closest('tr') as HTMLElement;
-    const cells = within(appRow)
-      .getAllByRole('cell')
-      .map(cell => cell.textContent);
-
-    expect(cells).toEqual([
-      'app-a',
-      '0.5',
-      '30%',
-      '2.1 GiB',
-      '$30.00',
-      '$24.00',
-      '$2.40',
-    ]);
-  });
-
-  it('captions the bar with the server cost only, under either idle rule', async () => {
-    await renderCard(
-      tableWith({ ...SERVER, idleRule: 'platform' }, [row('app-a', APP_A)]),
-    );
-
-    expect(screen.getByText(BAR_CAPTION)).toBeInTheDocument();
-  });
-
   it.each([
     [
       'share',
@@ -194,47 +150,28 @@ describe('shared database server card', () => {
         'Idle',
         'Data',
       ],
+      ['app-a', '0.5', '30%', '2.1 GiB', '$30.00', '$24.00', '$2.40'],
     ],
     [
       'platform',
       ['App', 'Active sessions', 'Share of server', 'Size', 'Server', 'Data'],
+      ['app-a', '0.5', '30%', '2.1 GiB', '$30.00', '$2.40'],
     ],
   ] as const)(
-    'shows the Idle column only under the share rule (%s)',
-    async (idleRule, headers) => {
+    'shows the Idle column only under the share rule (%s) and captions the bar',
+    async (idleRule, headers, cells) => {
       await renderCard(
         tableWith({ ...SERVER, idleRule }, [row('app-a', APP_A)]),
       );
 
-      const columns = within(screen.getByRole('table'))
-        .getAllByRole('columnheader')
-        .map(cell => cell.textContent);
-
-      expect(columns).toEqual(headers);
+      const table = within(screen.getByRole('table'));
+      const text = (items: HTMLElement[]) => items.map(i => i.textContent);
+      expect(text(table.getAllByRole('columnheader'))).toEqual(headers);
+      const appRow = table.getByText('app-a').closest('tr') as HTMLElement;
+      expect(text(within(appRow).getAllByRole('cell'))).toEqual(cells);
+      expect(screen.getByText(BAR_CAPTION)).toBeInTheDocument();
     },
   );
-
-  it('leaves the idle cell out of each app row under the platform rule', async () => {
-    await renderCard(
-      tableWith({ ...SERVER, idleRule: 'platform' }, [row('app-a', APP_A)]),
-    );
-
-    const appRow = within(screen.getByRole('table'))
-      .getByText('app-a')
-      .closest('tr') as HTMLElement;
-    const cells = within(appRow)
-      .getAllByRole('cell')
-      .map(cell => cell.textContent);
-
-    expect(cells).toEqual([
-      'app-a',
-      '0.5',
-      '30%',
-      '2.1 GiB',
-      '$30.00',
-      '$2.40',
-    ]);
-  });
 
   it('shows the explained dash in every cell of an app whose database is unmeasured', async () => {
     await renderCard(

@@ -27,27 +27,14 @@ const renderCompact = (current: number | null, previous: number | null) =>
   );
 
 describe('DeltaValue compact', () => {
-  it('states a rise in dollars on one line', () => {
-    renderCompact(12.13, 10);
+  it.each([
+    ['a rise in dollars', 12.13, 10, '+$2.13 vs Oct'],
+    ['a fall in dollars', 9, 10, '−$1.00 vs Oct'],
+    ['a small move as the same', 10.2, 10, '≈ same as Oct'],
+    ['no earlier month, not zero', 10, null, 'no Oct data'],
+  ])('states %s on one line', (_, current, previous, text) => {
+    renderCompact(current, previous);
 
-    expect(screen.getByText('+$2.13 vs Oct')).toBeInTheDocument();
-  });
-
-  it('states a fall in dollars on one line', () => {
-    renderCompact(9, 10);
-
-    expect(screen.getByText('−$1.00 vs Oct')).toBeInTheDocument();
-  });
-
-  it('calls a small move the same as the earlier month', () => {
-    renderCompact(10.2, 10);
-
-    expect(screen.getByText('≈ same as Oct')).toBeInTheDocument();
-  });
-
-  it('says there is no earlier month to compare, instead of showing zero', () => {
-    renderCompact(10, null);
-
-    expect(screen.getByText('no Oct data')).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 });

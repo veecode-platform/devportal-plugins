@@ -25,7 +25,6 @@ export const databasePtMessages = {
   'databaseCost.admin.columns.share': 'Parte do servidor',
   'databaseCost.admin.columns.size': 'Tamanho',
   'databaseCost.admin.columns.server': 'Servidor',
-  'databaseCost.admin.columns.idle': 'Ociosidade',
   'databaseCost.admin.columns.data': 'Dados',
   'databaseCost.admin.idleRule.share':
     'A capacidade ociosa é dividida entre as apps na proporção do uso do servidor.',

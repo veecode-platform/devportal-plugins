@@ -97,7 +97,7 @@ export const AppCostTiles: FC<Props> = ({
         caption={ofBill(assigned)}
       />
       <Tile
-        label={t('adminCost.tiles.unassigned')}
+        label={t('adminCost.unassigned')}
         value={value(unassigned)}
         caption={ofBill(unassigned)}
       />

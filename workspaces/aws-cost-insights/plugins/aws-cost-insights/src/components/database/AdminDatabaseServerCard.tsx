@@ -211,7 +211,7 @@ export const AdminDatabaseServerCard: FC<{ table: CostPerAppTable }> = ({
               </TableCell>
               {showIdle && (
                 <TableCell align="right">
-                  {t('databaseCost.admin.columns.idle')}
+                  {t('databaseCost.admin.idle')}
                 </TableCell>
               )}
               <TableCell align="right">

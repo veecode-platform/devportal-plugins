@@ -30,14 +30,9 @@ export const adminMessages = {
     title: 'Cost per application',
     subtitle:
       'What each application cost in the month, its share of the AWS bill, and what no application claims.',
-    view: {
-      month: 'This month',
-      history: 'Last 6 months',
-    },
     tiles: {
       bill: 'AWS bill',
       assigned: 'Assigned to apps',
-      unassigned: 'Unassigned',
       databaseAndFiles: 'Database + files, all apps',
       cluster: 'Cluster, estimated',
       ofBill: '{{percent}} of the bill',
@@ -54,8 +49,6 @@ export const adminMessages = {
       clusterDirect: 'App in the cluster',
       idle: 'Idle cluster capacity',
       platformServices: 'Platform services',
-      database: 'Database',
-      files: 'Files',
       sharedAws: 'Shared AWS',
     },
     expand: 'Show the cost lines of {{app}}',
@@ -72,10 +65,6 @@ export const adminMessages = {
     noRows: 'No application has cost in {{month}}.',
     tableError: 'Could not load the cost per application: {{error}}',
     tableErrorFallback: 'Could not load the cost per application.',
-    history: {
-      error: 'Could not load',
-      incomplete: 'Incomplete',
-    },
   },
   globalCluster: {
     title: 'In-cluster spend yesterday',

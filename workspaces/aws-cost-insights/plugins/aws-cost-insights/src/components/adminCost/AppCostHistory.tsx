@@ -44,7 +44,7 @@ export const AppCostHistory: FC<Props> = ({ months, onSelect }) => {
 
   const summary = (entry: HistoryEntry) => {
     if (entry.load.status === 'error') {
-      return t('adminCost.history.error');
+      return t('appCost.historyError');
     }
     if (entry.load.status !== 'ok') {
       return <Skeleton width={64} />;
@@ -54,7 +54,7 @@ export const AppCostHistory: FC<Props> = ({ months, onSelect }) => {
       <>
         <AmountText value={measuredAssigned(table.rows)} />
         {incompleteRowCount(table.rows) > 0 &&
-          ` · ${t('adminCost.history.incomplete')}`}
+          ` · ${t('appCost.historyIncomplete')}`}
       </>
     );
   };

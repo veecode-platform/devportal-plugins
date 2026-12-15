@@ -96,11 +96,9 @@ export const AppCostCard: FC<{ today?: Date }> = ({ today: todayOverride }) => {
               if (next) setView(next);
             }}
           >
-            <ToggleButton value="month">
-              {t('adminCost.view.month')}
-            </ToggleButton>
+            <ToggleButton value="month">{t('appCost.viewMonth')}</ToggleButton>
             <ToggleButton value="history">
-              {t('adminCost.view.history')}
+              {t('appCost.viewHistory')}
             </ToggleButton>
           </ToggleButtonGroup>
         </Box>
