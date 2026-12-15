@@ -71,40 +71,27 @@ function result(measure: MeasureDefinition): MeasureResult {
   };
 }
 
+function connected(
+  pillar: PillarView['pillar'],
+  measure: MeasureDefinition,
+): PillarView {
+  return {
+    pillar,
+    state: 'connected',
+    headline: {
+      ...result(measure),
+      comparison: NO_COMPARISON,
+      buckets: [],
+    },
+    supporting: [],
+    more: [],
+  };
+}
+
 const PILLARS: PillarView[] = [
-  {
-    pillar: 'time-saved',
-    state: 'connected',
-    headline: {
-      ...result(TIME_SAVED),
-      comparison: NO_COMPARISON,
-      buckets: [],
-    },
-    supporting: [],
-    more: [],
-  },
-  {
-    pillar: 'queue-avoided',
-    state: 'connected',
-    headline: {
-      ...result(TEMPLATE_RUNS),
-      comparison: NO_COMPARISON,
-      buckets: [],
-    },
-    supporting: [],
-    more: [],
-  },
-  {
-    pillar: 'loss-avoided',
-    state: 'connected',
-    headline: {
-      ...result(CLOUD_SPEND),
-      comparison: NO_COMPARISON,
-      buckets: [],
-    },
-    supporting: [],
-    more: [],
-  },
+  connected('time-saved', TIME_SAVED),
+  connected('queue-avoided', TEMPLATE_RUNS),
+  connected('loss-avoided', CLOUD_SPEND),
   {
     pillar: 'adoption',
     state: 'not-connected',

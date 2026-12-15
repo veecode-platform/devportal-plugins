@@ -160,22 +160,6 @@ describe('CollectionStatus', () => {
     expect(screen.queryByText(/^Last collection/)).not.toBeInTheDocument();
   });
 
-  it('disables Collect now while the collection starts and waits', async () => {
-    jest.useFakeTimers();
-    try {
-      const { api } = await renderStatus();
-
-      await collectNow();
-
-      expect(api.collectNow).toHaveBeenCalledTimes(1);
-      expect(
-        screen.getByRole('button', { name: 'Collecting…' }),
-      ).toBeDisabled();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
   it('keeps waiting while a configured run is unchanged, then calls onCollected once every configured run has changed', async () => {
     jest.useFakeTimers();
     try {
@@ -187,11 +171,15 @@ describe('CollectionStatus', () => {
         .mockResolvedValueOnce(
           reportWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
         );
-      const { onCollected } = await renderStatus({
+      const { api, onCollected } = await renderStatus({
         api: apiWith({ getCollection }),
       });
 
       await collectNow();
+      expect(api.collectNow).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByRole('button', { name: 'Collecting…' }),
+      ).toBeDisabled();
       await advanceTime(POLL_STEP_MS);
       expect(getCollection).toHaveBeenCalledTimes(1);
       expect(onCollected).not.toHaveBeenCalled();
@@ -211,63 +199,49 @@ describe('CollectionStatus', () => {
     }
   });
 
-  it('does not wait for a source the collection does not configure, even one whose run never changes', async () => {
-    jest.useFakeTimers();
-    try {
-      const getCollection = jest
-        .fn()
-        .mockResolvedValueOnce(
-          reportWithRuns({
-            scaffolder: AFTER,
-            prometheus: BEFORE,
-            loki: BEFORE,
-          }),
-        )
-        .mockResolvedValueOnce(
-          reportWithRuns({
-            scaffolder: AFTER,
-            prometheus: AFTER,
-            loki: BEFORE,
-          }),
-        );
-      const { onCollected } = await renderStatus({
-        api: apiWith({ getCollection }),
-      });
+  it.each<{ name: string; reads: (CollectionReport | Error)[] }>([
+    {
+      name: 'an unconfigured source whose run never changes',
+      reads: [
+        reportWithRuns({ scaffolder: AFTER, prometheus: BEFORE, loki: BEFORE }),
+        reportWithRuns({ scaffolder: AFTER, prometheus: AFTER, loki: BEFORE }),
+      ],
+    },
+    {
+      name: 'a failed read, then a read that shows the runs changed',
+      reads: [
+        new Error('the backend is restarting'),
+        reportWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
+      ],
+    },
+  ])(
+    'keeps waiting through polls that do not complete the collection: $name',
+    async ({ reads }) => {
+      jest.useFakeTimers();
+      try {
+        const getCollection = jest.fn();
+        for (const read of reads) {
+          if (read instanceof Error) {
+            getCollection.mockRejectedValueOnce(read);
+          } else {
+            getCollection.mockResolvedValueOnce(read);
+          }
+        }
+        const { onCollected } = await renderStatus({
+          api: apiWith({ getCollection }),
+        });
 
-      await collectNow();
-      await advanceTime(POLL_STEP_MS);
-      expect(onCollected).not.toHaveBeenCalled();
+        await collectNow();
+        await advanceTime(POLL_STEP_MS);
+        expect(onCollected).not.toHaveBeenCalled();
 
-      await advanceTime(POLL_STEP_MS);
-      expect(onCollected).toHaveBeenCalledTimes(1);
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('keeps waiting through a failed read and calls onCollected when a later read shows the runs changed', async () => {
-    jest.useFakeTimers();
-    try {
-      const getCollection = jest
-        .fn()
-        .mockRejectedValueOnce(new Error('the backend is restarting'))
-        .mockResolvedValueOnce(
-          reportWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
-        );
-      const { onCollected } = await renderStatus({
-        api: apiWith({ getCollection }),
-      });
-
-      await collectNow();
-      await advanceTime(POLL_STEP_MS);
-      expect(onCollected).not.toHaveBeenCalled();
-
-      await advanceTime(POLL_STEP_MS);
-      expect(onCollected).toHaveBeenCalledTimes(1);
-    } finally {
-      jest.useRealTimers();
-    }
-  });
+        await advanceTime(POLL_STEP_MS);
+        expect(onCollected).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it('treats a 409 from the backend as a collection already running and waits for it', async () => {
     jest.useFakeTimers();

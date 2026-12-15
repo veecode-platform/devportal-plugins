@@ -100,6 +100,10 @@ function weeklyBuckets(): Bucket[] {
   ];
 }
 
+function dailyBucket(date: string, reading: MeasureReading): Bucket {
+  return bucket(date, date, reading, { collectedDays: 1, days: 1 });
+}
+
 function headline(
   measure: BuiltinMeasureDefinition,
   buckets: Bucket[],
@@ -110,6 +114,10 @@ function headline(
     comparison: NO_COMPARISON,
     buckets,
   };
+}
+
+function notConnectedPillar(pillar: MeasureCategory): PillarView {
+  return { pillar, state: 'not-connected', reason: 'no-measure', measures: [] };
 }
 
 function overviewWith({
@@ -136,18 +144,8 @@ function overviewWith({
       supporting: [],
       more: [],
     },
-    {
-      pillar: 'loss-avoided',
-      state: 'not-connected',
-      reason: 'no-measure',
-      measures: [],
-    },
-    {
-      pillar: 'adoption',
-      state: 'not-connected',
-      reason: 'no-measure',
-      measures: [],
-    },
+    notConnectedPillar('loss-avoided'),
+    notConnectedPillar('adoption'),
   ];
   return {
     period: PERIOD,
@@ -276,37 +274,36 @@ describe('TrendCard', () => {
     expect(
       within(table).getByRole('cell', { name: /1 of 2 days collected/ }),
     ).toBeInTheDocument();
+    expect(within(table).getAllByText(/days collected/)).toHaveLength(2);
     expect(screen.queryAllByTestId('trend-bar')).toHaveLength(0);
     expect(
       screen.getByRole('button', { name: 'Show as chart' }),
     ).toBeInTheDocument();
   });
 
-  it('explains the dashed and blank marks under a weekly chart', async () => {
-    await renderTrend();
+  it.each<[ValueOverview['granularity'], Bucket[], string, string]>([
+    ['week', weeklyBuckets(), 'Time saved per week', LEGEND_WEEK],
+    [
+      'day',
+      [
+        dailyBucket('2026-12-13', ok(3)),
+        dailyBucket('2026-12-14', notCollected),
+        dailyBucket('2026-12-15', ok(4)),
+      ],
+      'Time saved per day',
+      LEGEND_DAY,
+    ],
+  ])(
+    'titles a %s chart and explains its marks',
+    async (granularity, buckets, heading, legend) => {
+      await renderTrend({ overview: overviewWith({ granularity, buckets }) });
 
-    expect(screen.getByText(LEGEND_WEEK)).toBeInTheDocument();
-  });
-
-  it('titles a daily chart per day and explains its marks for days', async () => {
-    const day = (date: string, reading: MeasureReading): Bucket =>
-      bucket(date, date, reading, { collectedDays: 1, days: 1 });
-    await renderTrend({
-      overview: overviewWith({
-        granularity: 'day',
-        buckets: [
-          day('2026-12-13', ok(3)),
-          day('2026-12-14', notCollected),
-          day('2026-12-15', ok(4)),
-        ],
-      }),
-    });
-
-    expect(
-      screen.getByRole('heading', { name: 'Time saved per day' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(LEGEND_DAY)).toBeInTheDocument();
-  });
+      expect(
+        screen.getByRole('heading', { name: heading }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(legend)).toBeInTheDocument();
+    },
+  );
 
   it('shows the selected pillar as the selected tab', async () => {
     await renderTrend({ selected: 'time-saved' });
@@ -315,9 +312,6 @@ describe('TrendCard', () => {
       'aria-selected',
       'true',
     );
-    expect(
-      screen.getByRole('heading', { name: 'Time saved per week' }),
-    ).toBeInTheDocument();
   });
 
   it('calls onSelect with the pillar of the tab that was picked', async () => {

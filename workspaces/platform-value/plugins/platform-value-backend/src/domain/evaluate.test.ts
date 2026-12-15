@@ -244,47 +244,48 @@ describe('evaluate: built-in measures over a period', () => {
 });
 
 describe('evaluateBucket', () => {
-  it('is complete only for a whole week that is read in full and does not hold today', () => {
-    const data = dataOf(MAIN_RUNS, FULL);
-    const [, middle] = weeklyBuckets('template-runs', data);
-
-    expect(middle).toMatchObject({
-      from: '2026-12-07',
-      to: '2026-12-13',
-      clipped: false,
-      inProgress: false,
-      state: 'complete',
-    });
-  });
-
-  it('is partial when the period edge cuts the week, even with every day read', () => {
-    const data = dataOf(MAIN_RUNS, FULL);
-    const [first] = weeklyBuckets('template-runs', data);
-
-    expect(first).toMatchObject({
-      from: '2026-12-01',
-      to: '2026-12-06',
-      clipped: true,
-      state: 'partial',
-    });
-  });
-
-  it('is partial for a whole week that misses one of its days', () => {
-    const data = dataOf(
-      MAIN_RUNS,
+  it.each<[string, string[], number, Partial<Bucket>]>([
+    [
+      'is complete only for a whole week that is read in full and does not hold today',
+      FULL,
+      1,
+      {
+        from: '2026-12-07',
+        to: '2026-12-13',
+        clipped: false,
+        inProgress: false,
+        state: 'complete',
+      },
+    ],
+    [
+      'is partial when the period edge cuts the week, even with every day read',
+      FULL,
+      0,
+      {
+        from: '2026-12-01',
+        to: '2026-12-06',
+        clipped: true,
+        state: 'partial',
+      },
+    ],
+    [
+      'is partial for a whole week that misses one of its days',
       FULL.filter(day => day !== '2026-12-10'),
-    );
-    const [, middle] = weeklyBuckets('template-runs', data);
+      1,
+      {
+        from: '2026-12-07',
+        to: '2026-12-13',
+        clipped: false,
+        inProgress: false,
+        collectedDays: 6,
+        days: 7,
+        state: 'partial',
+      },
+    ],
+  ])('%s', (_, covered, index, expected) => {
+    const buckets = weeklyBuckets('template-runs', dataOf(MAIN_RUNS, covered));
 
-    expect(middle).toMatchObject({
-      from: '2026-12-07',
-      to: '2026-12-13',
-      clipped: false,
-      inProgress: false,
-      collectedDays: 6,
-      days: 7,
-      state: 'partial',
-    });
+    expect(buckets[index]).toMatchObject(expected);
   });
 
   it('is partial for a day bucket that holds today', () => {
@@ -351,63 +352,45 @@ describe('compare', () => {
     expect(result).not.toHaveProperty('ratio');
   });
 
-  it('says current-incomplete when a day of the current window was not collected', () => {
+  it.each<
+    [string, Parameters<typeof compare>[0], CollectedRun[], string[], string]
+  >([
+    [
+      'says current-incomplete when a day of the current window was not collected',
+      BUILTINS['template-runs'].definition,
+      COMPARE_RUNS,
+      FULL.filter(day => day !== '2026-12-09'),
+      'current-incomplete',
+    ],
+    [
+      'says previous-incomplete when a day of the previous window was not collected',
+      BUILTINS['template-runs'].definition,
+      COMPARE_RUNS,
+      FULL.filter(day => day !== '2026-12-03'),
+      'previous-incomplete',
+    ],
+    [
+      'reports current-incomplete first when both windows have gaps',
+      BUILTINS['template-runs'].definition,
+      COMPARE_RUNS,
+      FULL.filter(day => day !== '2026-12-03' && day !== '2026-12-09'),
+      'current-incomplete',
+    ],
+    [
+      'says no-value when one of the two readings is not ok',
+      BUILTINS['time-saved'].definition,
+      [
+        run('2026-12-02'),
+        run('2026-12-08', { counting: NO_ESTIMATE }),
+        run('2026-12-10', { counting: NO_ESTIMATE }),
+      ],
+      FULL,
+      'no-value',
+    ],
+  ])('%s', (_, measure, runs, covered, reason) => {
     expect(
-      compare(
-        BUILTINS['template-runs'].definition,
-        WEEK_PERIOD,
-        TODAY,
-        dataOf(
-          COMPARE_RUNS,
-          FULL.filter(day => day !== '2026-12-09'),
-        ),
-      ),
-    ).toMatchObject({ status: 'unavailable', reason: 'current-incomplete' });
-  });
-
-  it('says previous-incomplete when a day of the previous window was not collected', () => {
-    expect(
-      compare(
-        BUILTINS['template-runs'].definition,
-        WEEK_PERIOD,
-        TODAY,
-        dataOf(
-          COMPARE_RUNS,
-          FULL.filter(day => day !== '2026-12-03'),
-        ),
-      ),
-    ).toMatchObject({ status: 'unavailable', reason: 'previous-incomplete' });
-  });
-
-  it('reports current-incomplete first when both windows have gaps', () => {
-    expect(
-      compare(
-        BUILTINS['template-runs'].definition,
-        WEEK_PERIOD,
-        TODAY,
-        dataOf(
-          COMPARE_RUNS,
-          FULL.filter(day => day !== '2026-12-03' && day !== '2026-12-09'),
-        ),
-      ),
-    ).toMatchObject({ status: 'unavailable', reason: 'current-incomplete' });
-  });
-
-  it('says no-value when one of the two readings is not ok', () => {
-    const noEstimateNow: CollectedRun[] = [
-      run('2026-12-02'),
-      run('2026-12-08', { counting: NO_ESTIMATE }),
-      run('2026-12-10', { counting: NO_ESTIMATE }),
-    ];
-
-    expect(
-      compare(
-        BUILTINS['time-saved'].definition,
-        WEEK_PERIOD,
-        TODAY,
-        dataOf(noEstimateNow, FULL),
-      ),
-    ).toMatchObject({ status: 'unavailable', reason: 'no-value' });
+      compare(measure, WEEK_PERIOD, TODAY, dataOf(runs, covered)),
+    ).toMatchObject({ status: 'unavailable', reason });
   });
 
   it('for a period that is only today, reports current-incomplete against the day before', () => {
@@ -476,28 +459,18 @@ describe('configured measures', () => {
       },
       ['prometheus'],
     );
-    const context = { today: TODAY, granularity: 'day' as const };
+    const dayBucket = (day: string) =>
+      evaluateBucket(QUEUE, { from: day, to: day }, data, {
+        today: TODAY,
+        granularity: 'day',
+      });
 
-    expect(
-      evaluateBucket(
-        QUEUE,
-        { from: '2026-12-01', to: '2026-12-01' },
-        data,
-        context,
-      ),
-    ).toMatchObject({
+    expect(dayBucket('2026-12-01')).toMatchObject({
       reading: { status: 'no-data', reason: 'not-collected' },
       collectedDays: 0,
       state: 'not-collected',
     });
-    expect(
-      evaluateBucket(
-        QUEUE,
-        { from: '2026-12-02', to: '2026-12-02' },
-        data,
-        context,
-      ),
-    ).toMatchObject({
+    expect(dayBucket('2026-12-02')).toMatchObject({
       reading: { status: 'error', message: 'timeout' },
       collectedDays: 0,
       state: 'not-collected',
@@ -521,7 +494,7 @@ describe('templateRows', () => {
   const periodOf = (id: keyof typeof BUILTINS) =>
     okValue(evaluate(BUILTINS[id].definition, PERIOD, data).reading);
 
-  it('lists each template with an eligible run, sorted by reference', () => {
+  it('lists each template with an eligible run, sorted by reference, and leaves out one whose runs are only failed or excluded', () => {
     expect(rows().map(row => row.templateRef)).toEqual([ACCESS, ONBOARDING]);
   });
 
@@ -542,10 +515,6 @@ describe('templateRows', () => {
     expect(sum(found.map(row => okValue(row.values['time-saved'])))).toBe(
       periodOf('time-saved'),
     );
-  });
-
-  it('leaves out a template whose runs are only failed or excluded', () => {
-    expect(rows().map(row => row.templateRef)).not.toContain(LEGACY);
   });
 
   it('takes the title and the estimate from the newest run that carries them', () => {

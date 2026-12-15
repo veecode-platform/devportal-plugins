@@ -132,26 +132,14 @@ describe('describeComparison', () => {
   ])(
     'words %s',
     (_label, comparison, unit, englishChange, portugueseChange) => {
-      expect(describeIn('en', comparison, unit).change).toBe(englishChange);
-      expect(describeIn('pt', comparison, unit).change).toBe(portugueseChange);
-    },
-  );
-
-  it.each<Language>(['en', 'pt'])(
-    'gives the windows of an ok comparison in %s',
-    language => {
-      const comparison: Comparison = {
-        status: 'ok',
-        current,
-        previous,
-        currentValue: 137,
-        previousValue: 100,
-        delta: 37,
-        ratio: 0.37,
-      };
-      expect(describeIn(language, comparison, 'hours').details).toEqual([
-        windowsLine[language],
-      ]);
+      expect(describeIn('en', comparison, unit)).toEqual({
+        change: englishChange,
+        details: [windowsLine.en],
+      });
+      expect(describeIn('pt', comparison, unit)).toEqual({
+        change: portugueseChange,
+        details: [windowsLine.pt],
+      });
     },
   );
 

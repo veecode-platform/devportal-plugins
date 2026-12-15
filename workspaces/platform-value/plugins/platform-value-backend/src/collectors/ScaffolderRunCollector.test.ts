@@ -40,28 +40,34 @@ interface ScaffolderFixture {
   override?: (url: URL) => Promise<Reply | undefined> | Reply | undefined;
 }
 
-function taskBody(task: TaskFixture) {
+function taskBody(fixture: TaskFixture) {
   return {
-    id: task.id,
-    status: task.status ?? 'completed',
-    createdAt: task.createdAt,
+    id: fixture.id,
+    status: fixture.status ?? 'completed',
+    createdAt: fixture.createdAt,
     createdBy:
-      task.createdBy === undefined ? 'user:default/ana' : task.createdBy,
+      fixture.createdBy === undefined ? 'user:default/ana' : fixture.createdBy,
     spec: {
       templateInfo: {
-        entityRef: task.templateRef ?? SHIP,
-        entity: task.snapshot ? { metadata: task.snapshot } : undefined,
+        entityRef: fixture.templateRef ?? SHIP,
+        entity: fixture.snapshot ? { metadata: fixture.snapshot } : undefined,
       },
     },
   };
 }
 
+function task(id: string, extra: Partial<TaskFixture> = {}): TaskFixture {
+  return { id, createdAt: '2026-12-14T10:00:00Z', ...extra };
+}
+
+function pageOf(...tasks: TaskFixture[]): TaskFixture[][] {
+  return [tasks];
+}
+
 function openTasks(prefix: string, count: number): TaskFixture[] {
-  return Array.from({ length: count }, (_, index) => ({
-    id: `${prefix}-${index}`,
-    status: 'open',
-    createdAt: '2026-12-14T10:00:00Z',
-  }));
+  return Array.from({ length: count }, (_, index) =>
+    task(`${prefix}-${index}`, { status: 'open' }),
+  );
 }
 
 function template(
@@ -236,8 +242,8 @@ describe('ScaffolderRunCollector', () => {
         pages: [
           openTasks('p', PAGE_SIZE),
           [
-            { id: 'p-99', status: 'open', createdAt: '2026-12-14T10:00:00Z' },
-            { id: 'late', status: 'open', createdAt: '2026-12-14T09:00:00Z' },
+            task('p-99', { status: 'open' }),
+            task('late', { status: 'open', createdAt: '2026-12-14T09:00:00Z' }),
           ],
         ],
       });
@@ -266,30 +272,26 @@ describe('ScaffolderRunCollector', () => {
       expect(requests).toHaveLength(200);
     });
 
-    it('fails with a clear error when a page does not match the expected shape', async () => {
+    it.each([
+      {
+        title: 'a page does not match the expected shape',
+        reply: { body: { tasks: [{ id: 'broken' }] } },
+        message: /scaffolder task list has an unexpected shape/,
+      },
+      {
+        title: 'the task list answers with an HTTP error',
+        reply: { status: 503, body: {} },
+        message: 'scaffolder task list answered HTTP 503',
+      },
+    ])('fails the collection when $title', async ({ reply, message }) => {
       const { collector } = setup({
         override: url =>
-          url.pathname === '/api/scaffolder/v2/tasks'
-            ? { body: { tasks: [{ id: 'broken' }] } }
-            : undefined,
+          url.pathname === '/api/scaffolder/v2/tasks' ? reply : undefined,
       });
 
       await expect(
         collector.collect(PERIOD, new Map(), SIGNAL),
-      ).rejects.toThrow(/scaffolder task list has an unexpected shape/);
-    });
-
-    it('fails the collection when the task list answers with an HTTP error', async () => {
-      const { collector } = setup({
-        override: url =>
-          url.pathname === '/api/scaffolder/v2/tasks'
-            ? { status: 503, body: {} }
-            : undefined,
-      });
-
-      await expect(
-        collector.collect(PERIOD, new Map(), SIGNAL),
-      ).rejects.toThrow('scaffolder task list answered HTTP 503');
+      ).rejects.toThrow(message);
     });
   });
 
@@ -331,31 +333,13 @@ describe('ScaffolderRunCollector', () => {
   describe('completion time', () => {
     it('reads events only for finished tasks and reuses a completion time already known', async () => {
       const { collector, requests } = setup({
-        pages: [
-          [
-            { id: 'done', createdAt: '2026-12-14T10:00:00Z' },
-            {
-              id: 'cancelled-run',
-              status: 'cancelled',
-              createdAt: '2026-12-14T10:00:00Z',
-            },
-            {
-              id: 'open-run',
-              status: 'open',
-              createdAt: '2026-12-14T10:00:00Z',
-            },
-            {
-              id: 'processing-run',
-              status: 'processing',
-              createdAt: '2026-12-14T10:00:00Z',
-            },
-            {
-              id: 'known-failed',
-              status: 'failed',
-              createdAt: '2026-12-14T10:00:00Z',
-            },
-          ],
-        ],
+        pages: pageOf(
+          task('done'),
+          task('cancelled-run', { status: 'cancelled' }),
+          task('open-run', { status: 'open' }),
+          task('processing-run', { status: 'processing' }),
+          task('known-failed', { status: 'failed' }),
+        ),
         events: {
           done: [{ type: 'completion', createdAt: '2026-12-14T10:30:00Z' }],
           'cancelled-run': [
@@ -389,16 +373,10 @@ describe('ScaffolderRunCollector', () => {
 
     it('takes the last completion event and computes the duration in minutes', async () => {
       const { collector } = setup({
-        pages: [
-          [
-            { id: 'done', createdAt: '2026-12-14T10:00:00Z' },
-            {
-              id: 'cancelled-run',
-              status: 'cancelled',
-              createdAt: '2026-12-14T10:00:00Z',
-            },
-          ],
-        ],
+        pages: pageOf(
+          task('done'),
+          task('cancelled-run', { status: 'cancelled' }),
+        ),
         events: {
           done: [
             { type: 'log', createdAt: '2026-12-14T10:01:00Z' },
@@ -562,20 +540,16 @@ describe('ScaffolderRunCollector', () => {
   describe('estimate', () => {
     it('keeps the estimate frozen at first collection over the current ones', async () => {
       const { collector } = setup({
-        pages: [
-          [
-            {
-              id: 'run-frozen',
-              createdAt: '2026-12-14T10:00:00Z',
-              snapshot: {
-                annotations: {
-                  [TIME_SAVED_ANNOTATION]: 'PT30H',
-                  [TIME_SAVED_SOURCE_ANNOTATION]: 'snapshot-owner',
-                },
+        pages: pageOf(
+          task('run-frozen', {
+            snapshot: {
+              annotations: {
+                [TIME_SAVED_ANNOTATION]: 'PT30H',
+                [TIME_SAVED_SOURCE_ANNOTATION]: 'snapshot-owner',
               },
             },
-          ],
-        ],
+          }),
+        ),
       });
       const known = new Map<string, KnownRun>([
         [
@@ -597,32 +571,22 @@ describe('ScaffolderRunCollector', () => {
 
     it('records the estimate of every run, counted or not, with its source', async () => {
       const { collector } = setup({
-        pages: [
-          [
-            {
-              id: 'by-snapshot',
-              status: 'failed',
-              createdAt: '2026-12-14T10:00:00Z',
-              snapshot: {
-                annotations: {
-                  [TIME_SAVED_ANNOTATION]: 'PT30H',
-                  [TIME_SAVED_SOURCE_ANNOTATION]: 'snapshot-owner',
-                },
+        pages: pageOf(
+          task('by-snapshot', {
+            status: 'failed',
+            snapshot: {
+              annotations: {
+                [TIME_SAVED_ANNOTATION]: 'PT30H',
+                [TIME_SAVED_SOURCE_ANNOTATION]: 'snapshot-owner',
               },
             },
-            {
-              id: 'by-catalog',
-              status: 'processing',
-              createdAt: '2026-12-14T10:00:00Z',
-            },
-            {
-              id: 'plain',
-              status: 'processing',
-              createdAt: '2026-12-14T10:00:00Z',
-              templateRef: 'template:default/plain',
-            },
-          ],
-        ],
+          }),
+          task('by-catalog', { status: 'processing' }),
+          task('plain', {
+            status: 'processing',
+            templateRef: 'template:default/plain',
+          }),
+        ),
       });
 
       const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
@@ -846,25 +810,11 @@ describe('ScaffolderRunCollector', () => {
     it('does not count runs by excluded users or by members of excluded groups', async () => {
       const { collector } = setup(
         {
-          pages: [
-            [
-              {
-                id: 'by-ana',
-                createdBy: 'user:default/ana',
-                createdAt: '2026-12-14T10:00:00Z',
-              },
-              {
-                id: 'by-bot',
-                createdBy: 'user:default/bot',
-                createdAt: '2026-12-14T10:00:00Z',
-              },
-              {
-                id: 'by-bob',
-                createdBy: 'user:default/bob',
-                createdAt: '2026-12-14T10:00:00Z',
-              },
-            ],
-          ],
+          pages: pageOf(
+            task('by-ana', { createdBy: 'user:default/ana' }),
+            task('by-bot', { createdBy: 'user:default/bot' }),
+            task('by-bob', { createdBy: 'user:default/bob' }),
+          ),
         },
         {
           catalogEntities: [
@@ -890,47 +840,9 @@ describe('ScaffolderRunCollector', () => {
       });
     });
 
-    it('does not count failed runs, and counts a completed run as the contrast', async () => {
-      const { collector } = setup({
-        pages: [
-          [
-            {
-              id: 'failed',
-              status: 'failed',
-              createdAt: '2026-12-14T10:00:00Z',
-            },
-            {
-              id: 'completed',
-              status: 'completed',
-              createdAt: '2026-12-14T10:00:00Z',
-            },
-          ],
-        ],
-      });
-
-      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
-
-      expect(runs.find(run => run.taskId === 'failed')?.counting).toEqual({
-        counted: false,
-        reason: 'not-completed',
-      });
-      expect(runs.find(run => run.taskId === 'completed')?.counting).toEqual({
-        counted: true,
-        estimateHours: 45,
-      });
-    });
-
     it('records a run without a creator as created by unknown', async () => {
       const { collector } = setup({
-        pages: [
-          [
-            {
-              id: 'anonymous',
-              createdBy: null,
-              createdAt: '2026-12-14T10:00:00Z',
-            },
-          ],
-        ],
+        pages: pageOf(task('anonymous', { createdBy: null })),
       });
 
       const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);

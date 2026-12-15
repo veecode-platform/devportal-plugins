@@ -240,7 +240,7 @@ function cardValue(pillar: PillarView): number {
 }
 
 describe('DetailByPillar', () => {
-  it('lists the time saved rows, and they add up to the total row', async () => {
+  it('lists the time saved rows with a total', async () => {
     await renderDetail();
 
     const table = screen.getByRole('table', { name: 'Time saved' });
@@ -251,11 +251,6 @@ describe('DetailByPillar', () => {
     const rowHours = bodyRows.map(lastCellText);
     expect(rowHours).toEqual(['180 h', '80 h', 'No estimate']);
     expect(lastCellText(totalRow)).toBe('260 h');
-
-    const sum = rowHours
-      .filter(text => text.endsWith(' h'))
-      .reduce((total, text) => total + Number.parseFloat(text), 0);
-    expect(sum).toBe(Number.parseFloat(lastCellText(totalRow)));
   });
 
   it('shows No estimate for a template without an estimate, never 0 h', async () => {

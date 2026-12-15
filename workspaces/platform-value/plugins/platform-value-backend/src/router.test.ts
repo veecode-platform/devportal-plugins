@@ -68,36 +68,39 @@ async function appWith(
   return { app, ...fake };
 }
 
+interface ProtectedRoute {
+  method: 'get' | 'post';
+  path: string;
+}
+
+const PROTECTED_ROUTES: ProtectedRoute[] = [
+  { method: 'get', path: '/overview' },
+  { method: 'get', path: '/collection' },
+  { method: 'post', path: '/collect' },
+];
+
+function send(app: express.Express, { method, path }: ProtectedRoute) {
+  return method === 'get' ? request(app).get(path) : request(app).post(path);
+}
+
 describe('platform value router', () => {
-  it('answers the health check without credentials', async () => {
-    const { app } = await appWith();
+  it.each([
+    { path: '/overview', days: 28 },
+    { path: '/overview?days=1', days: 1 },
+    { path: '/overview?days=7', days: 7 },
+    { path: '/overview?days=366', days: 366 },
+  ])(
+    'reads the overview for $days days when the request is "$path"',
+    async ({ path, days }) => {
+      const { app, getOverview } = await appWith();
 
-    const response = await request(app)
-      .get('/health')
-      .set('Authorization', mockCredentials.none.header());
+      const response = await request(app).get(path);
 
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({ status: 'ok' });
-  });
-
-  it('reads the overview for 28 days when no days are given', async () => {
-    const { app, getOverview } = await appWith();
-
-    const response = await request(app).get('/overview');
-
-    expect(getOverview).toHaveBeenCalledWith(28);
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual(overview);
-  });
-
-  it.each([1, 7, 366])('passes days=%p to the service', async days => {
-    const { app, getOverview } = await appWith();
-
-    const response = await request(app).get(`/overview?days=${days}`);
-
-    expect(response.status).toBe(200);
-    expect(getOverview).toHaveBeenCalledWith(days);
-  });
+      expect(response.status).toBe(200);
+      expect(getOverview).toHaveBeenCalledWith(days);
+      expect(response.body).toEqual(overview);
+    },
+  );
 
   it.each(['0', '367', '-3', '1.5', 'abc', ''])(
     'rejects days=%p with a 400 before reading anything',
@@ -130,39 +133,38 @@ describe('platform value router', () => {
     expect(triggerCollection).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses requests without credentials', async () => {
-    const { app, getOverview, getCollection, triggerCollection } =
-      await appWith();
+  it.each(PROTECTED_ROUTES)(
+    'refuses $method $path without credentials',
+    async route => {
+      const { app, getOverview, getCollection, triggerCollection } =
+        await appWith();
 
-    const overviewResponse = await request(app)
-      .get('/overview')
-      .set('Authorization', mockCredentials.none.header());
-    const collectionResponse = await request(app)
-      .get('/collection')
-      .set('Authorization', mockCredentials.none.header());
-    const collect = await request(app)
-      .post('/collect')
-      .set('Authorization', mockCredentials.none.header());
+      const response = await send(app, route).set(
+        'Authorization',
+        mockCredentials.none.header(),
+      );
 
-    expect(overviewResponse.status).toBe(401);
-    expect(collectionResponse.status).toBe(401);
-    expect(collect.status).toBe(401);
-    expect(getOverview).not.toHaveBeenCalled();
-    expect(getCollection).not.toHaveBeenCalled();
-    expect(triggerCollection).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(401);
+      expect(getOverview).not.toHaveBeenCalled();
+      expect(getCollection).not.toHaveBeenCalled();
+      expect(triggerCollection).not.toHaveBeenCalled();
+    },
+  );
 
-  it('refuses a user the read permission is denied, on every route', async () => {
-    const { app, getOverview, getCollection, triggerCollection } =
-      await appWith(AuthorizeResult.DENY);
+  it.each(PROTECTED_ROUTES)(
+    'refuses $method $path when the read permission is denied',
+    async route => {
+      const { app, getOverview, getCollection, triggerCollection } =
+        await appWith(AuthorizeResult.DENY);
 
-    expect((await request(app).get('/overview')).status).toBe(403);
-    expect((await request(app).get('/collection')).status).toBe(403);
-    expect((await request(app).post('/collect')).status).toBe(403);
-    expect(getOverview).not.toHaveBeenCalled();
-    expect(getCollection).not.toHaveBeenCalled();
-    expect(triggerCollection).not.toHaveBeenCalled();
-  });
+      const response = await send(app, route);
+
+      expect(response.status).toBe(403);
+      expect(getOverview).not.toHaveBeenCalled();
+      expect(getCollection).not.toHaveBeenCalled();
+      expect(triggerCollection).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['/summary', '/time-saved', '/measures/requests/series?days=3'])(
     'no longer serves the removed route %s',

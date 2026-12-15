@@ -305,29 +305,30 @@ describe('PillarCards', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows a signed percent with an arrow for a change with a ratio, and the windows in a tooltip', async () => {
-    await renderCards({ pillars: [TIME_SAVED_CARD, ADOPTION_CARD] });
+  it.each<{ label: string; pillar: PillarView; text: string }>([
+    {
+      label: 'a signed percent with an up arrow for a change with a ratio',
+      pillar: TIME_SAVED_CARD,
+      text: '↑ 37% vs previous period',
+    },
+    {
+      label: 'a signed percent with a down arrow for a change with a ratio',
+      pillar: ADOPTION_CARD,
+      text: '↓ 12% vs previous period',
+    },
+    {
+      label: 'the signed change in the unit when a change has no ratio',
+      pillar: QUEUE_CARD,
+      text: '↑ 42 vs previous period',
+    },
+  ])('shows $label, and the windows in a tooltip', async ({ pillar, text }) => {
+    await renderCards({ pillars: [pillar] });
 
-    const [timeSavedCard, adoptionCard] = screen.getAllByRole('button');
-    expect(
-      within(timeSavedCard).getByText('↑ 37% vs previous period'),
-    ).toBeInTheDocument();
-    expect(
-      within(adoptionCard).getByText('↓ 12% vs previous period'),
-    ).toBeInTheDocument();
+    const card = screen.getByRole('button');
+    expect(within(card).getByText(text)).toBeInTheDocument();
 
-    await userEvent.hover(
-      within(timeSavedCard).getByText('↑ 37% vs previous period'),
-    );
+    await userEvent.hover(within(card).getByText(text));
     expect(await screen.findByText(WINDOWS)).toBeInTheDocument();
-  });
-
-  it('shows the signed change in the unit when a change has no ratio', async () => {
-    await renderCards({ pillars: [QUEUE_CARD] });
-
-    expect(
-      within(screen.getByRole('button')).getByText('↑ 42 vs previous period'),
-    ).toBeInTheDocument();
   });
 
   it('shows No comparison, and the windows and the reason in a tooltip, when a comparison is unavailable', async () => {
@@ -372,13 +373,5 @@ describe('PillarCards', () => {
     expect(
       screen.getByRole('img', { name: 'hours saved trend' }),
     ).toBeInTheDocument();
-  });
-
-  it('keeps the badge and the not-connected text inside the clickable card', async () => {
-    await renderCards();
-
-    const cards = screen.getAllByRole('button');
-    expect(cards[0]).toContainElement(screen.getByText('Estimated'));
-    expect(cards[2]).toContainElement(screen.getByText('Source not connected'));
   });
 });

@@ -77,6 +77,24 @@ function createCollector(options: {
   return { collector, logger };
 }
 
+/** Reads one day, 2026-12-14, and returns the readings with the requests sent. */
+async function readOne(
+  route: (url: URL, headers: Headers) => Reply | Promise<Reply>,
+  options: { measure?: QueryMeasure; timeZone?: string } = {},
+) {
+  const { fetchFn, calls } = fakeFetch(route);
+  const { collector } = createCollector({
+    fetchFn,
+    timeZone: options.timeZone,
+  });
+  const readings = await collector.readDays(
+    options.measure ?? PROMETHEUS_MEASURE,
+    ['2026-12-14'],
+    SIGNAL,
+  );
+  return { readings, calls };
+}
+
 const delay = (ms: number) =>
   new Promise<void>(resolve => setTimeout(resolve, ms));
 
@@ -132,14 +150,7 @@ describe('HttpQueryCollector', () => {
   });
 
   it('queries Prometheus at the end of the day with the query and the configured headers', async () => {
-    const { fetchFn, calls } = fakeFetch(() => vector('42.5'));
-    const { collector } = createCollector({ fetchFn });
-
-    const readings = await collector.readDays(
-      PROMETHEUS_MEASURE,
-      ['2026-12-14'],
-      SIGNAL,
-    );
+    const { readings, calls } = await readOne(() => vector('42.5'));
 
     expect(readings).toEqual([
       { day: '2026-12-14', reading: { status: 'ok', value: 42.5 } },
@@ -154,13 +165,9 @@ describe('HttpQueryCollector', () => {
   });
 
   it('evaluates Prometheus at the end of the local day in the configured time zone', async () => {
-    const { fetchFn, calls } = fakeFetch(() => vector('1'));
-    const { collector } = createCollector({
+    const { calls } = await readOne(() => vector('1'), {
       timeZone: 'America/Sao_Paulo',
-      fetchFn,
     });
-
-    await collector.readDays(PROMETHEUS_MEASURE, ['2026-12-14'], SIGNAL);
 
     expect(calls[0].url.searchParams.get('time')).toBe(
       String(Date.parse('2026-12-15T02:59:59Z') / 1000),
@@ -168,14 +175,9 @@ describe('HttpQueryCollector', () => {
   });
 
   it('queries Loki at the end of the day with the time as an RFC 3339 instant', async () => {
-    const { fetchFn, calls } = fakeFetch(() => vector('7'));
-    const { collector } = createCollector({ fetchFn });
-
-    const readings = await collector.readDays(
-      LOKI_MEASURE,
-      ['2026-12-14'],
-      SIGNAL,
-    );
+    const { readings, calls } = await readOne(() => vector('7'), {
+      measure: LOKI_MEASURE,
+    });
 
     expect(readings).toEqual([
       { day: '2026-12-14', reading: { status: 'ok', value: 7 } },
@@ -188,101 +190,60 @@ describe('HttpQueryCollector', () => {
     expect(call.url.searchParams.get('time')).toBe('2026-12-14T23:59:59.999Z');
   });
 
-  it('reports no data when the query returns no series', async () => {
-    const { fetchFn } = fakeFetch(() => vector());
-    const { collector } = createCollector({ fetchFn });
+  it.each([
+    [
+      'query returns no series',
+      vector(),
+      { status: 'no-data', reason: 'empty-result' },
+    ],
+    [
+      'query returns several series',
+      vector('1', '2'),
+      {
+        status: 'error',
+        message:
+          'the query returned 2 series; aggregate it to one, for example with sum()',
+      },
+    ],
+    [
+      'scalar result',
+      success('scalar', [1789000000, '3']),
+      { status: 'ok', value: 3 },
+    ],
+    [
+      'matrix result type',
+      success('matrix', []),
+      { status: 'error', message: expect.stringContaining('matrix') },
+    ],
+    [
+      'value is NaN',
+      vector('NaN'),
+      { status: 'no-data', reason: 'empty-result' },
+    ],
+    [
+      'HTTP 422 body cut to 200 characters',
+      { status: 422, body: 'e'.repeat(300) },
+      { status: 'error', message: `HTTP 422: ${'e'.repeat(200)}` },
+    ],
+    [
+      'body is not JSON',
+      { body: '<html>gateway</html>' },
+      { status: 'error', message: 'the response is not JSON' },
+    ],
+    [
+      'successful reply of the wrong shape',
+      { body: JSON.stringify({ status: 'error', error: 'parse error' }) },
+      {
+        status: 'error',
+        message: expect.stringContaining(
+          'query response has an unexpected shape',
+        ),
+      },
+    ],
+  ])('turns the reply into a reading: %s', async (_label, reply, reading) => {
+    const { readings } = await readOne(() => reply);
 
-    const readings = await collector.readDays(
-      PROMETHEUS_MEASURE,
-      ['2026-12-14'],
-      SIGNAL,
-    );
-
-    expect(readings[0].reading).toEqual({
-      status: 'no-data',
-      reason: 'empty-result',
-    });
-  });
-
-  it('reports an error that names the series count when the query returns several series', async () => {
-    const { fetchFn } = fakeFetch(() => vector('1', '2'));
-    const { collector } = createCollector({ fetchFn });
-
-    const readings = await collector.readDays(
-      PROMETHEUS_MEASURE,
-      ['2026-12-14'],
-      SIGNAL,
-    );
-
-    expect(readings[0].reading).toEqual({
-      status: 'error',
-      message:
-        'the query returned 2 series; aggregate it to one, for example with sum()',
-    });
-  });
-
-  it('reads a scalar result', async () => {
-    const { fetchFn } = fakeFetch(() => success('scalar', [1789000000, '3']));
-    const { collector } = createCollector({ fetchFn });
-
-    const readings = await collector.readDays(
-      PROMETHEUS_MEASURE,
-      ['2026-12-14'],
-      SIGNAL,
-    );
-
-    expect(readings[0].reading).toEqual({ status: 'ok', value: 3 });
-  });
-
-  it('reports an error that names the result type when it is neither a vector nor a scalar', async () => {
-    const { fetchFn } = fakeFetch(() => success('matrix', []));
-    const { collector } = createCollector({ fetchFn });
-
-    const readings = await collector.readDays(
-      PROMETHEUS_MEASURE,
-      ['2026-12-14'],
-      SIGNAL,
-    );
-
-    expect(readings[0].reading).toMatchObject({
-      status: 'error',
-      message: expect.stringContaining('matrix'),
-    });
-  });
-
-  it('reports no data when the value is not a number', async () => {
-    const { fetchFn } = fakeFetch(() => vector('NaN'));
-    const { collector } = createCollector({ fetchFn });
-
-    const readings = await collector.readDays(
-      PROMETHEUS_MEASURE,
-      ['2026-12-14'],
-      SIGNAL,
-    );
-
-    expect(readings[0].reading).toEqual({
-      status: 'no-data',
-      reason: 'empty-result',
-    });
-  });
-
-  it('reports an HTTP error with the first 200 characters of the body', async () => {
-    const { fetchFn } = fakeFetch(() => ({
-      status: 422,
-      body: 'e'.repeat(300),
-    }));
-    const { collector } = createCollector({ fetchFn });
-
-    const readings = await collector.readDays(
-      PROMETHEUS_MEASURE,
-      ['2026-12-14'],
-      SIGNAL,
-    );
-
-    expect(readings[0].reading).toEqual({
-      status: 'error',
-      message: `HTTP 422: ${'e'.repeat(200)}`,
-    });
+    expect(readings[0].reading).toEqual(reading);
   });
 
   it('reports a network failure as an error and still reads the other days', async () => {
@@ -333,42 +294,6 @@ describe('HttpQueryCollector', () => {
       'Could not evaluate a query measure on some days',
       { measure: 'requests', failedDays: 2, error: 'connect ECONNREFUSED' },
     );
-  });
-
-  it('reports an error when the response body is not JSON', async () => {
-    const { fetchFn } = fakeFetch(() => ({ body: '<html>gateway</html>' }));
-    const { collector } = createCollector({ fetchFn });
-
-    const readings = await collector.readDays(
-      PROMETHEUS_MEASURE,
-      ['2026-12-14'],
-      SIGNAL,
-    );
-
-    expect(readings[0].reading).toEqual({
-      status: 'error',
-      message: 'the response is not JSON',
-    });
-  });
-
-  it('reports an error when a successful response does not have the query shape', async () => {
-    const { fetchFn } = fakeFetch(() => ({
-      body: JSON.stringify({ status: 'error', error: 'parse error' }),
-    }));
-    const { collector } = createCollector({ fetchFn });
-
-    const readings = await collector.readDays(
-      PROMETHEUS_MEASURE,
-      ['2026-12-14'],
-      SIGNAL,
-    );
-
-    expect(readings[0].reading).toMatchObject({
-      status: 'error',
-      message: expect.stringContaining(
-        'query response has an unexpected shape',
-      ),
-    });
   });
 
   it('reads at most four days at once', async () => {

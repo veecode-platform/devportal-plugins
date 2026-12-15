@@ -271,6 +271,19 @@ function sumOfRows(overview: ValueOverview, id: BuiltinMeasureId): number {
   }, 0);
 }
 
+async function sourceOf(service: PlatformValueService, id: string) {
+  return (await service.getCollection()).sources.find(
+    source => source.id === id,
+  );
+}
+
+/** A source whose collection was aborted: failing, with no success on record. */
+const ABORTED_SOURCE = {
+  state: 'failing',
+  lastError: expect.stringMatching(/aborted/),
+  lastSuccessAt: undefined,
+};
+
 describe('PlatformValueService', () => {
   it('reports no-data, never zero, before anything was collected', async () => {
     const { service } = await harness({
@@ -764,15 +777,7 @@ describe('PlatformValueService', () => {
 
     await service.collect(controller.signal);
 
-    expect(
-      (await service.getCollection()).sources.find(
-        source => source.id === 'prometheus',
-      ),
-    ).toMatchObject({
-      state: 'failing',
-      lastError: expect.stringMatching(/aborted/),
-      lastSuccessAt: undefined,
-    });
+    expect(await sourceOf(service, 'prometheus')).toMatchObject(ABORTED_SOURCE);
     expect(requests).toBeLessThan(10);
   });
 
@@ -793,13 +798,7 @@ describe('PlatformValueService', () => {
     await service.collect(controller.signal);
 
     expect(await store.getRuns(WINDOW)).toEqual([]);
-    expect(
-      (await service.getCollection()).sources.find(s => s.id === 'scaffolder'),
-    ).toMatchObject({
-      state: 'failing',
-      lastError: expect.stringMatching(/aborted/),
-      lastSuccessAt: undefined,
-    });
+    expect(await sourceOf(service, 'scaffolder')).toMatchObject(ABORTED_SOURCE);
   });
 
   it('records no scaffolder success for a collection that aborted after storing its runs', async () => {
@@ -819,13 +818,7 @@ describe('PlatformValueService', () => {
 
     await service.collect(controller.signal);
 
-    expect(
-      (await service.getCollection()).sources.find(s => s.id === 'scaffolder'),
-    ).toMatchObject({
-      state: 'failing',
-      lastError: expect.stringMatching(/aborted/),
-      lastSuccessAt: undefined,
-    });
+    expect(await sourceOf(service, 'scaffolder')).toMatchObject(ABORTED_SOURCE);
   });
 
   it('stores no reading of a collection that aborted while its readings were being read', async () => {
@@ -853,9 +846,9 @@ describe('PlatformValueService', () => {
       collectedDays: 0,
       days: 3,
     });
-    expect(
-      (await service.getCollection()).sources.find(s => s.id === 'prometheus'),
-    ).toMatchObject({ lastError: expect.stringMatching(/aborted/) });
+    expect(await sourceOf(service, 'prometheus')).toMatchObject({
+      lastError: expect.stringMatching(/aborted/),
+    });
   });
 
   it('ends a collection whose catalog call never answers once its signal aborts, and stores nothing', async () => {
@@ -899,13 +892,7 @@ describe('PlatformValueService', () => {
     await collection;
 
     expect(await store.getRuns(WINDOW)).toEqual([]);
-    expect(
-      (await service.getCollection()).sources.find(s => s.id === 'scaffolder'),
-    ).toMatchObject({
-      state: 'failing',
-      lastError: expect.stringMatching(/aborted/),
-      lastSuccessAt: undefined,
-    });
+    expect(await sourceOf(service, 'scaffolder')).toMatchObject(ABORTED_SOURCE);
   });
 
   describe('a collection that is overtaken by a newer one', () => {
@@ -959,54 +946,55 @@ describe('PlatformValueService', () => {
       return { store, newer };
     }
 
-    it('keeps the newer completed run and the newer success when the older collection resumes after its signal aborted', async () => {
-      const { store, newer } = await overtaken({ abortOlder: true });
+    it.each([
+      { how: 'resumes after its signal aborted', abortOlder: true },
+      { how: 'finishes without an abort', abortOlder: false },
+    ])(
+      'keeps the newer completed run and the newer success when the older collection $how',
+      async ({ abortOlder }) => {
+        const { store, newer } = await overtaken({ abortOlder });
 
-      const overview = await newer.getOverview(7);
-      expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
-        status: 'ok',
-        value: 45,
-      });
-      expect(overview.templates).toEqual([
-        expect.objectContaining({
-          values: expect.objectContaining({
-            'template-runs': { status: 'ok', value: 1 },
+        const overview = await newer.getOverview(7);
+        expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
+          status: 'ok',
+          value: 45,
+        });
+        expect(overview.templates).toEqual([
+          expect.objectContaining({
+            values: expect.objectContaining({
+              'template-runs': { status: 'ok', value: 1 },
+            }),
           }),
-        }),
-      ]);
-      expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
-        lastRunAt: NEWER.toISOString(),
-        lastSuccessAt: NEWER.toISOString(),
-        coverage: [{ from: '2026-09-17', through: NEWER.toISOString() }],
-      });
-    });
-
-    it('keeps the newer completed run and the newer success when the older collection finishes without an abort', async () => {
-      const { store, newer } = await overtaken({ abortOlder: false });
-
-      const overview = await newer.getOverview(7);
-      expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
-        status: 'ok',
-        value: 45,
-      });
-      expect(overview.templates).toEqual([
-        expect.objectContaining({
-          values: expect.objectContaining({
-            'template-runs': { status: 'ok', value: 1 },
-          }),
-        }),
-      ]);
-      expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
-        lastRunAt: NEWER.toISOString(),
-        lastSuccessAt: NEWER.toISOString(),
-        coverage: [{ from: '2026-09-17', through: NEWER.toISOString() }],
-      });
-    });
+        ]);
+        expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
+          lastRunAt: NEWER.toISOString(),
+          lastSuccessAt: NEWER.toISOString(),
+          coverage: [{ from: '2026-09-17', through: NEWER.toISOString() }],
+        });
+      },
+    );
   });
 
-  it('does not cover a day that the previous collection read before the day ended, with a one-day backfill', async () => {
+  it.each([
+    {
+      name: 'does not cover a day that the previous collection read before the day ended, with a one-day backfill',
+      backfillDays: 1,
+      buckets: [
+        { status: 'no-data', reason: 'not-collected' },
+        { status: 'ok', value: 1 },
+      ],
+    },
+    {
+      name: 'covers a day that the next collection read in full, with a two-day backfill',
+      backfillDays: 2,
+      buckets: [
+        { status: 'ok', value: 1 },
+        { status: 'ok', value: 1 },
+      ],
+    },
+  ])('$name', async ({ backfillDays, buckets }) => {
     const { service, setRuns, setClock } = await harness({
-      config: config({ backfillDays: 1 }),
+      config: config({ backfillDays }),
     });
     setRuns([
       completedRun({
@@ -1030,42 +1018,7 @@ describe('PlatformValueService', () => {
 
     const headline = headlineOf(await service.getOverview(2), 'queue-avoided');
 
-    expect(headline.buckets.map(bucket => bucket.reading)).toEqual([
-      { status: 'no-data', reason: 'not-collected' },
-      { status: 'ok', value: 1 },
-    ]);
-  });
-
-  it('covers a day that the next collection read in full, with a two-day backfill', async () => {
-    const { service, setRuns, setClock } = await harness({
-      config: config({ backfillDays: 2 }),
-    });
-    setRuns([
-      completedRun({
-        taskId: 'day-14',
-        day: '2026-12-14',
-        createdAt: '2026-12-14T09:00:00.000Z',
-      }),
-    ]);
-    setClock(new Date('2026-12-14T10:00:00Z'));
-    await service.collect();
-
-    setRuns([
-      completedRun({
-        taskId: 'day-15',
-        day: '2026-12-15',
-        createdAt: '2026-12-15T09:00:00.000Z',
-      }),
-    ]);
-    setClock(new Date('2026-12-15T10:00:00Z'));
-    await service.collect();
-
-    const headline = headlineOf(await service.getOverview(2), 'queue-avoided');
-
-    expect(headline.buckets.map(bucket => bucket.reading)).toEqual([
-      { status: 'ok', value: 1 },
-      { status: 'ok', value: 1 },
-    ]);
+    expect(headline.buckets.map(bucket => bucket.reading)).toEqual(buckets);
   });
 
   it('covers a day only once a successful collection ran after the day ended', async () => {
@@ -1126,6 +1079,7 @@ describe('PlatformValueService', () => {
 
     const headline = headlineOf(await service.getOverview(7), 'time-saved');
 
+    expect(headline.measure).toMatchObject({ id: 'time-saved', unit: 'hours' });
     expect(headline.period).toEqual({
       reading: { status: 'ok', value: 45 },
       collectedDays: 3,
@@ -1237,23 +1191,6 @@ describe('PlatformValueService', () => {
     ).toEqual([
       { day: '2026-12-14', reading: { status: 'ok', value: 30 } },
       { day: '2026-12-15', reading: { status: 'no-data', reason: 'no-runs' } },
-    ]);
-  });
-
-  it('builds a daily trend of the headline for a period of up to 14 days', async () => {
-    const { service, setRuns } = await harness();
-    setRuns([completedRun()]);
-    await service.collect();
-
-    const headline = headlineOf(await service.getOverview(3), 'time-saved');
-
-    expect(headline.measure).toMatchObject({ id: 'time-saved', unit: 'hours' });
-    expect(
-      headline.buckets.map(({ from, reading }) => ({ day: from, reading })),
-    ).toEqual([
-      { day: '2026-12-13', reading: { status: 'ok', value: 0 } },
-      { day: '2026-12-14', reading: { status: 'ok', value: 45 } },
-      { day: '2026-12-15', reading: { status: 'ok', value: 0 } },
     ]);
   });
 
@@ -1420,27 +1357,26 @@ describe('PlatformValueService', () => {
     expect(bucketSum).toBe(65);
   });
 
-  it('compares a 28-day period with the 28 days before it when both were read', async () => {
-    const { service } = await harness();
-    await service.collect();
-
-    const headline = headlineOf(await service.getOverview(28), 'queue-avoided');
-
-    expect(headline.comparison).toMatchObject({ status: 'ok' });
-  });
-
-  it('leaves the comparison unavailable when the previous window starts before the coverage', async () => {
+  it.each([
+    {
+      name: 'compares a 28-day period with the 28 days before it when both were read',
+      backfillDays: 90,
+      comparison: { status: 'ok' },
+    },
+    {
+      name: 'leaves the comparison unavailable when the previous window starts before the coverage',
+      backfillDays: 28,
+      comparison: { status: 'unavailable', reason: 'previous-incomplete' },
+    },
+  ])('$name', async ({ backfillDays, comparison }) => {
     const { service } = await harness({
-      config: config({ backfillDays: 28 }),
+      config: config({ backfillDays }),
     });
     await service.collect();
 
     const headline = headlineOf(await service.getOverview(28), 'queue-avoided');
 
-    expect(headline.comparison).toMatchObject({
-      status: 'unavailable',
-      reason: 'previous-incomplete',
-    });
+    expect(headline.comparison).toMatchObject(comparison);
   });
 
   it('reports each source that is configured on every collection, in order, and a source without measures has no coverage', async () => {

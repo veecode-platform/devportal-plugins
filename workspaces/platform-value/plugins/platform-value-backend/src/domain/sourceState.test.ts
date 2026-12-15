@@ -79,19 +79,12 @@ describe('collectionState', () => {
 });
 
 describe('staleAfterMs', () => {
-  it('is twice a human-friendly interval', () => {
-    expect(staleAfterMs({ hours: 1 })).toBe(2 * HOUR);
-  });
-
-  it('is twice a luxon duration', () => {
-    expect(staleAfterMs(Duration.fromObject({ hours: 1 }))).toBe(2 * HOUR);
-  });
-
-  it('allows 36 hours for a cron schedule', () => {
-    expect(staleAfterMs({ cron: '0 * * * *' })).toBe(36 * HOUR);
-  });
-
-  it('allows 36 hours for a manual trigger', () => {
-    expect(staleAfterMs({ trigger: 'manual' })).toBe(36 * HOUR);
+  it.each<[string, Parameters<typeof staleAfterMs>[0], number]>([
+    ['is twice a human-friendly interval', { hours: 1 }, 2 * HOUR],
+    ['is twice a luxon duration', Duration.fromObject({ hours: 1 }), 2 * HOUR],
+    ['allows 36 hours for a cron schedule', { cron: '0 * * * *' }, 36 * HOUR],
+    ['allows 36 hours for a manual trigger', { trigger: 'manual' }, 36 * HOUR],
+  ])('%s', (_, frequency, expected) => {
+    expect(staleAfterMs(frequency)).toBe(expected);
   });
 });

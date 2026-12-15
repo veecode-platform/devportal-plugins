@@ -181,59 +181,60 @@ describe('HowCalculated', () => {
     ).toBeInTheDocument();
   });
 
-  it('drops the group list when no group is excluded', async () => {
-    await renderHow(
-      overviewWith([connectedPillar('time-saved', timeSaved)], {
-        excludedGroups: [],
-        excludedUsers: [],
-      }),
-      'time-saved',
-    );
-
-    expect(
-      screen.getByText(
-        'Failed or cancelled runs. A template without an estimate shows as No estimate, never as zero hours.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/runs by/)).not.toBeInTheDocument();
-  });
-
-  it('names the excluded users when only users are excluded', async () => {
-    await renderHow(
-      overviewWith([connectedPillar('time-saved', timeSaved)], {
+  it.each<{
+    label: string;
+    pillar: MeasureCategory;
+    measure: MeasureDefinition;
+    rules: ValueOverview['rules'];
+    text: string;
+    absent: (string | RegExp)[];
+  }>([
+    {
+      label: 'drops the group list when no group is excluded',
+      pillar: 'time-saved',
+      measure: timeSaved,
+      rules: { excludedGroups: [], excludedUsers: [] },
+      text: 'Failed or cancelled runs. A template without an estimate shows as No estimate, never as zero hours.',
+      absent: [/runs by/],
+    },
+    {
+      label: 'names the excluded users when only users are excluded',
+      pillar: 'time-saved',
+      measure: timeSaved,
+      rules: {
         excludedGroups: [],
         excludedUsers: ['user:default/alice', 'user:default/bob'],
-      }),
-      'time-saved',
-    );
-
-    expect(
-      screen.getByText(
-        'Failed or cancelled runs, and runs by user:default/alice, user:default/bob. A template without an estimate shows as No estimate, never as zero hours.',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText(
+      },
+      text: 'Failed or cancelled runs, and runs by user:default/alice, user:default/bob. A template without an estimate shows as No estimate, never as zero hours.',
+      absent: [
         'Failed or cancelled runs. A template without an estimate shows as No estimate, never as zero hours.',
-      ),
-    ).not.toBeInTheDocument();
-  });
-
-  it('lists the excluded groups, then the excluded users', async () => {
-    await renderHow(
-      overviewWith([connectedPillar('queue-avoided', templateRuns)], {
+      ],
+    },
+    {
+      label: 'lists the excluded groups, then the excluded users',
+      pillar: 'queue-avoided',
+      measure: templateRuns,
+      rules: {
         excludedGroups: ['group:default/platform-admins'],
         excludedUsers: ['user:default/alice'],
-      }),
-      'queue-avoided',
-    );
+      },
+      text: 'Failed or cancelled runs, and runs by group:default/platform-admins, user:default/alice.',
+      absent: [],
+    },
+  ])(
+    'words the left-out rule: $label',
+    async ({ pillar, measure, rules, text, absent }) => {
+      await renderHow(
+        overviewWith([connectedPillar(pillar, measure)], rules),
+        pillar,
+      );
 
-    expect(
-      screen.getByText(
-        'Failed or cancelled runs, and runs by group:default/platform-admins, user:default/alice.',
-      ),
-    ).toBeInTheDocument();
-  });
+      expect(screen.getByText(text)).toBeInTheDocument();
+      for (const absentText of absent) {
+        expect(screen.queryByText(absentText)).not.toBeInTheDocument();
+      }
+    },
+  );
 
   it('gives the queue headline its rules and each supporting measure its one-line description', async () => {
     await renderHow(

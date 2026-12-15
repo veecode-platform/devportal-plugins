@@ -2,6 +2,7 @@ import type {
   SchedulerService,
   ServiceFactory,
 } from '@backstage/backend-plugin-api';
+import type { JsonObject } from '@backstage/types';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import {
@@ -17,17 +18,23 @@ import { platformValuePlugin } from './plugin';
 
 const databases = TestDatabases.create({ ids: ['SQLITE_3'] });
 
-async function startPlatformValue() {
+async function startPlatformValue(
+  options: { config?: JsonObject; scheduler?: ServiceFactory } = {},
+) {
   return startTestBackend({
     features: [
       platformValuePlugin,
+      ...(options.config
+        ? [mockServices.rootConfig.factory({ data: options.config })]
+        : []),
       mockServices.database.factory({
         knex: await databases.init('SQLITE_3'),
       }),
       catalogServiceMock.factory(),
       mockServices.discovery.factory(),
       mockServices.permissions.factory({ result: AuthorizeResult.ALLOW }),
-      mockServices.scheduler.factory({ skipTaskRunOnStartup: true }),
+      options.scheduler ??
+        mockServices.scheduler.factory({ skipTaskRunOnStartup: true }),
     ],
   });
 }
@@ -102,36 +109,25 @@ describe('platform value plugin', () => {
     };
 
     try {
-      const { server } = await startTestBackend({
-        features: [
-          platformValuePlugin,
-          mockServices.rootConfig.factory({
-            data: {
-              platformValue: {
-                sources: {
-                  prometheus: { baseUrl: `http://127.0.0.1:${port}` },
-                },
-                measures: [
-                  {
-                    id: 'requests',
-                    title: 'Requests',
-                    category: 'queue-avoided',
-                    unit: 'count',
-                    source: 'prometheus',
-                    query: 'up',
-                  },
-                ],
-              },
+      const { server } = await startPlatformValue({
+        config: {
+          platformValue: {
+            sources: {
+              prometheus: { baseUrl: `http://127.0.0.1:${port}` },
             },
-          }),
-          mockServices.database.factory({
-            knex: await databases.init('SQLITE_3'),
-          }),
-          catalogServiceMock.factory(),
-          mockServices.discovery.factory(),
-          mockServices.permissions.factory({ result: AuthorizeResult.ALLOW }),
-          scheduler.factory({ skipTaskRunOnStartup: true }),
-        ],
+            measures: [
+              {
+                id: 'requests',
+                title: 'Requests',
+                category: 'queue-avoided',
+                unit: 'count',
+                source: 'prometheus',
+                query: 'up',
+              },
+            ],
+          },
+        },
+        scheduler: scheduler.factory({ skipTaskRunOnStartup: true }),
       });
 
       const running = scheduler.triggerTask('platform-value:collect');

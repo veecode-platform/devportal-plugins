@@ -1,3 +1,4 @@
+import { RunCounting } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { aggregateReadings, median } from './aggregate';
 import { countRun } from './counting';
 import { parseEstimateHours } from './estimate';
@@ -62,43 +63,55 @@ describe('parseEstimateHours', () => {
 
 describe('countRun', () => {
   const excluded = new Set(['user:default/platform-admin']);
+  const ana = 'user:default/ana';
 
-  it('counts a completed run by someone outside the excluded set', () => {
-    expect(
-      countRun(
-        { status: 'completed', createdBy: 'user:default/ana' },
-        45,
-        excluded,
-      ),
-    ).toEqual({ counted: true, estimateHours: 45 });
-  });
-
-  it('does not count a run that failed or is still running', () => {
-    for (const status of ['failed', 'processing', 'open', 'cancelled']) {
-      expect(
-        countRun({ status, createdBy: 'user:default/ana' }, 45, excluded),
-      ).toEqual({ counted: false, reason: 'not-completed' });
-    }
-  });
-
-  it('does not count a run by an excluded user', () => {
-    expect(
-      countRun(
-        { status: 'completed', createdBy: 'user:default/platform-admin' },
-        45,
-        excluded,
-      ),
-    ).toEqual({ counted: false, reason: 'excluded-user' });
-  });
-
-  it('does not count a run of a template without an estimate', () => {
-    expect(
-      countRun(
-        { status: 'completed', createdBy: 'user:default/ana' },
-        undefined,
-        excluded,
-      ),
-    ).toEqual({ counted: false, reason: 'no-estimate' });
+  it.each<
+    [string, Parameters<typeof countRun>[0], number | undefined, RunCounting]
+  >([
+    [
+      'counts a completed run by someone outside the excluded set',
+      { status: 'completed', createdBy: ana },
+      45,
+      { counted: true, estimateHours: 45 },
+    ],
+    [
+      'does not count a run that failed',
+      { status: 'failed', createdBy: ana },
+      45,
+      { counted: false, reason: 'not-completed' },
+    ],
+    [
+      'does not count a run that is still processing',
+      { status: 'processing', createdBy: ana },
+      45,
+      { counted: false, reason: 'not-completed' },
+    ],
+    [
+      'does not count a run that is still open',
+      { status: 'open', createdBy: ana },
+      45,
+      { counted: false, reason: 'not-completed' },
+    ],
+    [
+      'does not count a run that was cancelled',
+      { status: 'cancelled', createdBy: ana },
+      45,
+      { counted: false, reason: 'not-completed' },
+    ],
+    [
+      'does not count a run by an excluded user',
+      { status: 'completed', createdBy: 'user:default/platform-admin' },
+      45,
+      { counted: false, reason: 'excluded-user' },
+    ],
+    [
+      'does not count a run of a template without an estimate',
+      { status: 'completed', createdBy: ana },
+      undefined,
+      { counted: false, reason: 'no-estimate' },
+    ],
+  ])('%s', (_, run, estimateHours, expected) => {
+    expect(countRun(run, estimateHours, excluded)).toEqual(expected);
   });
 });
 

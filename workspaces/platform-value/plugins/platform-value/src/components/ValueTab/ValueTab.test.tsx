@@ -39,6 +39,11 @@ async function renderValueTab({
   return api;
 }
 
+async function pickPeriod(name: string) {
+  await userEvent.click(screen.getByRole('button', { name: 'Period' }));
+  await userEvent.click(await screen.findByRole('option', { name }));
+}
+
 describe('ValueTab', () => {
   it('reads one overview for the default period and shows its sections', async () => {
     const api = await renderValueTab();
@@ -63,10 +68,7 @@ describe('ValueTab', () => {
     const api = await renderValueTab();
     await screen.findByText('How it is calculated');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Period' }));
-    await userEvent.click(
-      await screen.findByRole('option', { name: 'Last 7 days' }),
-    );
+    await pickPeriod('Last 7 days');
 
     await waitFor(() => expect(api.getOverview).toHaveBeenLastCalledWith(7));
   });
@@ -119,15 +121,16 @@ describe('ValueTab', () => {
     });
     await screen.findByText('How it is calculated');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Period' }));
-    await userEvent.click(
-      await screen.findByRole('option', { name: 'Last 90 days' }),
-    );
+    await pickPeriod('Last 90 days');
 
     expect(getOverview).toHaveBeenLastCalledWith(90);
     expect(await screen.findByRole('progressbar')).toBeInTheDocument();
     expect(screen.getByText('How it is calculated')).toBeInTheDocument();
     expect(screen.getByText('Detail by pillar')).toBeInTheDocument();
+    expect(
+      screen.getByText('Last 28 days: 18 Nov to 15 Dec'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Last 90 days:/)).not.toBeInTheDocument();
   });
 
   it('keeps the overview when a refresh fails, and reads again on Try again', async () => {
@@ -139,10 +142,7 @@ describe('ValueTab', () => {
     await renderValueTab({ api: mockPlatformValueApi({ getOverview }) });
     await screen.findByText('How it is calculated');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Period' }));
-    await userEvent.click(
-      await screen.findByRole('option', { name: 'Last 7 days' }),
-    );
+    await pickPeriod('Last 7 days');
 
     expect(
       await screen.findByText(
@@ -164,28 +164,5 @@ describe('ValueTab', () => {
     );
     expect(getOverview).toHaveBeenCalledTimes(3);
     expect(getOverview).toHaveBeenLastCalledWith(7);
-  });
-
-  it('shows the period of the overview on screen while a new period loads', async () => {
-    const getOverview = jest
-      .fn<Promise<ValueOverview>, [number]>()
-      .mockResolvedValueOnce(valueOverview())
-      .mockReturnValueOnce(new Promise<ValueOverview>(() => {}));
-    await renderValueTab({ api: mockPlatformValueApi({ getOverview }) });
-    expect(
-      await screen.findByText('Last 28 days: 18 Nov to 15 Dec'),
-    ).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Period' }));
-    await userEvent.click(
-      await screen.findByRole('option', { name: 'Last 90 days' }),
-    );
-
-    expect(getOverview).toHaveBeenLastCalledWith(90);
-    expect(await screen.findByRole('progressbar')).toBeInTheDocument();
-    expect(
-      screen.getByText('Last 28 days: 18 Nov to 15 Dec'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/^Last 90 days:/)).not.toBeInTheDocument();
   });
 });
