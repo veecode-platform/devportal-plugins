@@ -1,0 +1,13 @@
+plugins:
+  - package: ./dynamic-plugins-src/veecode-platform-backstage-plugin-platform-value
+    disabled: false
+    pluginConfig:
+      dynamicPlugins:
+        frontend:
+          veecode-platform.backstage-plugin-platform-value:
+            dynamicRoutes:
+              - path: /platform-value
+                importName: 'PlatformValuePage'
+                menuItem:
+                  text: 'PlatformValue'
+                  enabled: true
