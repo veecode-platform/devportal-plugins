@@ -87,6 +87,8 @@ function builtinId(measure: MeasureDefinition): BuiltinMeasureId | undefined {
   return measure.origin === 'builtin' ? measure.id : undefined;
 }
 
+const QUEUE_TABLE_MEDIAN: BuiltinMeasureId = 'run-duration';
+
 function findBuiltin(
   results: MeasureResult[],
   id: BuiltinMeasureId,
@@ -227,7 +229,7 @@ const QueueTable = ({
   const { headline } = pillar;
   const median = findBuiltin(
     [...pillar.supporting, ...pillar.more],
-    'run-duration',
+    QUEUE_TABLE_MEDIAN,
   );
   return (
     <div className={classes.scroll}>
@@ -278,18 +280,19 @@ const QueueTable = ({
   );
 };
 
-const MeasuresTable = ({ pillar }: { pillar: ConnectedPillar }) => {
+const MeasuresTable = ({
+  label,
+  rows,
+}: {
+  label: string;
+  rows: readonly MeasureResult[];
+}) => {
   const classes = useStyles();
   const t = useValueTranslation();
   const fmt = useValueFormat();
-  const rows: MeasureResult[] = [
-    pillar.headline,
-    ...pillar.supporting,
-    ...pillar.more,
-  ];
   return (
     <div className={classes.scroll}>
-      <Table size="small" aria-label={t(PILLAR_KEYS[pillar.pillar].title)}>
+      <Table size="small" aria-label={label}>
         <TableHead className={classes.tableHead}>
           <TableRow>
             <TableCell>{t('detail.columns.measure')}</TableCell>
@@ -341,14 +344,43 @@ const ConnectedDetail = ({
   pillar: ConnectedPillar;
   templates: TemplateRow[];
 }) => {
-  switch (builtinId(pillar.headline.measure)) {
-    case 'time-saved':
-      return <TimeSavedTable pillar={pillar} templates={templates} />;
-    case 'template-runs':
-      return <QueueTable pillar={pillar} templates={templates} />;
-    default:
-      return <MeasuresTable pillar={pillar} />;
+  const t = useValueTranslation();
+  const pillarTitle = t(PILLAR_KEYS[pillar.pillar].title);
+  const headline = builtinId(pillar.headline.measure);
+  if (headline !== 'time-saved' && headline !== 'template-runs') {
+    return (
+      <MeasuresTable
+        label={pillarTitle}
+        rows={[pillar.headline, ...pillar.supporting, ...pillar.more]}
+      />
+    );
   }
+  const others =
+    headline === 'template-runs'
+      ? pillar.more.filter(
+          item => builtinId(item.measure) !== QUEUE_TABLE_MEDIAN,
+        )
+      : pillar.more;
+  return (
+    <>
+      {headline === 'time-saved' ? (
+        <TimeSavedTable pillar={pillar} templates={templates} />
+      ) : (
+        <QueueTable pillar={pillar} templates={templates} />
+      )}
+      {others.length > 0 && (
+        <>
+          <Typography variant="subtitle2" component="h4">
+            {t('detail.otherMeasures')}
+          </Typography>
+          <MeasuresTable
+            label={t('detail.otherMeasuresLabel', { pillar: pillarTitle })}
+            rows={others}
+          />
+        </>
+      )}
+    </>
+  );
 };
 
 function spansRow(pillar: PillarView): boolean {

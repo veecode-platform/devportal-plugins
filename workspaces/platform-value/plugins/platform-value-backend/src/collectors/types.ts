@@ -4,6 +4,8 @@ import {
   TemplateRun,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 
+export const UNKNOWN_CREATOR = 'unknown';
+
 /** A template run as collected, with the local day it belongs to. */
 export interface CollectedRun extends TemplateRun {
   /** Day of `createdAt` in the configured time zone, YYYY-MM-DD. */

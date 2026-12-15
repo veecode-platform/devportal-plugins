@@ -64,7 +64,7 @@ export const ptMessages = {
   'measures.templateUsers.label': 'pessoas rodaram um template',
   'measures.templateUsers.title': 'Pessoas',
   'measures.templateUsers.description':
-    'Pessoas distintas que concluíram uma execução de template, fora dos grupos excluídos.',
+    'Pessoas distintas que concluíram uma execução de template, fora dos grupos excluídos. Uma execução sem pessoa identificada não conta como pessoa.',
   'values.hours': '{{value}} h',
   'values.minutes': '{{value}} min',
   'values.people': '{{value}} pessoas',
@@ -155,7 +155,10 @@ export const ptMessages = {
   'how.aggregation.median': 'mediana',
   'how.aggregation.distinct': 'contagem distinta',
   'detail.title': 'Detalhe por pilar',
-  'detail.subtitle': 'Cada tabela soma o número do card.',
+  'detail.subtitle':
+    'As tabelas de templates somam o número do card. Um pilar sem templates lista as suas medidas.',
+  'detail.otherMeasures': 'Outras medidas',
+  'detail.otherMeasuresLabel': '{{pillar}}: outras medidas',
   'detail.columns.template': 'Template',
   'detail.columns.estimatePerRun': 'Estimativa por execução',
   'detail.columns.estimateSource': 'De onde vem a estimativa',

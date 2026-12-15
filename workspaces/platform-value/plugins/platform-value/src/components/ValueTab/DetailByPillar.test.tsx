@@ -310,6 +310,42 @@ describe('DetailByPillar', () => {
     ]);
   });
 
+  it('lists the other measures of a built-in pillar under its template table', async () => {
+    await renderDetail();
+
+    const table = screen.getByRole('table', {
+      name: 'Queue avoided: other measures',
+    });
+    const rows = within(table).getAllByRole('row');
+
+    expect(rows.slice(1).map(cellTexts)).toEqual([
+      ['People', '6 people', 'Measured', 'Template runs'],
+    ]);
+  });
+
+  it('does not repeat the queue median among the other measures', async () => {
+    const base = overview();
+    const pillars = base.pillars.map(pillar =>
+      pillar.pillar === 'queue-avoided' && pillar.state === 'connected'
+        ? {
+            ...pillar,
+            supporting: [],
+            more: [...pillar.supporting, ...pillar.more],
+          }
+        : pillar,
+    );
+    await renderDetail({ ...base, pillars });
+
+    const table = screen.getByRole('table', {
+      name: 'Queue avoided: other measures',
+    });
+    const rows = within(table).getAllByRole('row');
+
+    expect(rows.slice(1).map(cellTexts)).toEqual([
+      ['People', '6 people', 'Measured', 'Template runs'],
+    ]);
+  });
+
   it('says the templates are empty instead of drawing the template tables', async () => {
     await renderDetail(overview({ templates: [] }));
 

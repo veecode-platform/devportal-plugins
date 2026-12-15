@@ -3,7 +3,7 @@ import {
   BuiltinMeasureId,
   MeasureReading,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
-import { CollectedRun } from '../collectors/types';
+import { CollectedRun, UNKNOWN_CREATOR } from '../collectors/types';
 import { median } from './aggregate';
 
 export function isExcluded(run: CollectedRun): boolean {
@@ -112,7 +112,9 @@ export const BUILTINS: Record<BuiltinMeasureId, BuiltinMeasure> = {
     },
     read(runs) {
       const people = new Set(
-        runs.filter(isEligible).map(run => run.createdBy.toLowerCase()),
+        runs
+          .filter(run => isEligible(run) && run.createdBy !== UNKNOWN_CREATOR)
+          .map(run => run.createdBy.toLowerCase()),
       );
       return { status: 'ok', value: people.size };
     },

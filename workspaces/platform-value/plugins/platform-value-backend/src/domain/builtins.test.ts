@@ -2,7 +2,7 @@ import {
   BUILTIN_MEASURE_IDS,
   RunCounting,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
-import { CollectedRun } from '../collectors/types';
+import { CollectedRun, UNKNOWN_CREATOR } from '../collectors/types';
 import { BUILTINS, isEligible } from './builtins';
 
 const COUNTED_2H: RunCounting = { counted: true, estimateHours: 2 };
@@ -176,5 +176,15 @@ describe('template-users', () => {
         failed,
       ]),
     ).toEqual({ status: 'ok', value: 2 });
+  });
+
+  it('does not count runs without a known creator as a person', () => {
+    expect(
+      BUILTINS['template-users'].read([
+        run({ createdBy: UNKNOWN_CREATOR }),
+        run({ createdBy: UNKNOWN_CREATOR }),
+        run({ createdBy: 'user:default/ana' }),
+      ]),
+    ).toEqual({ status: 'ok', value: 1 });
   });
 });

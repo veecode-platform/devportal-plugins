@@ -16,7 +16,12 @@ import { countRun, TERMINAL_RUN_STATUSES } from '../domain/counting';
 import { parseEstimateHours } from '../domain/estimate';
 import { dayInZone } from '../domain/time';
 import { raceRequest, requestSignal } from './request';
-import { CollectedRun, KnownRun, TemplateRunCollector } from './types';
+import {
+  CollectedRun,
+  KnownRun,
+  TemplateRunCollector,
+  UNKNOWN_CREATOR,
+} from './types';
 
 const SCAFFOLDER_ID = 'scaffolder';
 const PAGE_SIZE = 100;
@@ -133,7 +138,7 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
       const templateRef = task.spec.templateInfo?.entityRef ?? 'unknown';
       const template = templates.get(templateRef);
       const estimate = estimateOf(task, known.get(task.id), template);
-      const createdBy = task.createdBy ?? 'unknown';
+      const createdBy = task.createdBy ?? UNKNOWN_CREATOR;
       const finishedAt = completedAt[index];
       return {
         taskId: task.id,

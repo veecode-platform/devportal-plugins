@@ -93,7 +93,7 @@ export const platformValueMessages = {
       label: 'people ran a template',
       title: 'People',
       description:
-        'Distinct people who completed a template run, outside the excluded groups.',
+        'Distinct people who completed a template run, outside the excluded groups. A run without a known person does not count as a person.',
     },
   },
   values: {
@@ -205,7 +205,10 @@ export const platformValueMessages = {
   },
   detail: {
     title: 'Detail by pillar',
-    subtitle: 'Each table adds up to the number on its card.',
+    subtitle:
+      'The template tables add up to the number on their card. A pillar without templates lists its measures.',
+    otherMeasures: 'Other measures',
+    otherMeasuresLabel: '{{pillar}}: other measures',
     columns: {
       template: 'Template',
       estimatePerRun: 'Estimate per run',
