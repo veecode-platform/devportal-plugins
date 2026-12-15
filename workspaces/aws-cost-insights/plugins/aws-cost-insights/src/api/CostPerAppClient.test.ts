@@ -152,6 +152,14 @@ describe('month helpers', () => {
     ]);
   });
 
+  it('closes a month at midnight UTC, as the bill does', () => {
+    const today = new Date('2026-12-01T01:00:00Z');
+
+    expect(lastClosedMonth(today)).toBe('2026-11');
+    expect(recentMonths(today, 1)).toEqual(['2026-12']);
+    expect(isOpenMonth('2026-12', today)).toBe(true);
+  });
+
   it('marks only the current month as open', () => {
     const today = new Date(2026, 11, 2);
 

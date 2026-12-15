@@ -175,27 +175,29 @@ export function sortRows(
   });
 }
 
-export function monthKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
-    2,
-    '0',
-  )}`;
+// Months turn in UTC, as the bill's do, whatever the browser's time zone.
+function monthsBefore(today: Date, count: number): string {
+  return new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - count, 1),
+  )
+    .toISOString()
+    .slice(0, 7);
 }
 
 // The month before today's. The current month is still open, so its figures move.
 export function lastClosedMonth(today: Date): string {
-  return monthKey(new Date(today.getFullYear(), today.getMonth() - 1, 1));
+  return monthsBefore(today, 1);
 }
 
 // The current month first, then the previous ones.
 export function recentMonths(today: Date, count: number): string[] {
   return Array.from({ length: count }, (_, index) =>
-    monthKey(new Date(today.getFullYear(), today.getMonth() - index, 1)),
+    monthsBefore(today, index),
   );
 }
 
 export function isOpenMonth(month: string, today: Date): boolean {
-  return month === monthKey(today);
+  return month === monthsBefore(today, 0);
 }
 
 export function formatUsd(value: number): string {
