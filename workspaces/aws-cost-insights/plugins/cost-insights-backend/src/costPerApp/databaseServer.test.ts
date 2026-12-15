@@ -111,4 +111,17 @@ describe('splitDatabaseServer', () => {
     expect(split.usedByApp['app-a']).toBe(usd(10));
     expect(split.avgActiveSessions['app-a']).toBe(0.5);
   });
+
+  it('drops a sample that is not a number instead of spreading it into the split', () => {
+    const split = measure(
+      10,
+      [
+        ...hourly(9, () => [['app-a_dev', 0.5]]),
+        { datname: 'app-a_dev', hour: 9, sessions: Number.NaN },
+      ],
+      { instanceCost: usd(40) },
+    );
+
+    expect(split.usedByApp['app-a']).toBe(usd(10));
+  });
 });

@@ -280,6 +280,26 @@ describe('createRouter', () => {
     expect(set).toHaveBeenCalledTimes(1);
   });
 
+  describe('GET /v1/cost-per-app', () => {
+    it('returns the admin table when the permission is granted', async () => {
+      const getReport = jest
+        .fn()
+        .mockResolvedValue(buildCostPerApp(fixtureInputs()));
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        costPerApp: { getReport },
+      });
+
+      const response = await request(app).get('/v1/cost-per-app?month=2026-11');
+
+      expect(response.status).toEqual(200);
+      expect(response.body.bill).toEqual(100);
+      expect(getReport).toHaveBeenCalledWith('2026-11');
+    });
+  });
+
   describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     const fixtureSource = () => ({
       getReport: jest.fn().mockResolvedValue(buildCostPerApp(fixtureInputs())),

@@ -27,8 +27,12 @@ function costPerAppWith(usage: Record<string, string | number | string[]>) {
 }
 
 describe('database settings of the cost per app', () => {
-  it('defaults to leaving unused capacity in Unassigned, and reads the rule, vCPU count and server matchers', () => {
-    expect(costPerAppWith({}).databaseIdle).toBe('platform');
+  it('defaults to leaving unused capacity in Unassigned, no vCPU count and every server, and reads the rule, vCPU count and server matchers', () => {
+    expect(costPerAppWith({})).toMatchObject({
+      databaseIdle: 'platform',
+      databaseVcpus: undefined,
+      databaseMetricSelector: '',
+    });
     expect(
       costPerAppWith({
         databaseIdle: 'share',

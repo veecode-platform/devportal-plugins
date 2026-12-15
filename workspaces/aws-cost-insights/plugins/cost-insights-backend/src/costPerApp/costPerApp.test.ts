@@ -178,6 +178,70 @@ describe('buildCostPerApp', () => {
     expect(report.unassigned.amounts.sharedAws).toEqual(ok(usd(0)));
     expect(report.databaseServer).toBeNull();
   });
+
+  it('leaves unused capacity not assigned when no app used the database, under either rule', () => {
+    for (const idleRule of ['platform', 'share'] as const) {
+      const report = buildCostPerApp(
+        fixtureInputs({
+          database: {
+            instance: usd(20),
+            storage: usd(4),
+            server: {
+              vcpus: 2,
+              usedByApp: {},
+              avgActiveSessions: {},
+              usedByOther: usd(0),
+              unused: usd(20),
+            },
+            sizeBytes: { 'app-a': 1_000_000_000, 'app-b': 1_000_000_000 },
+            idleRule,
+          },
+        }),
+      );
+
+      expect(rowFor(report, 'app-a').amounts.database).toEqual(ok(usd(2)));
+      expect(rowFor(report, 'app-b').amounts.database).toEqual(ok(usd(2)));
+      expect(report.unassigned.amounts.database).toEqual(ok(usd(20)));
+      expect(report.unassigned.databaseAndFiles).toBe(usd(20));
+      expect(report.unassigned.total).toBe(usd(24));
+    }
+  });
+
+  it('keeps the bill exact when a split leaves leftover micros', () => {
+    const emptyServer: CostInputs['database']['server'] = {
+      vcpus: 2,
+      usedByApp: {},
+      avgActiveSessions: {},
+      usedByOther: usd(0),
+      unused: usd(0),
+    };
+    const report = buildCostPerApp(
+      fixtureInputs({
+        billTotal: usd(50),
+        clusterDirect: { a: usd(1), b: usd(1), c: usd(1) },
+        clusterWithIdle: { a: usd(1), b: usd(1), c: usd(1) },
+        platformServices: usd(10),
+        sharedAws: usd(0),
+        database: {
+          instance: usd(0),
+          storage: usd(0),
+          server: emptyServer,
+          sizeBytes: {},
+          idleRule: 'platform',
+        },
+        files: { available: true, total: usd(0), weights: {} },
+      }),
+    );
+
+    const platformTotal = sumMicros(
+      report.rows.map(row => {
+        const value = row.amounts.platformServices;
+        return value.status === 'ok' ? value.amount : (0 as Micros);
+      }),
+    );
+    expect(platformTotal).toBe(usd(10));
+    expect(totalsWithUnassigned(report)).toBe(report.bill);
+  });
 });
 
 describe('sortRows', () => {

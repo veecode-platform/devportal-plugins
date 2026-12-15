@@ -17,7 +17,7 @@ import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { Entity } from '@backstage/catalog-model';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { buildCostPerApp } from './costPerApp';
-import { fixtureInputs } from './fixtures';
+import { fixtureInputs, usd } from './fixtures';
 import {
   CostPerAppAccess,
   createCostPerAppRouter,
@@ -127,8 +127,32 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
         sizeBytes: 1_000_000_000,
       });
       expect(response.body.total).toBe(25);
+      expect(JSON.stringify(response.body)).not.toMatch(
+        /capacityShare|avgActiveSessions/,
+      );
     },
   );
+
+  it('answers null totals when a line has no measurement', async () => {
+    const files = fixtureInputs().files;
+    const unmeasured: CostPerAppSource = {
+      getReport: async () =>
+        buildCostPerApp(
+          fixtureInputs({ files: { ...files, available: false, weights: {} } }),
+        ),
+    };
+
+    const response = await request(appWith(unmeasured)).get(
+      `${APP_A}?month=2026-11`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      response.body.lines.find((line: { key: string }) => line.key === 'files'),
+    ).toMatchObject({ status: 'unavailable', amount: null });
+    expect(response.body.databaseAndFiles).toBeNull();
+    expect(response.body.total).toBeNull();
+  });
 
   it('answers 404 for an app with no cost in the month', async () => {
     const response = await request(appWith(fixtureSource)).get(
@@ -152,7 +176,49 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
 });
 
 describe('GET /v1/cost-per-app', () => {
-  it('lists one row per app, sorted by database plus files, with not assigned', async () => {
+  // app-a carries most of the database load but app-b has the larger bill, so
+  // sorting by database plus files and by total disagree.
+  const appAHeavyOnDatabase: CostPerAppSource = {
+    getReport: async () => {
+      const inputs = fixtureInputs();
+      return buildCostPerApp({
+        ...inputs,
+        database: {
+          ...inputs.database,
+          server: {
+            ...inputs.database.server!,
+            usedByApp: { 'app-a': usd(15), 'app-b': usd(5) },
+            avgActiveSessions: { 'app-a': 1.5, 'app-b': 0.5 },
+          },
+        },
+      });
+    },
+  };
+
+  it.each([
+    ['databaseAndFiles', ['app-a', 'app-b']],
+    ['total', ['app-b', 'app-a']],
+    [undefined, ['app-b', 'app-a']],
+  ])('sorts the rows by %s', async (sort, expected) => {
+    const response = await request(appWith(appAHeavyOnDatabase)).get(
+      `/v1/cost-per-app?month=2026-11${sort ? `&sort=${sort}` : ''}`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.rows.map((row: { app: string }) => row.app)).toEqual(
+      expected,
+    );
+  });
+
+  it('answers 400 for an unknown sort', async () => {
+    const response = await request(appWith(fixtureSource)).get(
+      '/v1/cost-per-app?month=2026-11&sort=owner',
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it('lists one row per app, with its database detail and not assigned', async () => {
     const response = await request(appWith(fixtureSource)).get(
       '/v1/cost-per-app?month=2026-11&sort=databaseAndFiles',
     );
@@ -165,6 +231,14 @@ describe('GET /v1/cost-per-app', () => {
     ]);
     expect(response.body.rows[0]).toMatchObject({
       app: 'app-b',
+      database: {
+        server: 15,
+        idle: 0,
+        data: 2,
+        avgActiveSessions: 1.5,
+        capacityShare: 0.75,
+        sizeBytes: 1_000_000_000,
+      },
       databaseAndFiles: 18.5,
       total: 71,
     });
