@@ -387,13 +387,13 @@ describe('createCostPerAppSource', () => {
     const getter: JsonGetter = async (url, source) => {
       const query = new URL(url).searchParams.get('query') ?? '';
       if (query.includes('pg_database_size_bytes')) {
-        // app-a held 2 GB all month, app-b held 2 GB for its last day.
+        // app-a holds 1 GB on each of two servers all month; app-b holds 2 GB
+        // for the month's last day.
         const byteHours = (gb: number, held: number) => String(gb * 1e9 * held);
         return {
           status: 'success',
           data: {
             result: [
-              // app-a has 1 GB on each of two servers.
               {
                 metric: { datname: 'app-a_dev' },
                 value: [0, byteHours(1, hours)],

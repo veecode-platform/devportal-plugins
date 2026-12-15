@@ -131,10 +131,11 @@ export function appFromNamespace(
  * Bytes used per namespace on the apps' volumes, added up hourly over the
  * month, so a folder held for a day weighs a day. A volume mounted on two
  * nodes has one kubelet series per node, and kube-state-metrics may run twice,
- * so both sides are reduced to one series per claim before the join. The namespace then takes the largest claim, not the
- * sum: the storage class gives every claim of a namespace the same folder
- * (/apps/<namespace>, ensureUniqueDirectory=false), so each claim reports the
- * whole folder, and adding them would count it once per claim.
+ * so both sides are reduced to one series per claim before the join. The
+ * namespace then takes the largest claim, not the sum: the storage class
+ * gives every claim of a namespace the same folder (/apps/<namespace>,
+ * ensureUniqueDirectory=false), so each claim reports the whole folder, and
+ * adding them would count it once per claim.
  */
 export function volumeBytesQuery(storageClass: string, range: string): string {
   const perClaim = 'namespace, persistentvolumeclaim';
