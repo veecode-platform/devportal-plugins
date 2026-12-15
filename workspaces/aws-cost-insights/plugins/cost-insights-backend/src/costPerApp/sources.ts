@@ -136,18 +136,22 @@ export function appFromNamespace(
  * (/apps/<namespace>, ensureUniqueDirectory=false), so each claim reports the
  * whole folder, and adding them would count it once per claim.
  */
-export function volumeBytesQuery(storageClass: string, days: string): string {
+export function volumeBytesQuery(storageClass: string, range: string): string {
   const perClaim = 'namespace, persistentvolumeclaim';
   const used = `max by (${perClaim}) (kubelet_volume_stats_used_bytes)`;
   const ofClass = `max by (${perClaim}) (kube_persistentvolumeclaim_info{storageclass="${storageClass}"})`;
-  return `sum_over_time((max by (namespace) (${used} * on (${perClaim}) group_left() ${ofClass}))[${days}:1h])`;
+  return `sum_over_time((max by (namespace) (${used} * on (${perClaim}) group_left() ${ofClass}))[${range}:1h])`;
 }
 
-/** Bytes per app database, added up hourly over the month like the volumes. */
+/**
+ * Bytes per database series added up hourly like the volumes. Each hour
+ * averages its own samples, so a scrape interval longer than the lookback
+ * still counts, and a database on two servers keeps both.
+ */
 export function databaseSizeQuery(
   environments: readonly string[],
   serverSelector: string,
-  days: string,
+  range: string,
 ): string {
   const matchers = [
     `datname=~"^${APP_NAME}_(${environments.join('|')})$"`,
@@ -155,7 +159,7 @@ export function databaseSizeQuery(
   ]
     .filter(matcher => matcher !== '')
     .join(', ');
-  return `sum_over_time((max by (datname) (pg_database_size_bytes{${matchers}}))[${days}:1h])`;
+  return `sum_over_time(avg_over_time(pg_database_size_bytes{${matchers}}[1h])[${range}:1h])`;
 }
 
 type OpenCostBody = {
@@ -334,7 +338,7 @@ function sumByApp(
   samples: ThanosSample[],
   appOf: (labels: Record<string, string>) => string | undefined,
 ): Record<string, number> {
-  const totals: Record<string, number> = {};
+  const totals: Record<string, number> = Object.create(null);
   for (const sample of samples) {
     const app = appOf(sample.labels);
     if (app) {
@@ -353,7 +357,7 @@ function appTotals(
   totals: Record<string, number>,
   platformNamespaces: readonly string[],
 ): Record<string, Micros> {
-  const usd: Record<string, number> = {};
+  const usd: Record<string, number> = Object.create(null);
   for (const [key, cost] of Object.entries(totals)) {
     const [namespace, app = '__'] = key.split('/');
     if (!app.startsWith('__') && !platformNamespaces.includes(namespace)) {
@@ -375,10 +379,16 @@ export async function fetchCostInputs(
   const openCostUrl = requireUrl(config.opencostBaseUrl, 'opencost');
   const thanosUrl = requireUrl(config.thanosBaseUrl, 'thanos');
   const appAggregate = `namespace,label:${config.opencostLabelKey}`;
-  const days = `${window.days}d`;
   const hours = hoursMeasured(window, deps.now?.() ?? Date.now());
   const { hourSeconds } = DATABASE_LOAD;
   const monthStart = window.startEpochSeconds;
+  const measuredEnd = monthStart + hours * hourSeconds;
+  // One point per measured hour, whichever way Thanos treats the left edge.
+  const sizeRange = `${hours * hourSeconds - 1}s`;
+  const sizesAt = (query: string) =>
+    hours === 0
+      ? Promise.resolve<ThanosSample[]>([])
+      : thanosInstant(getter, thanosUrl, query, measuredEnd);
   const serverSelector = config.databaseMetricSelector;
   // The split needs dollars; a usage metric counts units, not cost.
   const billMetric =
@@ -392,11 +402,8 @@ export async function fetchCostInputs(
       openCostTotals(getter, openCostUrl, window, appAggregate, true),
       openCostTotals(getter, openCostUrl, window, 'namespace', false),
       billLines(deps.costExplorer, window, billMetric, config.linkedAccountId),
-      thanosInstant(
-        getter,
-        thanosUrl,
-        databaseSizeQuery(config.environments, serverSelector, days),
-        window.endEpochSeconds,
+      sizesAt(
+        databaseSizeQuery(config.environments, serverSelector, sizeRange),
       ),
       hours === 0
         ? Promise.resolve<ThanosSeries[]>([])
@@ -405,15 +412,10 @@ export async function fetchCostInputs(
             thanosUrl,
             databaseLoadQuery(serverSelector),
             monthStart + hourSeconds,
-            monthStart + hours * hourSeconds,
+            measuredEnd,
             hourSeconds,
           ),
-      thanosInstant(
-        getter,
-        thanosUrl,
-        volumeBytesQuery(config.volumeStorageClass, days),
-        window.endEpochSeconds,
-      ),
+      sizesAt(volumeBytesQuery(config.volumeStorageClass, sizeRange)),
     ]);
 
   const platformUsd = config.platformNamespaces.reduce(

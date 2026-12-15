@@ -56,12 +56,13 @@ describe('database settings of the cost per app', () => {
     ['volumeStorageClass', 'efs"} or vector(1'],
     ['environments', ['dev', 'd.ev']],
     ['environments', ['dev', 'qa-dev']],
+    ['databaseMetricSelector', 'instance=~"db\\.example"'],
   ])('refuses an invalid %s: %j', (key, value) => {
     expect(() => costPerAppWith({ [key]: value })).toThrow(new RegExp(key));
   });
 
-  it('accepts a matcher that escapes a character, as PromQL strings do', () => {
-    const selector = 'instance=~"db\\.example\\.com:9187"';
+  it('accepts the escapes a PromQL string allows: a backslash and a quote', () => {
+    const selector = String.raw`instance=~"db\\.example\\.com:9187", job!="a\"b"`;
 
     expect(
       costPerAppWith({ databaseMetricSelector: selector })

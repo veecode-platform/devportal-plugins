@@ -393,9 +393,14 @@ describe('createCostPerAppSource', () => {
           status: 'success',
           data: {
             result: [
+              // app-a has 1 GB on each of two servers.
               {
                 metric: { datname: 'app-a_dev' },
-                value: [0, byteHours(2, hours)],
+                value: [0, byteHours(1, hours)],
+              },
+              {
+                metric: { datname: 'app-a_dev' },
+                value: [0, byteHours(1, hours)],
               },
               {
                 metric: { datname: 'app-b_dev' },
@@ -459,6 +464,55 @@ describe('createCostPerAppSource', () => {
       december.startEpochSeconds + 24 * HOUR,
     );
     expect(report.databaseServer).not.toBeNull();
+  });
+
+  it('measures sizes over the hours that have passed, one point per hour', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+    const sizeAsks: URLSearchParams[] = [];
+    const answer = fakeGetter();
+    const getter: JsonGetter = async (url, source) => {
+      const params = new URL(url).searchParams;
+      if (params.get('query')?.includes('pg_database_size_bytes')) {
+        sizeAsks.push(params);
+      }
+      return answer(url, source);
+    };
+    const december = monthWindow('2026-12');
+
+    await createCostPerAppSource(
+      { ...depsWith(send), now: () => Date.UTC(2026, 11, 1, 1, 1) },
+      getter,
+    ).getReport('2026-12');
+
+    expect(Number(sizeAsks[0].get('time'))).toBe(
+      december.startEpochSeconds + HOUR,
+    );
+    expect(sizeAsks[0].get('query')).toBe(
+      databaseSizeQuery(['dev'], '', `${HOUR - 1}s`),
+    );
+  });
+
+  it('keeps an app whose name is also an object property', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+    const getter: JsonGetter = async (url, source) => {
+      const parsed = new URL(url);
+      if (
+        parsed.pathname.endsWith('/allocation/compute') &&
+        parsed.searchParams.get('aggregate') !== 'namespace'
+      ) {
+        return { data: [{ 'constructor-dev/constructor': { totalCost: 20 } }] };
+      }
+      return fakeGetter()(url, source);
+    };
+
+    const report = await createCostPerAppSource(
+      depsWith(send),
+      getter,
+    ).getReport(MONTH);
+
+    expect(
+      report.rows.find(row => row.app === 'constructor')?.amounts.clusterDirect,
+    ).toEqual({ status: 'ok', amount: toMicros(20) });
   });
 
   it('keeps the database line unavailable when fewer than 90% of the hours have load samples', async () => {
@@ -644,8 +698,12 @@ describe('createCostPerAppSource', () => {
     await createCostPerAppSource(depsWith(send), getter).getReport(MONTH);
 
     expect(queries).toContain(databaseLoadQuery(''));
-    expect(queries).toContain(databaseSizeQuery(['dev'], '', '30d'));
-    expect(queries).toContain(volumeBytesQuery('efs-apps', '30d'));
+    expect(queries).toContain(
+      databaseSizeQuery(['dev'], '', `${30 * 24 * HOUR - 1}s`),
+    );
+    expect(queries).toContain(
+      volumeBytesQuery('efs-apps', `${30 * 24 * HOUR - 1}s`),
+    );
   });
 
   it('answers with the source that failed when the bill cannot be read', async () => {
@@ -690,16 +748,16 @@ describe('databaseLoadQuery', () => {
 
 describe('volumeBytesQuery', () => {
   it('reduces each claim to one series on both sides before the join, then counts the shared folder of a namespace once', () => {
-    expect(volumeBytesQuery('efs-apps', '30d')).toBe(
-      'sum_over_time((max by (namespace) (max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes) * on (namespace, persistentvolumeclaim) group_left() max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="efs-apps"})))[30d:1h])',
+    expect(volumeBytesQuery('efs-apps', '2591999s')).toBe(
+      'sum_over_time((max by (namespace) (max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes) * on (namespace, persistentvolumeclaim) group_left() max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="efs-apps"})))[2591999s:1h])',
     );
   });
 });
 
 describe('databaseSizeQuery', () => {
-  it('adds up the hourly size of each app database over the month, so a database held for a day weighs a day', () => {
-    expect(databaseSizeQuery(['dev'], 'job="pg"', '30d')).toBe(
-      'sum_over_time((max by (datname) (pg_database_size_bytes{datname=~"^[a-z][a-z0-9-]{1,32}[a-z0-9]_(dev)$", job="pg"}))[30d:1h])',
+  it('adds up each series hour by hour, each hour averaging its own samples, so a database held for a day weighs a day', () => {
+    expect(databaseSizeQuery(['dev'], 'job="pg"', '2591999s')).toBe(
+      'sum_over_time(avg_over_time(pg_database_size_bytes{datname=~"^[a-z][a-z0-9-]{1,32}[a-z0-9]_(dev)$", job="pg"}[1h])[2591999s:1h])',
     );
   });
 });

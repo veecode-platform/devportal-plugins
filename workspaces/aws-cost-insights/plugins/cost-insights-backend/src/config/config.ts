@@ -101,7 +101,9 @@ function readStorageClass(name: string): string {
   return name;
 }
 
-const MATCHER = '[a-zA-Z_][a-zA-Z0-9_]*\\s*(=|!=|=~|!~)\\s*"([^"\\\\]|\\\\.)*"';
+// A value escapes only a backslash or a quote; PromQL refuses \. and the like.
+const MATCHER =
+  '[a-zA-Z_][a-zA-Z0-9_]*\\s*(=|!=|=~|!~)\\s*"([^"\\\\]|\\\\[\\\\"])*"';
 const LABEL_MATCHER_LIST = new RegExp(`^${MATCHER}(\\s*,\\s*${MATCHER})*$`);
 
 function readDatabaseMetricSelector(value: string | undefined): string {
