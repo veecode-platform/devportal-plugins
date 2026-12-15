@@ -1,5 +1,10 @@
 import { Component, ReactNode } from 'react';
-import { Content, EmptyState, Page, Progress } from '@backstage/core-components';
+import {
+  Content,
+  EmptyState,
+  Page,
+  Progress,
+} from '@backstage/core-components';
 import { ScalprumComponent } from '@scalprum/react-core';
 
 /**
@@ -29,11 +34,11 @@ class AdoptionInsightsBoundary extends Component<
   { children: ReactNode },
   { failed: boolean }
 > {
-  state = { failed: false };
-
   static getDerivedStateFromError() {
     return { failed: true };
   }
+
+  state = { failed: false };
 
   render() {
     return this.state.failed ? <NotAvailable /> : this.props.children;

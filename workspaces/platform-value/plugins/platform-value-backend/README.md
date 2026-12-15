@@ -1,6 +1,83 @@
-# platform-value
+# platform-value backend
 
-This plugin backend was templated using the Backstage CLI. You should replace this text with a description of your plugin backend.
+The backend of the `platform-value` plugin. It collects daily readings of what the platform saves and who uses it, stores them in the plugin database, and serves them to the frontend.
+
+## What it collects
+
+The scheduled task `platform-value:collect` runs once a day by default. Each run recomputes the last `lookbackDays` days. The first run reads `backfillDays` days.
+
+- **Template runs** come from the scaffolder. Each run keeps its creator, status, duration, and the estimate that its template declares.
+- **Query measures** come from a Prometheus-compatible API or from Loki. Each measure is one query that returns one number, evaluated at the end of each day.
+
+A run adds time saved when it completed, its creator is not excluded, and its template has a valid estimate. The estimate is frozen the first time the run counts. A later change to the template does not change past runs.
+
+A value that could not be collected is reported as `no-data` or `error`. It is never reported as zero.
+
+## Configuration
+
+The keys and their types are in [config.d.ts](config.d.ts). Every key lives under `platformValue`:
+
+| Key                                  | Default        | Meaning                                                                                  |
+| ------------------------------------ | -------------- | ---------------------------------------------------------------------------------------- |
+| `timeZone`                           | `UTC`          | The IANA time zone that decides which day a run or reading belongs to.                   |
+| `lookbackDays`                       | `7`            | Days recomputed on every run.                                                            |
+| `backfillDays`                       | `90`           | Days collected on the first run.                                                         |
+| `schedule`                           | every 24 hours | When the collection runs.                                                                |
+| `timeSaved.excludedUsers`            | none           | Entity refs whose runs never count.                                                      |
+| `timeSaved.excludedGroups`           | none           | Runs started by members of these groups never count.                                     |
+| `sources.prometheus`, `sources.loki` | not set        | Base URL and optional headers of each query source.                                      |
+| `measures`                           | none           | Query measures: `id`, `title`, `category`, `unit`, `source`, `query`, and `aggregation`. |
+| `headlines`                          | see below      | The measure each category card shows.                                                    |
+
+The defaults for `headlines` are `time-saved` for time saved, `template-runs` for queue avoided, and the first configured measure of each of the other two categories. Override a category by naming a built-in or configured measure.
+
+```yaml
+platformValue:
+  timeZone: America/Sao_Paulo
+  timeSaved:
+    excludedGroups: [group:default/platform-admins]
+  sources:
+    prometheus:
+      baseUrl: https://prometheus.example.com
+  measures:
+    - id: ingress-requests
+      title: Requests served
+      category: queue-avoided
+      unit: count
+      source: prometheus
+      query: sum(increase(http_requests_total[1d]))
+```
+
+A measure whose `source` is not configured reports `no-data` with the reason `source not configured`.
+
+## Template annotations
+
+- `veecode.io/time-saved` holds the estimated time one run saves, as an ISO 8601 duration. For example, `PT45H` means 45 hours. A value that is not a positive duration adds no time saved.
+- `veecode.io/time-saved-source` names where the estimate came from and who owns it. The run stores it as written.
+
+The plugin does not read `backstage.io/time-saved`, so Adoption Insights does not show a second, differently counted figure.
+
+## Endpoints
+
+All routes sit under `/api/platform-value`. Every route except `/health` requires a signed-in user with the `platform-value.read` permission. A denied user gets `403`. A request without credentials gets `401`.
+
+| Method and path                   | Response                                                       |
+| --------------------------------- | -------------------------------------------------------------- |
+| `GET /health`                     | `{ "status": "ok" }`. No credentials needed.                   |
+| `GET /summary?days=N`             | The period, the headline measures, and each source's status.   |
+| `GET /measures/:id/series?days=N` | One measure, one point per day.                                |
+| `GET /time-saved?days=N`          | Total hours, templates ranked by hours, and runs newest first. |
+| `POST /collect`                   | Starts a collection now and answers `202`.                     |
+
+`days` takes an integer from 1 to 366. The default is 28. Any other value returns `400`.
+
+## Permission
+
+`platform-value.read`, exported as `platformValueReadPermission` from `@veecode-platform/backstage-plugin-platform-value-common`.
+
+## Storage
+
+The migration `migrations/20261215000000_init.js` creates three tables: `platform_value_template_run`, `platform_value_daily_reading`, and `platform_value_source_status`. The plugin runs migrations at startup unless the database service skips them.
 
 ## Installation
 
@@ -23,8 +100,4 @@ backend.add(
 
 ## Development
 
-This plugin backend can be started in a standalone mode from directly in this
-package with `yarn start`. It is a limited setup that is most convenient when
-developing the plugin backend itself.
-
-If you want to run the entire project, including the frontend, run `yarn start` from the root directory.
+From this folder, `yarn test` runs the unit tests and `yarn lint` lints the package. `yarn start` runs the standalone development backend.

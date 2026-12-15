@@ -1,0 +1,19 @@
+# A team whose template runs never count as time saved: the people who build
+# the platform run its templates to test them.
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform-team
+  title: Platform team
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: User
+metadata:
+  name: alice
+spec:
+  profile:
+    displayName: Alice
+  memberOf: [platform-team]

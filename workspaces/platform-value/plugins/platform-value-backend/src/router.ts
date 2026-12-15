@@ -1,53 +1,91 @@
-import { HttpAuthService } from '@backstage/backend-plugin-api';
-import { InputError } from '@backstage/errors';
-import { z } from 'zod/v3';
+import {
+  HttpAuthService,
+  LoggerService,
+  PermissionsService,
+} from '@backstage/backend-plugin-api';
+import { InputError, NotAllowedError } from '@backstage/errors';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import express from 'express';
 import Router from 'express-promise-router';
-import { todoListServiceRef } from './services/TodoListService';
+import { z } from 'zod/v3';
+import { platformValueReadPermission } from '@veecode-platform/backstage-plugin-platform-value-common';
+import { PlatformValueService } from './service/PlatformValueService';
+
+const DEFAULT_DAYS = 28;
+const MAX_DAYS = 366;
+
+const daysSchema = z
+  .string()
+  .regex(/^\d+$/)
+  .transform(Number)
+  .refine(days => days >= 1 && days <= MAX_DAYS);
+
+export type RouterService = Pick<
+  PlatformValueService,
+  'getSummary' | 'getSeries' | 'getTimeSaved' | 'triggerCollection'
+>;
+
+export interface RouterOptions {
+  httpAuth: HttpAuthService;
+  permissions: PermissionsService;
+  service: RouterService;
+  logger: LoggerService;
+}
+
+function readDays(value: unknown): number {
+  if (value === undefined) {
+    return DEFAULT_DAYS;
+  }
+  const parsed = daysSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new InputError(`days must be a whole number from 1 to ${MAX_DAYS}`);
+  }
+  return parsed.data;
+}
 
 export async function createRouter({
   httpAuth,
-  todoList,
-}: {
-  httpAuth: HttpAuthService;
-  todoList: typeof todoListServiceRef.T;
-}): Promise<express.Router> {
+  permissions,
+  service,
+  logger,
+}: RouterOptions): Promise<express.Router> {
   const router = Router();
   router.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
   router.use(express.json());
 
-  // TEMPLATE NOTE:
-  // Zod is a powerful library for data validation and recommended in particular
-  // for user-defined schemas. In this case we use it for input validation too.
-  //
-  // If you want to define a schema for your API we recommend using Backstage's
-  // OpenAPI tooling: https://backstage.io/docs/next/openapi/01-getting-started
-  const todoSchema = z.object({
-    title: z.string(),
-    entityRef: z.string().optional(),
-  });
-
-  router.post('/todos', async (req, res) => {
-    const parsed = todoSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw new InputError(parsed.error.toString());
+  async function requireRead(req: express.Request): Promise<void> {
+    const credentials = await httpAuth.credentials(req, { allow: ['user'] });
+    const [decision] = await permissions.authorize(
+      [{ permission: platformValueReadPermission }],
+      { credentials },
+    );
+    if (decision.result !== AuthorizeResult.ALLOW) {
+      throw new NotAllowedError();
     }
+  }
 
-    const result = await todoList.createTodo(parsed.data, {
-      credentials: await httpAuth.credentials(req, { allow: ['user'] }),
-    });
-
-    res.status(201).json(result);
+  router.get('/summary', async (req, res) => {
+    await requireRead(req);
+    res.json(await service.getSummary(readDays(req.query.days)));
   });
 
-  router.get('/todos', async (_req, res) => {
-    res.json(await todoList.listTodos());
+  router.get('/measures/:id/series', async (req, res) => {
+    await requireRead(req);
+    res.json(await service.getSeries(req.params.id, readDays(req.query.days)));
   });
 
-  router.get('/todos/:id', async (req, res) => {
-    res.json(await todoList.getTodo({ id: req.params.id }));
+  router.get('/time-saved', async (req, res) => {
+    await requireRead(req);
+    res.json(await service.getTimeSaved(readDays(req.query.days)));
+  });
+
+  router.post('/collect', async (req, res) => {
+    await requireRead(req);
+    logger.info('Platform value collection requested');
+    await service.triggerCollection();
+    res.status(202).json({ status: 'accepted' });
   });
 
   return router;

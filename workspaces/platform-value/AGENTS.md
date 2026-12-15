@@ -12,9 +12,11 @@ Run commands from `workspaces/platform-value/`.
 
 ## Layout
 
-`plugins/platform-value` contains the `frontend-plugin` product package. The role-sized
-harness is `packages/app plus Playwright`. Product code stays under `plugins/`; the
-harness contains only wiring, fixtures and verification code.
+`plugins/platform-value` is the frontend plugin, `plugins/platform-value-backend` the
+backend plugin and `plugins/platform-value-common` their shared types and permission.
+The harness is `packages/app`, `packages/backend` and Playwright. Product code stays
+under `plugins/`; the harness contains only wiring, fixtures and verification code.
+`examples/` holds the catalog fixtures the proof 2 configuration registers.
 
 ## Architecture
 
@@ -25,7 +27,10 @@ until it is registered through the export overlay. Keep workspace-only decisions
 ## How to test
 
 Use the [four proofs and official flow](../../CONTRIBUTING.md#the-four-proofs-and-the-official-test-flow).
-For this `frontend-plugin`, proof 1 is `yarn test:all and the Playwright suite`; proof 2 is `the exported route renders in devportal-local`.
+Proof 1 is `yarn tsc:full`, `yarn test:all` and the Playwright suite. Proof 2 is the
+exported pair in `devportal-local`: Administration > Adoption Insights opens one page
+whose Adoption tab shows Red Hat's page and whose Value tab shows readings from runs of
+the example templates.
 The Playwright configuration follows the upstream `PLAYWRIGHT_URL` convention:
 without it, the workspace starts its own Backstage environment; with it, no
 server is started and the tests target the supplied portal URL.

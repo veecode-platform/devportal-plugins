@@ -1,0 +1,44 @@
+# Example template with a time saved estimate. Each completed run by someone
+# outside the excluded groups counts 6 hours. Tick "Make this run fail" to see
+# a failed run, which does not count.
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: sandbox-environment
+  title: Create a sandbox environment
+  description: Example template that waits a few seconds and finishes.
+  annotations:
+    veecode.io/time-saved: PT6H
+    veecode.io/time-saved-source: Example value; replace it with the time the manual request used to take.
+spec:
+  owner: group:default/platform-team
+  type: service
+  parameters:
+    - title: Environment
+      required: [name]
+      properties:
+        name:
+          title: Name
+          type: string
+          default: sandbox
+        fail:
+          title: Make this run fail
+          type: boolean
+          default: false
+  steps:
+    - id: plan
+      name: Plan the environment
+      action: debug:log
+      input:
+        message: Planning the environment ${{ parameters.name }}
+    - id: create
+      name: Create the environment
+      action: debug:wait
+      input:
+        seconds: 3
+    - id: fail
+      name: Fail on request
+      if: ${{ parameters.fail }}
+      action: catalog:fetch
+      input:
+        entityRef: component:default/this-entity-does-not-exist

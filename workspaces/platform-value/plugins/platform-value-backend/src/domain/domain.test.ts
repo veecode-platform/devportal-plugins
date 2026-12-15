@@ -56,7 +56,11 @@ describe('countRun', () => {
 
   it('counts a completed run by someone outside the excluded set', () => {
     expect(
-      countRun({ status: 'completed', createdBy: 'user:default/ana' }, 45, excluded),
+      countRun(
+        { status: 'completed', createdBy: 'user:default/ana' },
+        45,
+        excluded,
+      ),
     ).toEqual({ counted: true, estimateHours: 45 });
   });
 

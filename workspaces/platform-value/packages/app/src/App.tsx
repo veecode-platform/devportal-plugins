@@ -8,7 +8,7 @@ const app = createApp();
 
 const routes = (
   <FlatRoutes>
-    <Route path="/platform-value" element={<PlatformValuePage />} />
+    <Route path="/adoption-insights" element={<PlatformValuePage />} />
   </FlatRoutes>
 );
 

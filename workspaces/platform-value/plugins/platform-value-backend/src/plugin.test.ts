@@ -1,129 +1,80 @@
 import {
   mockCredentials,
+  mockServices,
   startTestBackend,
+  TestDatabases,
 } from '@backstage/backend-test-utils';
-import { createServiceFactory } from '@backstage/backend-plugin-api';
-import { todoListServiceRef } from './services/TodoListService';
-import { platformValuePlugin } from './plugin';
-import request from 'supertest';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
-import {
-  ConflictError,
-  AuthenticationError,
-  NotAllowedError,
-} from '@backstage/errors';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
+import request from 'supertest';
+import { platformValuePlugin } from './plugin';
 
-// TEMPLATE NOTE:
-// Plugin tests are integration tests for your plugin, ensuring that all pieces
-// work together end-to-end. You can still mock injected backend services
-// however, just like anyone who installs your plugin might replace the
-// services with their own implementations.
-describe('plugin', () => {
-  it('should create and read TODO items', async () => {
-    const { server } = await startTestBackend({
-      features: [platformValuePlugin],
-    });
+const databases = TestDatabases.create({ ids: ['SQLITE_3'] });
 
-    await request(server).get('/api/platform-value/todos').expect(200, {
-      items: [],
-    });
+async function startPlatformValue() {
+  return startTestBackend({
+    features: [
+      platformValuePlugin,
+      mockServices.database.factory({
+        knex: await databases.init('SQLITE_3'),
+      }),
+      catalogServiceMock.factory(),
+      mockServices.discovery.factory(),
+      mockServices.permissions.factory({ result: AuthorizeResult.ALLOW }),
+      mockServices.scheduler.factory({ skipTaskRunOnStartup: true }),
+    ],
+  });
+}
 
-    const createRes = await request(server)
-      .post('/api/platform-value/todos')
-      .send({ title: 'My Todo' });
+describe('platform value plugin', () => {
+  it('answers the health check without credentials', async () => {
+    const { server } = await startPlatformValue();
 
-    expect(createRes.status).toBe(201);
-    expect(createRes.body).toEqual({
-      id: expect.any(String),
-      title: 'My Todo',
-      createdBy: mockCredentials.user().principal.userEntityRef,
-      createdAt: expect.any(String),
-    });
+    const response = await request(server)
+      .get('/api/platform-value/health')
+      .set('Authorization', mockCredentials.none.header());
 
-    const createdTodoItem = createRes.body;
-
-    await request(server)
-      .get('/api/platform-value/todos')
-      .expect(200, {
-        items: [createdTodoItem],
-      });
-
-    await request(server)
-      .get(`/api/platform-value/todos/${createdTodoItem.id}`)
-      .expect(200, createdTodoItem);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'ok' });
   });
 
-  it('should create TODO item with catalog information', async () => {
-    const { server } = await startTestBackend({
-      features: [
-        platformValuePlugin,
-        catalogServiceMock.factory({
-          entities: [
-            {
-              apiVersion: 'backstage.io/v1alpha1',
-              kind: 'Component',
-              metadata: {
-                name: 'my-component',
-                namespace: 'default',
-                title: 'My Component',
-              },
-              spec: {
-                type: 'service',
-                owner: 'me',
-              },
-            },
-          ],
-        }),
-      ],
-    });
+  it('refuses an unauthenticated summary request', async () => {
+    const { server } = await startPlatformValue();
 
-    const createRes = await request(server)
-      .post('/api/platform-value/todos')
-      .send({ title: 'My Todo', entityRef: 'component:default/my-component' });
+    const response = await request(server)
+      .get('/api/platform-value/summary')
+      .set('Authorization', mockCredentials.none.header());
 
-    expect(createRes.status).toBe(201);
-    expect(createRes.body).toEqual({
-      id: expect.any(String),
-      title: '[My Component] My Todo',
-      createdBy: mockCredentials.user().principal.userEntityRef,
-      createdAt: expect.any(String),
+    expect(response.status).toBe(401);
+  });
+
+  it('serves a summary from the migrated store, with no time saved before the first collection', async () => {
+    const { server } = await startPlatformValue();
+
+    const response = await request(server).get(
+      '/api/platform-value/summary?days=7',
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.timeZone).toBe('UTC');
+    expect(
+      response.body.sources.map((source: { id: string }) => source.id),
+    ).toEqual(['scaffolder', 'prometheus', 'loki']);
+    expect(
+      response.body.measures.find(
+        (measure: { id: string }) => measure.id === 'time-saved',
+      ),
+    ).toMatchObject({
+      reading: { status: 'no-data', reason: 'not collected yet' },
+      daysWithData: 0,
     });
   });
 
-  it('should forward errors from the TodoListService', async () => {
-    const { server } = await startTestBackend({
-      features: [
-        platformValuePlugin,
-        createServiceFactory({
-          service: todoListServiceRef,
-          deps: {},
-          factory: () => ({
-            createTodo: jest.fn().mockRejectedValue(new ConflictError()),
-            listTodos: jest.fn().mockRejectedValue(new AuthenticationError()),
-            getTodo: jest.fn().mockRejectedValue(new NotAllowedError()),
-          }),
-        }),
-      ],
-    });
+  it('accepts a request to collect now', async () => {
+    const { server } = await startPlatformValue();
 
-    const createRes = await request(server)
-      .post('/api/platform-value/todos')
-      .send({ title: 'My Todo', entityRef: 'component:default/my-component' });
-    expect(createRes.status).toBe(409);
-    expect(createRes.body).toMatchObject({
-      error: { name: 'ConflictError' },
-    });
+    const response = await request(server).post('/api/platform-value/collect');
 
-    const listRes = await request(server).get('/api/platform-value/todos');
-    expect(listRes.status).toBe(401);
-    expect(listRes.body).toMatchObject({
-      error: { name: 'AuthenticationError' },
-    });
-
-    const getRes = await request(server).get('/api/platform-value/todos/123');
-    expect(getRes.status).toBe(403);
-    expect(getRes.body).toMatchObject({
-      error: { name: 'NotAllowedError' },
-    });
+    expect(response.status).toBe(202);
   });
 });

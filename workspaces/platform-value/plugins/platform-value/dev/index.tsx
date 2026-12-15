@@ -5,7 +5,7 @@ createDevApp()
   .registerPlugin(platformValuePlugin)
   .addPage({
     element: <PlatformValuePage />,
-    title: 'Root Page',
-    path: '/platform-value',
+    title: 'Adoption Insights',
+    path: '/adoption-insights',
   })
   .render();

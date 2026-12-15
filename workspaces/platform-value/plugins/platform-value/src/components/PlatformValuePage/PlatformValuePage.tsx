@@ -13,17 +13,22 @@ import { ValueTab } from '../ValueTab';
 const VALUE_PATH = 'value';
 
 const useStyles = makeStyles({
+  // The host lays pages out in a flex column and gives every <main> a fixed
+  // viewport-based height. Flex sizing with a zero basis ignores that height,
+  // so the page and each tab's Page fit under the global header and the tabs.
   root: {
     display: 'flex',
     flexDirection: 'column',
+    flex: '1 1 0',
+    minHeight: 0,
     height: '100vh',
   },
   content: {
-    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    flex: '1 1 0',
     minHeight: 0,
-    // Each tab renders a Backstage Page, which sizes itself to the viewport;
-    // inside this layout it must fill the space left under the tab bar.
-    '& > *': { height: '100%' },
+    '& > *': { flex: '1 1 0', minHeight: 0 },
   },
 });
 

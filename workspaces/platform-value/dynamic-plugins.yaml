@@ -5,6 +5,32 @@
 plugins:
   - package: ./dynamic-plugins-src/veecode-platform-backstage-plugin-platform-value-backend-dynamic
     disabled: false
+    pluginConfig:
+      catalog:
+        locations:
+          - type: file
+            target: /opt/app-root/src/examples/entities/org.yaml
+            rules:
+              - allow: [Group, User]
+          - type: file
+            target: /opt/app-root/src/examples/templates/sandbox-environment.yaml
+            rules:
+              - allow: [Template]
+          - type: file
+            target: /opt/app-root/src/examples/templates/api-docs.yaml
+            rules:
+              - allow: [Template]
+      platformValue:
+        timeZone: America/Sao_Paulo
+        # Collect often so local runs show up within minutes; a portal in use
+        # collects once a day.
+        schedule:
+          frequency: { minutes: 2 }
+          timeout: { minutes: 5 }
+          initialDelay: { seconds: 20 }
+        timeSaved:
+          excludedGroups:
+            - group:default/platform-team
   - package: ./dynamic-plugins-src/veecode-platform-backstage-plugin-platform-value
     disabled: false
     pluginConfig:

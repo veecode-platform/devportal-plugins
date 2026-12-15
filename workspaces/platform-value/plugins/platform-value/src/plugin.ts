@@ -1,8 +1,12 @@
 import {
+  createApiFactory,
   createPlugin,
   createRoutableExtension,
+  discoveryApiRef,
+  fetchApiRef,
 } from '@backstage/core-plugin-api';
 
+import { platformValueApiRef, PlatformValueClient } from './api';
 import { rootRouteRef } from './routes';
 
 export const platformValuePlugin = createPlugin({
@@ -10,6 +14,14 @@ export const platformValuePlugin = createPlugin({
   routes: {
     root: rootRouteRef,
   },
+  apis: [
+    createApiFactory({
+      api: platformValueApiRef,
+      deps: { discoveryApi: discoveryApiRef, fetchApi: fetchApiRef },
+      factory: ({ discoveryApi, fetchApi }) =>
+        new PlatformValueClient({ discoveryApi, fetchApi }),
+    }),
+  ],
 });
 
 export const PlatformValuePage = platformValuePlugin.provide(

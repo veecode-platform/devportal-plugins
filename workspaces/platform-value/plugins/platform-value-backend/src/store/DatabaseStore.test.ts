@@ -1,0 +1,211 @@
+import { TestDatabases } from '@backstage/backend-test-utils';
+import { CollectedRun } from '../collectors/types';
+import { DatabaseStore } from './DatabaseStore';
+
+const databases = TestDatabases.create({ ids: ['SQLITE_3'] });
+
+const period = { from: '2026-12-05', to: '2026-12-15' };
+
+async function createStore(): Promise<DatabaseStore> {
+  const client = await databases.init('SQLITE_3');
+  return DatabaseStore.create({ database: { getClient: async () => client } });
+}
+
+function run(overrides: Partial<CollectedRun> = {}): CollectedRun {
+  return {
+    taskId: 'task-1',
+    day: '2026-12-10',
+    templateRef: 'template:default/new-service',
+    templateTitle: 'New service',
+    createdBy: 'user:default/ana',
+    status: 'completed',
+    createdAt: '2026-12-10T10:00:00.000Z',
+    completedAt: '2026-12-10T10:30:00.000Z',
+    durationMinutes: 30,
+    counting: { counted: true, estimateHours: 45 },
+    estimateSource: 'template annotation',
+    ...overrides,
+  };
+}
+
+describe('DatabaseStore', () => {
+  it('overwrites a run with the same task id instead of adding a second row', async () => {
+    const store = await createStore();
+
+    await store.upsertRuns(
+      [
+        run({
+          status: 'processing',
+          counting: { counted: false, reason: 'not-completed' },
+        }),
+      ],
+      '2026-12-10T11:00:00.000Z',
+    );
+    await store.upsertRuns([run()], '2026-12-11T09:00:00.000Z');
+
+    const runs = await store.getRuns(period);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({
+      status: 'completed',
+      counting: { counted: true, estimateHours: 45 },
+    });
+  });
+
+  it('returns only the runs whose local day falls inside the period, oldest first', async () => {
+    const store = await createStore();
+    await store.upsertRuns(
+      [
+        run({
+          taskId: 'late',
+          day: '2026-12-20',
+          createdAt: '2026-12-20T08:00:00.000Z',
+        }),
+        run({
+          taskId: 'second',
+          day: '2026-12-10',
+          createdAt: '2026-12-10T12:00:00.000Z',
+        }),
+        run({
+          taskId: 'first',
+          day: '2026-12-10',
+          createdAt: '2026-12-10T09:00:00.000Z',
+        }),
+        run({
+          taskId: 'early',
+          day: '2026-12-01',
+          createdAt: '2026-12-01T08:00:00.000Z',
+        }),
+      ],
+      '2026-12-15T00:00:00.000Z',
+    );
+
+    const runs = await store.getRuns(period);
+
+    expect(runs.map(item => item.taskId)).toEqual(['first', 'second']);
+  });
+
+  it('round-trips the counting of counted and not counted runs', async () => {
+    const store = await createStore();
+    const excluded = run({
+      taskId: 'by-admin',
+      createdBy: 'user:default/platform-admin',
+      counting: { counted: false, reason: 'excluded-user' },
+      estimateSource: undefined,
+    });
+    await store.upsertRuns([run(), excluded], '2026-12-15T00:00:00.000Z');
+
+    const runs = await store.getRuns(period);
+
+    expect(runs.find(item => item.taskId === 'task-1')).toEqual(run());
+    expect(runs.find(item => item.taskId === 'by-admin')?.counting).toEqual({
+      counted: false,
+      reason: 'excluded-user',
+    });
+  });
+
+  it('exposes the frozen estimate of counted runs to the collector', async () => {
+    const store = await createStore();
+    await store.upsertRuns(
+      [
+        run(),
+        run({
+          taskId: 'pending',
+          status: 'processing',
+          completedAt: undefined,
+          durationMinutes: undefined,
+          counting: { counted: false, reason: 'not-completed' },
+          estimateSource: undefined,
+        }),
+      ],
+      '2026-12-15T00:00:00.000Z',
+    );
+
+    const known = await store.getKnownRuns(period);
+
+    expect(known.get('task-1')).toEqual({
+      status: 'completed',
+      completedAt: '2026-12-10T10:30:00.000Z',
+      estimateHours: 45,
+      estimateSource: 'template annotation',
+    });
+    expect(known.get('pending')).toEqual({
+      status: 'processing',
+      completedAt: undefined,
+      estimateHours: undefined,
+      estimateSource: undefined,
+    });
+    expect(await store.hasRuns()).toBe(true);
+  });
+
+  it('round-trips ok, no-data and error readings and keeps them per measure', async () => {
+    const store = await createStore();
+    expect(await store.hasReadings('prom-requests')).toBe(false);
+
+    await store.upsertReadings(
+      'prom-requests',
+      [
+        { day: '2026-12-10', reading: { status: 'ok', value: 12.5 } },
+        {
+          day: '2026-12-11',
+          reading: { status: 'no-data', reason: 'series is empty' },
+        },
+        {
+          day: '2026-12-12',
+          reading: { status: 'error', message: 'timeout after 30s' },
+        },
+      ],
+      '2026-12-13T00:00:00.000Z',
+    );
+    await store.upsertReadings(
+      'other-measure',
+      [{ day: '2026-12-10', reading: { status: 'ok', value: 1 } }],
+      '2026-12-13T00:00:00.000Z',
+    );
+
+    expect(await store.hasReadings('prom-requests')).toBe(true);
+    expect(await store.getReadings('prom-requests', period)).toEqual([
+      { day: '2026-12-10', reading: { status: 'ok', value: 12.5 } },
+      {
+        day: '2026-12-11',
+        reading: { status: 'no-data', reason: 'series is empty' },
+      },
+      {
+        day: '2026-12-12',
+        reading: { status: 'error', message: 'timeout after 30s' },
+      },
+    ]);
+  });
+
+  it('keeps the last success when a later run fails, and clears the error after a success', async () => {
+    const store = await createStore();
+    expect((await store.getSourceStatuses()).get('scaffolder')).toBeUndefined();
+
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: true },
+      '2026-12-14T06:00:00.000Z',
+    );
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: false, error: 'catalog unreachable' },
+      '2026-12-15T06:00:00.000Z',
+    );
+
+    expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
+      lastRunAt: '2026-12-15T06:00:00.000Z',
+      lastSuccessAt: '2026-12-14T06:00:00.000Z',
+      lastError: 'catalog unreachable',
+    });
+
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: true },
+      '2026-12-16T06:00:00.000Z',
+    );
+
+    expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
+      lastRunAt: '2026-12-16T06:00:00.000Z',
+      lastSuccessAt: '2026-12-16T06:00:00.000Z',
+    });
+  });
+});
