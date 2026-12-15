@@ -80,21 +80,56 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     expect(response.body.app).toBe('app-a');
     expect(response.body.month).toBe('2026-11');
     expect(response.body.currency).toBe('USD');
-    expect(
-      Object.fromEntries(
-        response.body.lines.map((line: { key: string; amount: number }) => [
-          line.key,
-          line.amount,
-        ]),
-      ),
-    ).toEqual({
-      clusterDirect: 10,
-      idle: 4,
-      platformServices: 2,
-      database: 7,
-      files: 0.5,
-      sharedAws: 1.5,
-    });
+    expect(response.body.lines).toEqual([
+      {
+        key: 'clusterDirect',
+        label: 'Cluster direto',
+        source: 'opencost',
+        split: 'direct',
+        status: 'ok',
+        amount: 10,
+      },
+      {
+        key: 'idle',
+        label: 'Ociosidade do cluster',
+        source: 'opencost',
+        split: 'weight',
+        status: 'ok',
+        amount: 4,
+      },
+      {
+        key: 'platformServices',
+        label: 'Serviços da plataforma no cluster',
+        source: 'opencost',
+        split: 'weight',
+        status: 'ok',
+        amount: 2,
+      },
+      {
+        key: 'database',
+        label: 'Banco',
+        source: 'aws-bill',
+        split: 'usage',
+        status: 'ok',
+        amount: 7,
+      },
+      {
+        key: 'files',
+        label: 'Arquivos',
+        source: 'aws-bill',
+        split: 'usage',
+        status: 'ok',
+        amount: 0.5,
+      },
+      {
+        key: 'sharedAws',
+        label: 'Resto compartilhado da AWS',
+        source: 'aws-bill',
+        split: 'weight',
+        status: 'ok',
+        amount: 1.5,
+      },
+    ]);
     expect(response.body.databaseAndFiles).toBe(7.5);
     expect(response.body.total).toBe(25);
     expect(response.body.database).toEqual({
@@ -109,36 +144,47 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     expect(JSON.stringify(response.body)).not.toContain('app-b');
   });
 
-  it.each<[string, CostPerAppAccess | null]>([
-    ['a caller without the cost read permission', 'owner'],
-    ['a request the gate left without a decision', null],
-  ])(
-    'gives %s the app amounts and size, but no share or sessions of the server',
-    async (_name, access) => {
-      const response = await request(
-        appWith(fixtureSource, CATALOG, access),
-      ).get(`${APP_A}?month=2026-11`);
+  it('gives a caller without the cost read permission the app amounts and size, but no share or sessions of the server', async () => {
+    const response = await request(
+      appWith(fixtureSource, CATALOG, 'owner'),
+    ).get(`${APP_A}?month=2026-11`);
 
-      expect(response.status).toBe(200);
-      expect(response.body.database).toEqual({
-        server: 5,
-        idle: 0,
-        data: 2,
-        sizeBytes: 1_000_000_000,
-      });
-      expect(response.body.total).toBe(25);
-      expect(JSON.stringify(response.body)).not.toMatch(
-        /capacityShare|avgActiveSessions/,
-      );
-    },
-  );
+    expect(response.status).toBe(200);
+    expect(response.body.database).toEqual({
+      server: 5,
+      idle: 0,
+      data: 2,
+      sizeBytes: 1_000_000_000,
+    });
+    expect(JSON.stringify(response.body)).not.toMatch(
+      /capacityShare|avgActiveSessions/,
+    );
+    expect(response.body.total).toBe(25);
+  });
 
-  it('answers null totals when a line has no measurement', async () => {
-    const files = fixtureInputs().files;
+  it('answers the owner view when the gate left no decision', async () => {
+    const response = await request(appWith(fixtureSource, CATALOG, null)).get(
+      `${APP_A}?month=2026-11`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.database).not.toHaveProperty('capacityShare');
+    expect(response.body.database).not.toHaveProperty('avgActiveSessions');
+  });
+
+  it('answers a null database detail and server when the server is unmeasured', async () => {
     const unmeasured: CostPerAppSource = {
       getReport: async () =>
         buildCostPerApp(
-          fixtureInputs({ files: { ...files, available: false, weights: {} } }),
+          fixtureInputs({
+            database: {
+              instance: usd(20),
+              storage: usd(4),
+              server: null,
+              sizeBytes: {},
+              idleRule: 'platform',
+            },
+          }),
         ),
     };
 
@@ -147,12 +193,46 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(
-      response.body.lines.find((line: { key: string }) => line.key === 'files'),
-    ).toMatchObject({ status: 'unavailable', amount: null });
-    expect(response.body.databaseAndFiles).toBeNull();
-    expect(response.body.total).toBeNull();
+    expect(response.body.database).toBeNull();
+    expect(response.body.databaseServer).toBeNull();
+    expect(response.body.lines).toContainEqual(
+      expect.objectContaining({
+        key: 'database',
+        status: 'unavailable',
+        amount: null,
+      }),
+    );
   });
+
+  it.each(['full', 'owner'] as const)(
+    'answers null totals when a line has no measurement, in the %s view',
+    async access => {
+      const unmeasured: CostPerAppSource = {
+        getReport: async () =>
+          buildCostPerApp(
+            fixtureInputs({
+              files: {
+                available: false,
+                total: fixtureInputs().files.total,
+                weights: {},
+              },
+            }),
+          ),
+      };
+
+      const response = await request(appWith(unmeasured, CATALOG, access)).get(
+        `${APP_A}?month=2026-11`,
+      );
+
+      expect(response.status).toBe(200);
+      const files = response.body.lines.find(
+        (line: { key: string }) => line.key === 'files',
+      );
+      expect(files).toMatchObject({ status: 'unavailable', amount: null });
+      expect(response.body.databaseAndFiles).toBeNull();
+      expect(response.body.total).toBeNull();
+    },
+  );
 
   it('answers 404 for an app with no cost in the month', async () => {
     const response = await request(appWith(fixtureSource)).get(
@@ -172,6 +252,15 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     expect(response.status).toBe(404);
     expect(response.body.error).toBe('entidade não encontrada');
     expect(getReport).not.toHaveBeenCalled();
+  });
+
+  it('reads the app from the entity name, with the segments decoded', async () => {
+    const response = await request(appWith(fixtureSource)).get(
+      '/v1/cost-per-app/entity/default/Component/app%2Da?month=2026-11',
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.app).toBe('app-a');
   });
 });
 
@@ -210,15 +299,7 @@ describe('GET /v1/cost-per-app', () => {
     );
   });
 
-  it('answers 400 for an unknown sort', async () => {
-    const response = await request(appWith(fixtureSource)).get(
-      '/v1/cost-per-app?month=2026-11&sort=owner',
-    );
-
-    expect(response.status).toBe(400);
-  });
-
-  it('lists one row per app, with its database detail and not assigned', async () => {
+  it('lists one row per app, sorted by database plus files, with not assigned', async () => {
     const response = await request(appWith(fixtureSource)).get(
       '/v1/cost-per-app?month=2026-11&sort=databaseAndFiles',
     );
@@ -229,8 +310,16 @@ describe('GET /v1/cost-per-app', () => {
       'app-b',
       'app-a',
     ]);
-    expect(response.body.rows[0]).toMatchObject({
+    expect(response.body.rows[0]).toEqual({
       app: 'app-b',
+      amounts: {
+        clusterDirect: { status: 'ok', amount: 30 },
+        idle: { status: 'ok', amount: 12 },
+        platformServices: { status: 'ok', amount: 6 },
+        database: { status: 'ok', amount: 17 },
+        files: { status: 'ok', amount: 1.5 },
+        sharedAws: { status: 'ok', amount: 4.5 },
+      },
       database: {
         server: 15,
         idle: 0,
@@ -242,7 +331,18 @@ describe('GET /v1/cost-per-app', () => {
       databaseAndFiles: 18.5,
       total: 71,
     });
-    expect(response.body.unassigned.total).toBe(4);
+    expect(response.body.unassigned).toEqual({
+      amounts: {
+        clusterDirect: { status: 'unavailable', amount: null },
+        idle: { status: 'unavailable', amount: null },
+        platformServices: { status: 'unavailable', amount: null },
+        database: { status: 'ok', amount: 0 },
+        files: { status: 'ok', amount: 0 },
+        sharedAws: { status: 'ok', amount: 0 },
+      },
+      databaseAndFiles: 0,
+      total: 4,
+    });
     expect(response.body.databaseServer).toMatchObject({
       usedByApps: 20,
       unused: 0,
@@ -286,14 +386,35 @@ describe.each([
 
     expect(response.status).toBe(400);
   });
+
+  it('answers 400 for an unknown sort', async () => {
+    const response = await request(appWith(fixtureSource)).get(
+      '/v1/cost-per-app?month=2026-11&sort=owner',
+    );
+
+    expect(response.status).toBe(400);
+  });
 });
 
 describe('ownerRouteEntityRef', () => {
-  it('reads the entity of an owner route path below /v1, and ignores every other path', () => {
+  it('reads the entity of an owner route path below /v1, decoded', () => {
     expect(
       ownerRouteEntityRef('/cost-per-app/entity/default/component/app%20a'),
     ).toEqual({ namespace: 'default', kind: 'component', name: 'app a' });
+    expect(
+      ownerRouteEntityRef('/Cost-Per-App/entity/default/component/app-a/'),
+    ).toEqual({ namespace: 'default', kind: 'component', name: 'app-a' });
+  });
+
+  it('ignores every other path', () => {
     expect(ownerRouteEntityRef('/cost-per-app')).toBeUndefined();
+    expect(ownerRouteEntityRef('/cost-per-app/app-a')).toBeUndefined();
+    expect(
+      ownerRouteEntityRef('/entity/default/component/app-a/R2%2FP30D'),
+    ).toBeUndefined();
+    expect(
+      ownerRouteEntityRef('/cost-per-app/entity/default/component/a/extra'),
+    ).toBeUndefined();
     expect(
       ownerRouteEntityRef('/cost-per-app/entity/default/component/%E0%A4%A'),
     ).toBeUndefined();

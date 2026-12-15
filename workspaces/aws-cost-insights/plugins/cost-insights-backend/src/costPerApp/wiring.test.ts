@@ -44,6 +44,7 @@ async function billRequestWith(costExplorer: Record<string, string>) {
       sdkCredentialProvider: async () => ({
         accessKeyId: 'id',
         secretAccessKey: 'secret',
+        sessionToken: 'session',
       }),
     }),
   };
@@ -55,7 +56,12 @@ async function billRequestWith(costExplorer: Record<string, string>) {
   await source.getReport('2026-11').catch(() => undefined);
 
   const [call] = costExplorerMock.commandCalls(GetCostAndUsageCommand);
-  return { filter: call.args[0].input.Filter, credentialsManager };
+  const client = call.thisValue as CostExplorerClient;
+  return {
+    filter: call.args[0].input.Filter,
+    credentialsManager,
+    credentials: await client.config.credentials(),
+  };
 }
 
 describe('createCostPerAppSourceFromConfig', () => {
@@ -70,13 +76,17 @@ describe('createCostPerAppSourceFromConfig', () => {
   });
 
   it('calls Cost Explorer as the credentials account and splits the linked account bill', async () => {
-    const { filter, credentialsManager } = await billRequestWith({
+    const { filter, credentialsManager, credentials } = await billRequestWith({
       accountId: '111111111111',
       linkedAccountId: '222222222222',
     });
 
     expect(credentialsManager.getCredentialProvider).toHaveBeenCalledWith({
       accountId: '111111111111',
+    });
+    expect(credentials).toMatchObject({
+      accessKeyId: 'id',
+      sessionToken: 'session',
     });
     expect(filter).toEqual({
       Dimensions: { Key: 'LINKED_ACCOUNT', Values: ['222222222222'] },

@@ -249,42 +249,88 @@ describe('createRouter', () => {
     });
   });
 
-  it('caches a successful response and never an error', async () => {
-    const set = jest.fn().mockResolvedValue(undefined);
-    const cache = mockServices.cache.mock({
-      withOptions: jest.fn().mockReturnValue({
-        get: jest.fn().mockResolvedValue(undefined),
-        set,
-        delete: jest.fn().mockResolvedValue(undefined),
-      }),
-    });
-    mockCostInsightsAwsService.getOrgDailyCost.mockResolvedValue({
-      id: 'org',
-      aggregation: [],
-      change: { ratio: 0, amount: 0 },
-    } as any);
-    const app = await buildApp({
-      permissions: mockServices.permissions({ result: AuthorizeResult.ALLOW }),
-      cacheEnable: true,
-      cache,
+  describe('response cache', () => {
+    function buildCacheWithSpy() {
+      const set = jest.fn().mockResolvedValue(undefined);
+      const cache = mockServices.cache.mock({
+        withOptions: jest.fn().mockReturnValue({
+          get: jest.fn().mockResolvedValue(undefined),
+          set,
+          delete: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+      return { cache, set };
+    }
+
+    it('stores a successful response', async () => {
+      const { cache, set } = buildCacheWithSpy();
+      const orgCost = {
+        id: 'org',
+        aggregation: [],
+        change: { ratio: 0, amount: 0 },
+      };
+      mockCostInsightsAwsService.getOrgDailyCost.mockResolvedValue(
+        orgCost as any,
+      );
+
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        cacheEnable: true,
+        cache,
+      });
+
+      const response = await request(app).get('/v1/org/R2%2FP30D%2F2024-01-31');
+
+      expect(response.status).toEqual(200);
+      expect(set).toHaveBeenCalledTimes(1);
     });
 
-    const failed = await request(app).get(
-      '/v1/project/not-an-account/R2%2FP30D%2F2024-01-31',
-    );
-    expect(failed.status).toEqual(400);
-    expect(set).not.toHaveBeenCalled();
+    it('does not store an error response', async () => {
+      const { cache, set } = buildCacheWithSpy();
 
-    const stored = await request(app).get('/v1/org/R2%2FP30D%2F2024-01-31');
-    expect(stored.status).toEqual(200);
-    expect(set).toHaveBeenCalledTimes(1);
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        cacheEnable: true,
+        cache,
+      });
+
+      const response = await request(app).get(
+        '/v1/project/not-an-account/R2%2FP30D%2F2024-01-31',
+      );
+
+      expect(response.status).toEqual(400);
+      expect(set).not.toHaveBeenCalled();
+    });
   });
 
   describe('GET /v1/cost-per-app', () => {
+    it('is gated by the cost read permission like the other routes', async () => {
+      const getReport = jest
+        .fn()
+        .mockResolvedValue(buildCostPerApp(fixtureInputs()));
+
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.DENY,
+        }),
+        costPerApp: { getReport },
+      });
+
+      const response = await request(app).get('/v1/cost-per-app?month=2026-11');
+
+      expect(response.status).toEqual(403);
+      expect(getReport).not.toHaveBeenCalled();
+    });
+
     it('returns the admin table when the permission is granted', async () => {
       const getReport = jest
         .fn()
         .mockResolvedValue(buildCostPerApp(fixtureInputs()));
+
       const app = await buildApp({
         permissions: mockServices.permissions({
           result: AuthorizeResult.ALLOW,
@@ -299,11 +345,14 @@ describe('createRouter', () => {
       expect(getReport).toHaveBeenCalledWith('2026-11');
     });
   });
-
   describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
-    const fixtureSource = () => ({
-      getReport: jest.fn().mockResolvedValue(buildCostPerApp(fixtureInputs())),
-    });
+    function fixtureSource() {
+      return {
+        getReport: jest
+          .fn()
+          .mockResolvedValue(buildCostPerApp(fixtureInputs())),
+      };
+    }
 
     const denied = () =>
       mockServices.permissions({ result: AuthorizeResult.DENY });
@@ -319,6 +368,7 @@ describe('createRouter', () => {
       const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
 
       expect(response.status).toEqual(200);
+      expect(response.body.app).toEqual('app-a');
       expect(response.body.databaseServer).toBeNull();
       expect(response.body.database.server).toEqual(5);
       expect(response.body.database).not.toHaveProperty('capacityShare');
@@ -326,18 +376,15 @@ describe('createRouter', () => {
       expect(costPerApp.getReport).toHaveBeenCalledWith('2026-11');
     });
 
-    it('gives a caller with the permission the share and sessions of the database server, for an entity of any kind', async () => {
+    it('gives a caller with the permission the share and sessions of the database server', async () => {
       const app = await buildApp({
         permissions: mockServices.permissions({
           result: AuthorizeResult.ALLOW,
         }),
-        userInfo: NOT_OWNER,
         costPerApp: fixtureSource(),
       });
 
-      const response = await request(app).get(
-        '/v1/cost-per-app/entity/default/component/app-a?month=2026-11',
-      );
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
 
       expect(response.status).toEqual(200);
       expect(response.body.database).toMatchObject({
@@ -382,19 +429,13 @@ describe('createRouter', () => {
 
     it.each([
       ['does not own the entity', OWNER_ROUTE, NOT_OWNER, undefined],
+      [
+        'asks for an entity the catalog does not return',
+        '/v1/cost-per-app/entity/default/system/app-b',
+        OWNER,
+        undefined,
+      ],
       ['is a service', OWNER_ROUTE, OWNER, mockCredentials.service()],
-      [
-        'owns the app but asks for the admin table',
-        '/v1/cost-per-app',
-        OWNER,
-        undefined,
-      ],
-      [
-        'owns the app but asks for the tag-filtered entity route',
-        '/v1/entity/default/component/app-a/R2%2FP30D%2F2024-01-31',
-        OWNER,
-        undefined,
-      ],
       [
         'owns an entity of another kind with the app name',
         '/v1/cost-per-app/entity/default/api/app-a',
@@ -404,6 +445,12 @@ describe('createRouter', () => {
       [
         'owns a System in another namespace with the app name',
         '/v1/cost-per-app/entity/other-ns/system/app-a',
+        OWNER,
+        undefined,
+      ],
+      [
+        'owns the app but asks for the admin table',
+        '/v1/cost-per-app',
         OWNER,
         undefined,
       ],
@@ -425,6 +472,40 @@ describe('createRouter', () => {
       },
     );
 
+    it('returns 200 to a caller with the permission for an entity of any kind', async () => {
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        userInfo: NOT_OWNER,
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(
+        '/v1/cost-per-app/entity/default/component/app-a?month=2026-11',
+      );
+
+      expect(response.status).toEqual(200);
+      expect(response.body.app).toEqual('app-a');
+    });
+
+    it('keeps the tag-filtered entity route at 403 for an owner without the permission', async () => {
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(
+        '/v1/entity/default/component/app-a/R2%2FP30D%2F2024-01-31',
+      );
+
+      expect(response.status).toEqual(403);
+      expect(
+        mockCostInsightsAwsService.getCatalogEntityDailyCost,
+      ).not.toHaveBeenCalled();
+    });
+
     it('returns 403 to a non-owner even when the cache holds the owner response', async () => {
       const costPerApp = fixtureSource();
       const ownerResponse = { app: 'app-a', month: '2026-11', total: 25 };
@@ -441,6 +522,7 @@ describe('createRouter', () => {
       const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
 
       expect(response.status).toEqual(403);
+      expect(response.body).not.toEqual(ownerResponse);
       expect(primedGet).not.toHaveBeenCalled();
       expect(costPerApp.getReport).not.toHaveBeenCalled();
     });

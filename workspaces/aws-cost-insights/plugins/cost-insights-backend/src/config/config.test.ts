@@ -27,12 +27,15 @@ function costPerAppWith(usage: Record<string, string | number | string[]>) {
 }
 
 describe('database settings of the cost per app', () => {
-  it('defaults to leaving unused capacity in Unassigned, no vCPU count and every server, and reads the rule, vCPU count and server matchers', () => {
+  it('defaults to leaving unused capacity in Unassigned, no vCPU count and every server', () => {
     expect(costPerAppWith({})).toMatchObject({
       databaseIdle: 'platform',
       databaseVcpus: undefined,
       databaseMetricSelector: '',
     });
+  });
+
+  it('reads the idle rule, the vCPU count and the label matchers of one server', () => {
     expect(
       costPerAppWith({
         databaseIdle: 'share',
@@ -69,7 +72,7 @@ describe('database settings of the cost per app', () => {
 });
 
 describe('linked account of the cost per app', () => {
-  it('reads the linked account apart from the credentials account, and refuses a bad id', () => {
+  it('reads the linked account apart from the credentials account', () => {
     const config = costExplorerWith({
       accountId: '111111111111',
       linkedAccountId: '222222222222',
@@ -77,6 +80,9 @@ describe('linked account of the cost per app', () => {
 
     expect(config.costExplorer.accountId).toBe('111111111111');
     expect(config.costPerApp.linkedAccountId).toBe('222222222222');
+  });
+
+  it('refuses a linked account that is not a 12-digit id', () => {
     expect(() => costExplorerWith({ linkedAccountId: '7303354483' })).toThrow(
       /linkedAccountId/,
     );

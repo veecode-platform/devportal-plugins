@@ -17,7 +17,9 @@ import {
   buildCostPerApp,
   CostInputs,
   CostPerAppReport,
+  DatabaseInputs,
   sortRows,
+  AppCost,
 } from './costPerApp';
 import { DatabaseServerSplit } from './databaseServer';
 import { fixtureInputs, usd } from './fixtures';
@@ -65,12 +67,18 @@ function busyMonth(idleRule: DatabaseIdleRule): CostInputs {
 }
 
 describe('splitByWeight', () => {
-  it('divides a total into parts that add up exactly, and refuses bad weights', () => {
+  it('divides a total into parts that add up to it exactly', () => {
     const parts = splitByWeight(10 as Micros, { a: 1, b: 1, c: 1 });
 
     expect(parts).toEqual({ a: 4, b: 3, c: 3 });
     expect(sumMicros(Object.values(parts))).toBe(10);
+  });
+
+  it('assigns nothing when no key has a positive weight', () => {
     expect(splitByWeight(usd(5), { a: 0, b: 0 })).toEqual({});
+  });
+
+  it('rejects a negative weight', () => {
     expect(() => splitByWeight(usd(5), { a: -1, b: 1 })).toThrow(RangeError);
   });
 });
@@ -155,30 +163,6 @@ describe('buildCostPerApp', () => {
     });
   });
 
-  it('marks database lines unavailable, never zero, when the server could not be measured', () => {
-    const report = buildCostPerApp(
-      fixtureInputs({
-        database: {
-          instance: usd(20),
-          storage: usd(4),
-          server: null,
-          sizeBytes: {},
-          idleRule: 'platform',
-        },
-      }),
-    );
-
-    expect(rowFor(report, 'app-a').amounts.database).toEqual(UNAVAILABLE);
-    expect(rowFor(report, 'app-a').database).toBeNull();
-    expect(rowFor(report, 'app-a').databaseAndFiles).toBeNull();
-    expect(rowFor(report, 'app-a').total).toBeNull();
-    expect(report.unassigned.amounts.database).toEqual(UNAVAILABLE);
-    expect(report.unassigned.databaseAndFiles).toBeNull();
-    expect(report.unassigned.total).toBeNull();
-    expect(report.unassigned.amounts.sharedAws).toEqual(ok(usd(0)));
-    expect(report.databaseServer).toBeNull();
-  });
-
   it('leaves unused capacity not assigned when no app used the database, under either rule', () => {
     for (const idleRule of ['platform', 'share'] as const) {
       const report = buildCostPerApp(
@@ -207,8 +191,54 @@ describe('buildCostPerApp', () => {
     }
   });
 
+  it('marks database lines unavailable, never zero, when the server could not be measured', () => {
+    const report = buildCostPerApp(
+      fixtureInputs({
+        database: {
+          instance: usd(20),
+          storage: usd(4),
+          server: null,
+          sizeBytes: {},
+          idleRule: 'platform',
+        },
+      }),
+    );
+
+    expect(rowFor(report, 'app-a').amounts.database).toEqual(UNAVAILABLE);
+    expect(rowFor(report, 'app-a').database).toBeNull();
+    expect(rowFor(report, 'app-a').databaseAndFiles).toBeNull();
+    expect(rowFor(report, 'app-a').total).toBeNull();
+    expect(report.unassigned.amounts.database).toEqual(UNAVAILABLE);
+    expect(report.unassigned.databaseAndFiles).toBeNull();
+    expect(report.unassigned.total).toBeNull();
+    expect(report.unassigned.amounts.sharedAws).toEqual(ok(usd(0)));
+    expect(report.databaseServer).toBeNull();
+  });
+
+  it('reports zero shares, not NaN, when the month has no instance cost', () => {
+    const report = buildCostPerApp(
+      fixtureInputs({
+        database: {
+          instance: usd(0),
+          storage: usd(0),
+          server: {
+            vcpus: 2,
+            usedByApp: {},
+            avgActiveSessions: {},
+            usedByOther: usd(0),
+            unused: usd(0),
+          },
+          sizeBytes: {},
+          idleRule: 'platform',
+        },
+      }),
+    );
+
+    expect(report.databaseServer?.unusedShare).toBe(0);
+  });
+
   it('keeps the bill exact when a split leaves leftover micros', () => {
-    const emptyServer: CostInputs['database']['server'] = {
+    const emptyServer: DatabaseInputs['server'] = {
       vcpus: 2,
       usedByApp: {},
       avgActiveSessions: {},
@@ -245,9 +275,29 @@ describe('buildCostPerApp', () => {
 });
 
 describe('sortRows', () => {
-  it('orders by total, and puts apps with an unavailable value last, breaking ties by name', () => {
+  it('puts an unavailable total last and breaks a tie by app name, whatever the input order', () => {
+    const row = (app: string, total: Micros | null) =>
+      ({ app, total, databaseAndFiles: total } as AppCost);
+
+    expect(
+      sortRows(
+        [row('app-a', null), row('app-c', usd(5)), row('app-b', usd(5))],
+        'total',
+      ).map(sorted => sorted.app),
+    ).toEqual(['app-b', 'app-c', 'app-a']);
+  });
+
+  it('orders by total, largest first', () => {
     const report = buildCostPerApp(fixtureInputs());
-    const unmeasured = buildCostPerApp(
+
+    expect(sortRows(report.rows, 'total').map(row => row.app)).toEqual([
+      'app-b',
+      'app-a',
+    ]);
+  });
+
+  it('puts apps with an unavailable value last, breaking ties by app name', () => {
+    const report = buildCostPerApp(
       fixtureInputs({
         database: {
           instance: usd(20),
@@ -259,12 +309,8 @@ describe('sortRows', () => {
       }),
     );
 
-    expect(sortRows(report.rows, 'total').map(row => row.app)).toEqual([
-      'app-b',
-      'app-a',
-    ]);
     expect(
-      sortRows(unmeasured.rows, 'databaseAndFiles').map(row => row.app),
+      sortRows(report.rows, 'databaseAndFiles').map(row => row.app),
     ).toEqual(['app-a', 'app-b']);
   });
 });
