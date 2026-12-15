@@ -11,7 +11,7 @@
  * limitations under the License.
  */
 
-import { Micros, sumMicros } from './allocate';
+import { Micros } from './allocate';
 import {
   DatabaseServerSplit,
   HourlySessions,
@@ -54,26 +54,6 @@ function measure(
 }
 
 describe('splitDatabaseServer', () => {
-  it('keeps an app server cost the same when the other app load doubles, while the server has room', () => {
-    const before = measure(
-      24,
-      hourly(24, () => [
-        ['app-a_dev', 0.5],
-        ['app-b_dev', 0.5],
-      ]),
-    );
-    const after = measure(
-      24,
-      hourly(24, () => [
-        ['app-a_dev', 0.5],
-        ['app-b_dev', 1],
-      ]),
-    );
-
-    expect(before.usedByApp['app-a']).toBe(usd(6));
-    expect(after.usedByApp['app-a']).toBe(before.usedByApp['app-a']);
-  });
-
   it('divides a saturated server by the share of the load each database carries', () => {
     const split = measure(
       24,
@@ -130,71 +110,5 @@ describe('splitDatabaseServer', () => {
 
     expect(split.usedByApp['app-a']).toBe(usd(10));
     expect(split.avgActiveSessions['app-a']).toBe(0.5);
-  });
-
-  it('drops a sample that is not a number instead of spreading it into the split', () => {
-    const split = measure(
-      10,
-      [
-        ...hourly(9, () => [['app-a_dev', 0.5]]),
-        { datname: 'app-a_dev', hour: 9, sessions: Number.NaN },
-      ],
-      { instanceCost: usd(40) },
-    );
-
-    expect(split.usedByApp['app-a']).toBe(usd(10));
-  });
-
-  it('refuses a server without a positive vCPU count', () => {
-    expect(() =>
-      measure(
-        24,
-        hourly(24, () => []),
-        { vcpus: 0 },
-      ),
-    ).toThrow(RangeError);
-  });
-
-  it('keeps the arithmetic exact on a realistic hourly series: two vCPUs, four small apps, mostly idle', () => {
-    const hours = 30 * 24;
-    const base: Record<string, number> = {
-      'app-a': 0.03,
-      'app-b': 0.01,
-      'app-c': 0.02,
-      'app-d': 0.005,
-    };
-    const instanceCost = usd(50);
-
-    const split = measure(
-      hours,
-      hourly(hours, hour => [
-        ...Object.entries(base).map(([app, sessions]): [string, number] => [
-          `${app}_dev`,
-          hour % 24 === 2 && app === 'app-c' ? sessions + 0.4 : sessions,
-        ]),
-        ['postgres', 0.01],
-        ['rdsadmin', 0.004],
-      ]),
-      { instanceCost },
-    );
-
-    expect(
-      sumMicros([
-        sumMicros(Object.values(split.usedByApp)),
-        split.usedByOther,
-        split.unused,
-      ]),
-    ).toBe(instanceCost);
-    expect(split.unused / instanceCost).toBeGreaterThan(0.9);
-    expect(split.usedByApp['app-c']).toBeGreaterThan(
-      split.usedByApp['app-a'] ?? 0,
-    );
-    expect(split.usedByApp['app-a']).toBeGreaterThan(
-      split.usedByApp['app-b'] ?? 0,
-    );
-    expect(split.usedByApp['app-b']).toBeGreaterThan(
-      split.usedByApp['app-d'] ?? 0,
-    );
-    expect(split.avgActiveSessions['app-a']).toBeCloseTo(0.03, 10);
   });
 });

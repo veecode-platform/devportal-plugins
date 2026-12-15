@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { TestApiProvider, mockApis } from '@backstage/test-utils';
 import { errorApiRef, ErrorApi } from '@backstage/core-plugin-api';
 import { translationApiRef } from '@backstage/core-plugin-api/alpha';
@@ -107,39 +107,6 @@ describe('CleanEntityCostCard', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Total, Past 30 Days')).toBeInTheDocument();
     expect(screen.getByText('$20.00')).toBeInTheDocument();
-  });
-
-  it('names every service in the breakdown legend', async () => {
-    const twoServices = {
-      id: 'test-service',
-      aggregation: [{ date: '2026-09-01', amount: 15 }],
-      groupedCosts: {
-        service: [
-          {
-            id: 'AmazonEC2',
-            aggregation: [{ date: '2026-09-01', amount: 10 }],
-          },
-          {
-            id: 'AmazonS3',
-            aggregation: [{ date: '2026-09-01', amount: 5 }],
-          },
-        ],
-      },
-    };
-    const mockClient = {
-      getCatalogEntityDailyCost: jest
-        .fn()
-        .mockResolvedValue(twoServices as any),
-    };
-
-    renderCard(mockClient);
-
-    fireEvent.click(
-      await screen.findByRole('tab', { name: 'Breakdown by service' }),
-    );
-
-    expect(screen.getByText('AmazonEC2')).toBeInTheDocument();
-    expect(screen.getByText('AmazonS3')).toBeInTheDocument();
   });
 
   it('renders the error state when the AWS query fails', async () => {

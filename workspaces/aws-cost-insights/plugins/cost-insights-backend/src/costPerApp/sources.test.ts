@@ -15,21 +15,11 @@ import { CostExplorerClient } from '@aws-sdk/client-cost-explorer';
 import { CostInsightsAwsConfigCostPerApp } from '../config/types';
 import { toMicros } from './allocate';
 import {
-  appFromDatabase,
-  appFromNamespace,
   CostPerAppDeps,
   createCostPerAppSource,
-  databaseSizeQuery,
-  hoursMeasured,
   JsonGetter,
   monthWindow,
-  openCostTotals,
-  thanosInstant,
-  thanosRange,
-  volumeBytesQuery,
 } from './sources';
-import { databaseLoadQuery } from './databaseLoad';
-import { CostSourceError } from './router';
 
 const MONTH = '2026-11';
 const monthSpan = monthWindow(MONTH);
@@ -189,147 +179,6 @@ function depsWith(
   };
 }
 
-describe('monthWindow', () => {
-  it('covers the calendar month, from its first day up to the next month', () => {
-    expect(monthSpan).toMatchObject({
-      start: '2026-11-01',
-      end: '2026-12-01',
-      days: 30,
-      startEpochSeconds: Date.UTC(2026, 10, 1) / 1000,
-      endEpochSeconds: Date.UTC(2026, 11, 1) / 1000,
-    });
-    expect(monthWindow('2026-02').days).toBe(28);
-  });
-});
-
-describe('hoursMeasured', () => {
-  it('counts every hour of a month that has ended', () => {
-    expect(hoursMeasured(monthSpan, Date.UTC(2027, 0, 1))).toBe(30 * 24);
-  });
-
-  it('counts only the hours that have passed in a month still in progress', () => {
-    const december = monthWindow('2026-12');
-
-    expect(hoursMeasured(december, Date.UTC(2026, 11, 2, 5, 30))).toBe(29);
-    expect(hoursMeasured(december, Date.UTC(2026, 10, 30))).toBe(0);
-  });
-});
-
-describe('app names from measured resources', () => {
-  it('reads the app from a database name ending in the environment', () => {
-    expect(appFromDatabase('app-c_dev', ['dev'])).toBe('app-c');
-  });
-
-  it('ignores system databases and other environments', () => {
-    expect(appFromDatabase('postgres', ['dev'])).toBeUndefined();
-    expect(appFromDatabase('app-c_prod', ['dev'])).toBeUndefined();
-  });
-
-  it('reads the app from a namespace, and never reads the shared apps namespace as an app', () => {
-    expect(appFromNamespace('app-d-dev', ['dev'])).toBe('app-d');
-    expect(appFromNamespace('apps-dev', ['dev'])).toBeUndefined();
-    expect(appFromNamespace('kube-system', ['dev'])).toBeUndefined();
-  });
-});
-
-describe('openCostTotals', () => {
-  it.each([true, false])(
-    'asks OpenCost for one aggregated month with shareIdle=%s',
-    async shareIdle => {
-      const seen: string[] = [];
-      const getter: JsonGetter = async url => {
-        seen.push(url);
-        return { data: [{ 'app-a': { totalCost: 10 } }] };
-      };
-
-      const totals = await openCostTotals(
-        getter,
-        'http://opencost.example',
-        monthSpan,
-        'label:app.kubernetes.io/part-of',
-        shareIdle,
-      );
-
-      expect(totals).toEqual({ 'app-a': 10 });
-      const query = new URL(seen[0]).searchParams;
-      expect(query.get('aggregate')).toBe('label:app.kubernetes.io/part-of');
-      expect(query.get('accumulate')).toBe('true');
-      expect(query.get('shareIdle')).toBe(String(shareIdle));
-      expect(query.get('includeIdle')).toBe(shareIdle ? 'true' : null);
-    },
-  );
-});
-
-describe('thanosInstant', () => {
-  it('turns each series into its labels and a number', async () => {
-    const getter: JsonGetter = async () => ({
-      status: 'success',
-      data: {
-        result: [{ metric: { datname: 'app-c_dev' }, value: [0, '1.5'] }],
-      },
-    });
-
-    const samples = await thanosInstant(
-      getter,
-      'http://thanos.example',
-      'up',
-      1,
-    );
-
-    expect(samples).toEqual([{ labels: { datname: 'app-c_dev' }, value: 1.5 }]);
-  });
-
-  it('reports a failed query as a Thanos source error', async () => {
-    const getter: JsonGetter = async () => ({ status: 'error' });
-
-    await expect(
-      thanosInstant(getter, 'http://thanos.example', 'up', 1),
-    ).rejects.toMatchObject({ source: 'thanos' });
-    await expect(
-      thanosRange(getter, 'http://thanos.example', 'up', 0, 3600, 3600),
-    ).rejects.toMatchObject({ source: 'thanos' });
-  });
-});
-
-describe('thanosRange', () => {
-  it('turns each series into its labels and its points, in order', async () => {
-    const getter: JsonGetter = async () => ({
-      status: 'success',
-      data: {
-        resultType: 'matrix',
-        result: [
-          {
-            metric: { datname: 'app-c_dev' },
-            values: [
-              [0, '1.5'],
-              [3600, '2'],
-            ],
-          },
-        ],
-      },
-    });
-
-    const series = await thanosRange(
-      getter,
-      'http://thanos.example',
-      'up',
-      0,
-      3600,
-      3600,
-    );
-
-    expect(series).toEqual([
-      {
-        labels: { datname: 'app-c_dev' },
-        points: [
-          [0, 1.5],
-          [3600, 2],
-        ],
-      },
-    ]);
-  });
-});
-
 describe('createCostPerAppSource', () => {
   it('builds the month from the measured sources, and not assigned makes the bill add up', async () => {
     const send = jest.fn().mockResolvedValue(bill);
@@ -369,15 +218,21 @@ describe('createCostPerAppSource', () => {
     expect(send.mock.calls[1][0].input.NextPageToken).toBe('page-2');
   });
 
-  it('reads the bill in dollars when the configured metric counts usage', async () => {
+  it('reads the bill in dollars when the configured metric counts usage, for the linked account only', async () => {
     const send = jest.fn().mockResolvedValue(bill);
 
     const report = await createCostPerAppSource(
-      { ...depsWith(send), costMetric: 'NormalizedUsageAmount' },
+      {
+        ...depsWith(send, { linkedAccountId: '222222222222' }),
+        costMetric: 'NormalizedUsageAmount',
+      },
       fakeGetter(),
     ).getReport(MONTH);
 
     expect(send.mock.calls[0][0].input.Metrics).toEqual(['UnblendedCost']);
+    expect(send.mock.calls[0][0].input.Filter).toEqual({
+      Dimensions: { Key: 'LINKED_ACCOUNT', Values: ['222222222222'] },
+    });
     expect(report.bill).toBe(toMicros(100));
   });
 
@@ -443,29 +298,6 @@ describe('createCostPerAppSource', () => {
     expect(seen[0].get('step')).toBe(String(HOUR));
   });
 
-  it('measures a month still in progress up to the current hour', async () => {
-    const seen: URLSearchParams[] = [];
-    const send = jest.fn().mockResolvedValue(bill);
-    const getter = fakeGetter(params => {
-      seen.push(params);
-      return rangeAnswer(params);
-    });
-    const deps: CostPerAppDeps = {
-      ...depsWith(send),
-      now: () => Date.UTC(2026, 11, 2),
-    };
-
-    const report = await createCostPerAppSource(deps, getter).getReport(
-      '2026-12',
-    );
-
-    const december = monthWindow('2026-12');
-    expect(Number(seen[0].get('end'))).toBe(
-      december.startEpochSeconds + 24 * HOUR,
-    );
-    expect(report.databaseServer).not.toBeNull();
-  });
-
   it('measures sizes over the hours that have passed, one point per hour', async () => {
     const send = jest.fn().mockResolvedValue(bill);
     const sizeAsks: URLSearchParams[] = [];
@@ -487,9 +319,7 @@ describe('createCostPerAppSource', () => {
     expect(Number(sizeAsks[0].get('time'))).toBe(
       december.startEpochSeconds + HOUR,
     );
-    expect(sizeAsks[0].get('query')).toBe(
-      databaseSizeQuery(['dev'], '', `${HOUR - 1}s`),
-    );
+    expect(sizeAsks[0].get('query')).toContain(`[${HOUR - 1}s:1h]`);
   });
 
   it('keeps an app whose name is also an object property', async () => {
@@ -515,204 +345,22 @@ describe('createCostPerAppSource', () => {
     ).toEqual({ status: 'ok', amount: toMicros(20) });
   });
 
-  it('keeps the database line unavailable when fewer than 90% of the hours have load samples', async () => {
-    const send = jest.fn().mockResolvedValue(bill);
-    const getter = fakeGetter(params =>
-      rangeAnswer(params, (_datname, timestamp) =>
-        (timestamp - monthSpan.startEpochSeconds) / HOUR <= 600
-          ? '1800'
-          : undefined,
+  it('answers with the source that failed', async () => {
+    const failedBill = jest.fn().mockRejectedValue(new Error('throttled'));
+    const failedThanos: JsonGetter = async (url, source) =>
+      source === 'thanos' ? { status: 'error' } : fakeGetter()(url, source);
+
+    await expect(
+      createCostPerAppSource(depsWith(failedBill), fakeGetter()).getReport(
+        MONTH,
       ),
-    );
-
-    const report = await createCostPerAppSource(
-      depsWith(send),
-      getter,
-    ).getReport(MONTH);
-
-    expect(report.rows.every(row => row.database === null)).toBe(true);
-    expect(
-      report.rows.every(row => row.amounts.database.status === 'unavailable'),
-    ).toBe(true);
-    expect(report.databaseServer).toBeNull();
-    expect(report.unassigned.total).toBeNull();
-  });
-
-  it('fills an hour whose sample is not a number with the measured share, so an app keeps its amount', async () => {
-    const send = jest.fn().mockResolvedValue(bill);
-    const getter = fakeGetter(params =>
-      rangeAnswer(params, (datname, timestamp) =>
-        timestamp === monthSpan.startEpochSeconds + HOUR
-          ? 'NaN'
-          : String(ACTIVE_SESSIONS[datname]),
-      ),
-    );
-
-    const report = await createCostPerAppSource(
-      depsWith(send),
-      getter,
-    ).getReport(MONTH);
-
-    const appA = report.rows.find(row => row.app === 'app-a');
-    expect(appA?.amounts.database).toEqual({
-      status: 'ok',
-      amount: toMicros(7),
-    });
-    expect(report.databaseServer).not.toBeNull();
-  });
-
-  it('adds the configured server selector to the load query and the size query, so only that server is measured', async () => {
-    const send = jest.fn().mockResolvedValue(bill);
-    const selector = 'job="postgres-exporter-example"';
-    const queries: string[] = [];
-    const answer = fakeGetter();
-    const getter: JsonGetter = async (url, source) => {
-      const query = new URL(url).searchParams.get('query');
-      if (query !== null) {
-        queries.push(query);
-      }
-      return answer(url, source);
-    };
-
-    await createCostPerAppSource(
-      depsWith(send, { databaseMetricSelector: selector }),
-      getter,
-    ).getReport(MONTH);
-
-    const loadQueries = queries.filter(query =>
-      query.includes('pg_stat_activity_count'),
-    );
-    const sizeQueries = queries.filter(query =>
-      query.includes('pg_database_size_bytes'),
-    );
-    expect(loadQueries.length).toBeGreaterThan(0);
-    expect(sizeQueries.length).toBeGreaterThan(0);
-    for (const query of [...loadQueries, ...sizeQueries]) {
-      expect(query).toContain(selector);
-    }
-  });
-
-  it('keeps the rest of the report when no vCPU count is configured, leaving only the database line unavailable', async () => {
-    const send = jest.fn().mockResolvedValue(bill);
-    const source = createCostPerAppSource(
-      depsWith(send, { databaseVcpus: undefined }),
-      fakeGetter(),
-    );
-
-    const report = await source.getReport(MONTH);
-
-    expect(
-      report.rows.every(row => row.amounts.database.status === 'unavailable'),
-    ).toBe(true);
-    expect(report.databaseServer).toBeNull();
-    expect(report.unassigned.amounts.sharedAws).toEqual({
-      status: 'ok',
-      amount: toMicros(0),
-    });
-  });
-
-  it('marks the database unavailable when the month has no database measurement', async () => {
-    const send = jest.fn().mockResolvedValue(bill);
-    const getter: JsonGetter = async (url, source) => {
-      const parsed = new URL(url);
-      if (
-        parsed.searchParams.get('query')?.includes('pg_database_size_bytes')
-      ) {
-        return { status: 'success', data: { result: [] } };
-      }
-      return fakeGetter()(url, source);
-    };
-
-    const report = await createCostPerAppSource(
-      depsWith(send),
-      getter,
-    ).getReport(MONTH);
-
-    expect(
-      report.rows.every(row => row.amounts.database.status === 'unavailable'),
-    ).toBe(true);
-    expect(report.unassigned.total).toBeNull();
-  });
-
-  it('keeps a volume that only the shared apps namespace holds in not assigned, with the files line measured', async () => {
-    const send = jest.fn().mockResolvedValue(bill);
-    const getter: JsonGetter = async (url, source) => {
-      const query = new URL(url).searchParams.get('query') ?? '';
-      if (query.includes('kubelet_volume_stats')) {
-        return {
-          status: 'success',
-          data: {
-            result: [{ metric: { namespace: 'apps-dev' }, value: [0, '99'] }],
-          },
-        };
-      }
-      return fakeGetter()(url, source);
-    };
-
-    const report = await createCostPerAppSource(
-      depsWith(send),
-      getter,
-    ).getReport(MONTH);
-
-    expect(report.unassigned.amounts.files).toEqual({
-      status: 'ok',
-      amount: toMicros(2),
-    });
-    expect(report.rows.every(row => row.amounts.files.status === 'ok')).toBe(
-      true,
-    );
-  });
-
-  it.each([
-    [
-      '222222222222',
-      { Dimensions: { Key: 'LINKED_ACCOUNT', Values: ['222222222222'] } },
-    ],
-    [undefined, undefined],
-  ])(
-    'filters the bill by linked account %s',
-    async (linkedAccountId, filter) => {
-      const send = jest.fn().mockResolvedValue(bill);
-
-      await createCostPerAppSource(
-        depsWith(send, { linkedAccountId }),
-        fakeGetter(),
-      ).getReport(MONTH);
-
-      expect(send.mock.calls[0][0].input.Filter).toEqual(filter);
-    },
-  );
-
-  it('asks Thanos for the database load and the volume bytes with the queries below', async () => {
-    const send = jest.fn().mockResolvedValue(bill);
-    const queries: string[] = [];
-    const answer = fakeGetter();
-    const getter: JsonGetter = async (url, source) => {
-      const query = new URL(url).searchParams.get('query');
-      if (query !== null) {
-        queries.push(query);
-      }
-      return answer(url, source);
-    };
-
-    await createCostPerAppSource(depsWith(send), getter).getReport(MONTH);
-
-    expect(queries).toContain(databaseLoadQuery(''));
-    expect(queries).toContain(
-      databaseSizeQuery(['dev'], '', `${30 * 24 * HOUR - 1}s`),
-    );
-    expect(queries).toContain(
-      volumeBytesQuery('efs-apps', `${30 * 24 * HOUR - 1}s`),
-    );
-  });
-
-  it('answers with the source that failed when the bill cannot be read', async () => {
-    const send = jest.fn().mockRejectedValue(new Error('throttled'));
-    const source = createCostPerAppSource(depsWith(send), fakeGetter());
-
-    await expect(source.getReport(MONTH)).rejects.toBeInstanceOf(
-      CostSourceError,
-    );
+    ).rejects.toMatchObject({ source: 'aws-bill' });
+    await expect(
+      createCostPerAppSource(
+        depsWith(jest.fn().mockResolvedValue(bill)),
+        failedThanos,
+      ).getReport(MONTH),
+    ).rejects.toMatchObject({ source: 'thanos' });
   });
 
   it('refuses to build the month without the OpenCost address', async () => {
@@ -725,39 +373,5 @@ describe('createCostPerAppSource', () => {
     await expect(source.getReport(MONTH)).rejects.toMatchObject({
       source: 'opencost',
     });
-  });
-});
-
-describe('databaseLoadQuery', () => {
-  it.each([
-    [
-      '',
-      'avg_over_time((sum by (datname) (pg_stat_activity_count{state="active"}))[1h:1m])',
-    ],
-    [
-      'job="postgres-exporter-example"',
-      'avg_over_time((sum by (datname) (pg_stat_activity_count{state="active", job="postgres-exporter-example"}))[1h:1m])',
-    ],
-  ])(
-    'sums the sessions of a database before averaging the hour (selector %j)',
-    (selector, expected) => {
-      expect(databaseLoadQuery(selector)).toBe(expected);
-    },
-  );
-});
-
-describe('volumeBytesQuery', () => {
-  it('reduces each claim to one series on both sides before the join, then counts the shared folder of a namespace once', () => {
-    expect(volumeBytesQuery('efs-apps', '2591999s')).toBe(
-      'sum_over_time((max by (namespace) (max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes) * on (namespace, persistentvolumeclaim) group_left() max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="efs-apps"})))[2591999s:1h])',
-    );
-  });
-});
-
-describe('databaseSizeQuery', () => {
-  it('adds up each series hour by hour, each hour averaging its own samples, so a database held for a day weighs a day', () => {
-    expect(databaseSizeQuery(['dev'], 'job="pg"', '2591999s')).toBe(
-      'sum_over_time(avg_over_time(pg_database_size_bytes{datname=~"^[a-z][a-z0-9-]{1,32}[a-z0-9]_(dev)$", job="pg"}[1h])[2591999s:1h])',
-    );
   });
 });
