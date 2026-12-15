@@ -75,8 +75,34 @@ function readDatabaseIdle(value: string | undefined): DatabaseIdleRule {
   return rule;
 }
 
-const LABEL_MATCHER_LIST =
-  /^[a-zA-Z_][a-zA-Z0-9_]*\s*(=|!=|=~|!~)\s*"[^"\\]*"(\s*,\s*[a-zA-Z_][a-zA-Z0-9_]*\s*(=|!=|=~|!~)\s*"[^"\\]*")*$/;
+// The names below go into PromQL strings and regexes as they are.
+function readEnvironments(environments: string[]): string[] {
+  // An environment ending in -<another> would read app-qa-dev two ways.
+  const ambiguous = environments.some(environment =>
+    environments.some(other => environment.endsWith(`-${other}`)),
+  );
+  if (
+    ambiguous ||
+    !environments.every(name => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(name))
+  ) {
+    throw new Error(
+      'Invalid config value for aws.costInsights.usage.environments. Accepted value: lowercase names of letters, digits and -, none ending in -<another environment>',
+    );
+  }
+  return environments;
+}
+
+function readStorageClass(name: string): string {
+  if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(name)) {
+    throw new Error(
+      'Invalid config value for aws.costInsights.usage.volumeStorageClass. Accepted value: a Kubernetes storage class name',
+    );
+  }
+  return name;
+}
+
+const MATCHER = '[a-zA-Z_][a-zA-Z0-9_]*\\s*(=|!=|=~|!~)\\s*"([^"\\\\]|\\\\.)*"';
+const LABEL_MATCHER_LIST = new RegExp(`^${MATCHER}(\\s*,\\s*${MATCHER})*$`);
 
 function readDatabaseMetricSelector(value: string | undefined): string {
   const selector = (value ?? '').trim();
@@ -113,9 +139,12 @@ function readCostInsightsAwsConfigCostPerApp(
       'platformNamespaces',
     ) ?? [...DEFAULT_PLATFORM_NAMESPACES],
     thanosBaseUrl: thanos?.getOptionalString('baseUrl'),
-    environments: usage?.getOptionalStringArray('environments') ?? ['dev'],
-    volumeStorageClass:
+    environments: readEnvironments(
+      usage?.getOptionalStringArray('environments') ?? ['dev'],
+    ),
+    volumeStorageClass: readStorageClass(
       usage?.getOptionalString('volumeStorageClass') ?? 'efs-apps',
+    ),
     databaseVcpus: readDatabaseVcpus(usage?.getOptionalNumber('databaseVcpus')),
     databaseIdle: readDatabaseIdle(usage?.getOptionalString('databaseIdle')),
     databaseMetricSelector: readDatabaseMetricSelector(

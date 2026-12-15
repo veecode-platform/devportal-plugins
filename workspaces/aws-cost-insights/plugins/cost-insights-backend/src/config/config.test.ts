@@ -20,7 +20,7 @@ function costExplorerWith(costExplorer: Record<string, string>) {
   );
 }
 
-function costPerAppWith(usage: Record<string, string | number>) {
+function costPerAppWith(usage: Record<string, string | number | string[]>) {
   return readCostInsightsAwsConfig(
     new ConfigReader({ aws: { costInsights: { usage } } }),
   ).costPerApp;
@@ -53,8 +53,20 @@ describe('database settings of the cost per app', () => {
     ['databaseIdle', 'owner'],
     ['databaseVcpus', 0],
     ['databaseMetricSelector', 'job="a"} or vector(1'],
-  ])('refuses an invalid %s', (key, value) => {
+    ['volumeStorageClass', 'efs"} or vector(1'],
+    ['environments', ['dev', 'd.ev']],
+    ['environments', ['dev', 'qa-dev']],
+  ])('refuses an invalid %s: %j', (key, value) => {
     expect(() => costPerAppWith({ [key]: value })).toThrow(new RegExp(key));
+  });
+
+  it('accepts a matcher that escapes a character, as PromQL strings do', () => {
+    const selector = 'instance=~"db\\.example\\.com:9187"';
+
+    expect(
+      costPerAppWith({ databaseMetricSelector: selector })
+        .databaseMetricSelector,
+    ).toBe(selector);
   });
 });
 

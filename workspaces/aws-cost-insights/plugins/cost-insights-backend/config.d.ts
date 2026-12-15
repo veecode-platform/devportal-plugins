@@ -33,7 +33,8 @@ export interface Config {
       /** Usage rules for splitting database and file costs. */
       usage?: {
         /**
-         * Environments whose databases and namespaces belong to an app.
+         * Environments whose databases and namespaces belong to an app:
+         * lowercase letters, digits and -, none ending in -<another environment>.
          * @visibility backend
          */
         environments?: string[];
@@ -74,7 +75,8 @@ export interface Config {
          * The linked account whose bill is split among apps, as a quoted 12-digit
          * id. Cost Explorer is still called with the credentials of
          * costExplorer.accountId, often the payer account. Unset applies no
-         * linked account filter.
+         * linked account filter. Every RDS and EFS charge of the account is
+         * split, so keep only the apps' database server and file system in it.
          * @visibility backend
          */
         linkedAccountId?: string;

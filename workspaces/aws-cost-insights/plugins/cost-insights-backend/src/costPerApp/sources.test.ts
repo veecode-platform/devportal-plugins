@@ -19,6 +19,7 @@ import {
   appFromNamespace,
   CostPerAppDeps,
   createCostPerAppSource,
+  databaseSizeQuery,
   hoursMeasured,
   JsonGetter,
   monthWindow,
@@ -118,16 +119,25 @@ function fakeGetter(
       if (aggregate === 'namespace') {
         return { data: [{ kong: { totalCost: 8 } }] };
       }
+      // A platform workload with the app label belongs to platform services.
       if (parsed.searchParams.get('shareIdle') === 'true') {
         return {
-          data: [{ 'app-a': { totalCost: 14 }, 'app-b': { totalCost: 42 } }],
+          data: [
+            {
+              'app-a-dev/app-a': { totalCost: 14 },
+              'app-b-dev/app-b': { totalCost: 42 },
+              'observability/thanos': { totalCost: 7 },
+            },
+          ],
         };
       }
       return {
         data: [
           {
-            'app-a': { totalCost: 10 },
-            'app-b': { totalCost: 30 },
+            'app-a-dev/app-a': { totalCost: 10 },
+            'app-b-dev/app-b': { totalCost: 30 },
+            'observability/thanos': { totalCost: 5 },
+            'app-a-dev/__unallocated__': { totalCost: 1 },
             __idle__: { totalCost: 3 },
           },
         ],
@@ -334,6 +344,80 @@ describe('createCostPerAppSource', () => {
     expect(appB?.total).toBe(toMicros(71));
     expect(report.unassigned.total).toBe(toMicros(4));
     expect(report.unassigned.databaseAndFiles).toBe(toMicros(0));
+    expect(report.rows.map(row => row.app)).toEqual(['app-a', 'app-b']);
+  });
+
+  it('reads every page of the bill', async () => {
+    const [firstGroups, rest] = [
+      bill.ResultsByTime[0].Groups.slice(0, 2),
+      bill.ResultsByTime[0].Groups.slice(2),
+    ];
+    const send = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ResultsByTime: [{ Groups: firstGroups }],
+        NextPageToken: 'page-2',
+      })
+      .mockResolvedValueOnce({ ResultsByTime: [{ Groups: rest }] });
+
+    const report = await createCostPerAppSource(
+      depsWith(send),
+      fakeGetter(),
+    ).getReport(MONTH);
+
+    expect(report.bill).toBe(toMicros(100));
+    expect(send.mock.calls[1][0].input.NextPageToken).toBe('page-2');
+  });
+
+  it('reads the bill in dollars when the configured metric counts usage', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+
+    const report = await createCostPerAppSource(
+      { ...depsWith(send), costMetric: 'NormalizedUsageAmount' },
+      fakeGetter(),
+    ).getReport(MONTH);
+
+    expect(send.mock.calls[0][0].input.Metrics).toEqual(['UnblendedCost']);
+    expect(report.bill).toBe(toMicros(100));
+  });
+
+  it('splits stored data by size and time held, and shows the size averaged over the month', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+    const hours = monthSpan.days * 24;
+    const getter: JsonGetter = async (url, source) => {
+      const query = new URL(url).searchParams.get('query') ?? '';
+      if (query.includes('pg_database_size_bytes')) {
+        // app-a held 2 GB all month, app-b held 2 GB for its last day.
+        const byteHours = (gb: number, held: number) => String(gb * 1e9 * held);
+        return {
+          status: 'success',
+          data: {
+            result: [
+              {
+                metric: { datname: 'app-a_dev' },
+                value: [0, byteHours(2, hours)],
+              },
+              {
+                metric: { datname: 'app-b_dev' },
+                value: [0, byteHours(2, 24)],
+              },
+            ],
+          },
+        };
+      }
+      return fakeGetter()(url, source);
+    };
+
+    const report = await createCostPerAppSource(
+      depsWith(send),
+      getter,
+    ).getReport(MONTH);
+
+    const detail = (app: string) =>
+      report.rows.find(row => row.app === app)?.database;
+    expect(detail('app-a')?.sizeBytes).toBe(2e9);
+    expect(detail('app-b')?.sizeBytes).toBeCloseTo((2e9 * 24) / hours);
+    expect(detail('app-a')?.data).toBe(toMicros((4 * hours) / (hours + 24)));
   });
 
   it('asks Thanos for one point per hour, starting an hour after the month starts and ending at its end', async () => {
@@ -560,6 +644,7 @@ describe('createCostPerAppSource', () => {
     await createCostPerAppSource(depsWith(send), getter).getReport(MONTH);
 
     expect(queries).toContain(databaseLoadQuery(''));
+    expect(queries).toContain(databaseSizeQuery(['dev'], '', '30d'));
     expect(queries).toContain(volumeBytesQuery('efs-apps', '30d'));
   });
 
@@ -606,7 +691,15 @@ describe('databaseLoadQuery', () => {
 describe('volumeBytesQuery', () => {
   it('reduces each claim to one series on both sides before the join, then counts the shared folder of a namespace once', () => {
     expect(volumeBytesQuery('efs-apps', '30d')).toBe(
-      'avg_over_time((max by (namespace) (max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes) * on (namespace, persistentvolumeclaim) group_left() max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="efs-apps"})))[30d:1h])',
+      'sum_over_time((max by (namespace) (max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes) * on (namespace, persistentvolumeclaim) group_left() max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="efs-apps"})))[30d:1h])',
+    );
+  });
+});
+
+describe('databaseSizeQuery', () => {
+  it('adds up the hourly size of each app database over the month, so a database held for a day weighs a day', () => {
+    expect(databaseSizeQuery(['dev'], 'job="pg"', '30d')).toBe(
+      'sum_over_time((max by (datname) (pg_database_size_bytes{datname=~"^[a-z][a-z0-9-]{1,32}[a-z0-9]_(dev)$", job="pg"}))[30d:1h])',
     );
   });
 });

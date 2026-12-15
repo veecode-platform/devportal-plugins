@@ -29,6 +29,8 @@ import { CostPerAppSource, CostSourceError, CostSourceName } from './router';
 const RDS_SERVICE = 'Amazon Relational Database Service';
 const EFS_SERVICE = 'Amazon Elastic File System';
 const RESERVED_NAMESPACE_PREFIX = 'apps';
+/** The app part of a database name, as the database naming rule writes it. */
+const APP_NAME = '[a-z][a-z0-9-]{1,32}[a-z0-9]';
 
 export type JsonGetter = (
   url: string,
@@ -104,21 +106,14 @@ export function hoursMeasured(window: MonthWindow, nowMs: number): number {
   return Math.max(0, Math.floor(passed / DATABASE_LOAD.hourSeconds));
 }
 
-function environmentsPattern(environments: readonly string[]): string {
-  return environments
-    .map(environment => environment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('|');
-}
-
 /** The app is the part before _<environment>, as in the database naming rule. */
 export function appFromDatabase(
   datname: string,
   environments: readonly string[],
 ): string | undefined {
-  const pattern = new RegExp(
-    `^([a-z][a-z0-9-]{1,32}[a-z0-9])_(${environmentsPattern(environments)})$`,
-  );
-  return pattern.exec(datname)?.[1];
+  return new RegExp(`^(${APP_NAME})_(${environments.join('|')})$`).exec(
+    datname,
+  )?.[1];
 }
 
 /** The app is the part before -<environment>; the shared apps namespace names no app. */
@@ -126,17 +121,17 @@ export function appFromNamespace(
   namespace: string,
   environments: readonly string[],
 ): string | undefined {
-  const app = new RegExp(`^(.+)-(${environmentsPattern(environments)})$`).exec(
+  const app = new RegExp(`^(.+)-(${environments.join('|')})$`).exec(
     namespace,
   )?.[1];
   return app && app !== RESERVED_NAMESPACE_PREFIX ? app : undefined;
 }
 
 /**
- * Bytes used per namespace on the apps' volumes, averaged hourly over the
- * month. A volume mounted on two nodes has one kubelet series per node, and
- * kube-state-metrics may run twice, so both sides are reduced to one series per
- * claim before the join. The namespace then takes the largest claim, not the
+ * Bytes used per namespace on the apps' volumes, added up hourly over the
+ * month, so a folder held for a day weighs a day. A volume mounted on two
+ * nodes has one kubelet series per node, and kube-state-metrics may run twice,
+ * so both sides are reduced to one series per claim before the join. The namespace then takes the largest claim, not the
  * sum: the storage class gives every claim of a namespace the same folder
  * (/apps/<namespace>, ensureUniqueDirectory=false), so each claim reports the
  * whole folder, and adding them would count it once per claim.
@@ -145,7 +140,22 @@ export function volumeBytesQuery(storageClass: string, days: string): string {
   const perClaim = 'namespace, persistentvolumeclaim';
   const used = `max by (${perClaim}) (kubelet_volume_stats_used_bytes)`;
   const ofClass = `max by (${perClaim}) (kube_persistentvolumeclaim_info{storageclass="${storageClass}"})`;
-  return `avg_over_time((max by (namespace) (${used} * on (${perClaim}) group_left() ${ofClass}))[${days}:1h])`;
+  return `sum_over_time((max by (namespace) (${used} * on (${perClaim}) group_left() ${ofClass}))[${days}:1h])`;
+}
+
+/** Bytes per app database, added up hourly over the month like the volumes. */
+export function databaseSizeQuery(
+  environments: readonly string[],
+  serverSelector: string,
+  days: string,
+): string {
+  const matchers = [
+    `datname=~"^${APP_NAME}_(${environments.join('|')})$"`,
+    serverSelector,
+  ]
+    .filter(matcher => matcher !== '')
+    .join(', ');
+  return `sum_over_time((max by (datname) (pg_database_size_bytes{${matchers}}))[${days}:1h])`;
 }
 
 type OpenCostBody = {
@@ -273,39 +283,43 @@ export async function billLines(
   costMetric: string,
   linkedAccountId: string | undefined,
 ): Promise<BillLine[]> {
-  let response: GetCostAndUsageCommandOutput;
-  try {
-    response = await costExplorer.send(
-      new GetCostAndUsageCommand({
-        TimePeriod: { Start: window.start, End: window.end },
-        Granularity: Granularity.MONTHLY,
-        Metrics: [costMetric],
-        GroupBy: [
-          { Type: GroupDefinitionType.DIMENSION, Key: 'SERVICE' },
-          { Type: GroupDefinitionType.DIMENSION, Key: 'USAGE_TYPE' },
-        ],
-        Filter: linkedAccountId
-          ? {
-              Dimensions: {
-                Key: Dimension.LINKED_ACCOUNT,
-                Values: [linkedAccountId],
-              },
-            }
-          : undefined,
-      }),
-    );
-  } catch {
-    throw new CostSourceError('aws-bill', 'Cost Explorer indisponível');
-  }
-
   const lines: BillLine[] = [];
-  for (const result of response.ResultsByTime ?? []) {
-    for (const group of result.Groups ?? []) {
-      const [service = '', usageType = ''] = group.Keys ?? [];
-      const amount = Number(group.Metrics?.[costMetric]?.Amount ?? 0);
-      lines.push({ service, usageType, amount: toMicros(amount) });
+  let nextPageToken: string | undefined;
+  do {
+    let response: GetCostAndUsageCommandOutput;
+    try {
+      response = await costExplorer.send(
+        new GetCostAndUsageCommand({
+          NextPageToken: nextPageToken,
+          TimePeriod: { Start: window.start, End: window.end },
+          Granularity: Granularity.MONTHLY,
+          Metrics: [costMetric],
+          GroupBy: [
+            { Type: GroupDefinitionType.DIMENSION, Key: 'SERVICE' },
+            { Type: GroupDefinitionType.DIMENSION, Key: 'USAGE_TYPE' },
+          ],
+          Filter: linkedAccountId
+            ? {
+                Dimensions: {
+                  Key: Dimension.LINKED_ACCOUNT,
+                  Values: [linkedAccountId],
+                },
+              }
+            : undefined,
+        }),
+      );
+    } catch {
+      throw new CostSourceError('aws-bill', 'Cost Explorer indisponível');
     }
-  }
+    for (const result of response.ResultsByTime ?? []) {
+      for (const group of result.Groups ?? []) {
+        const [service = '', usageType = ''] = group.Keys ?? [];
+        const amount = Number(group.Metrics?.[costMetric]?.Amount ?? 0);
+        lines.push({ service, usageType, amount: toMicros(amount) });
+      }
+    }
+    nextPageToken = response.NextPageToken;
+  } while (nextPageToken);
   return lines;
 }
 
@@ -330,11 +344,24 @@ function sumByApp(
   return totals;
 }
 
-function appTotals(totals: Record<string, number>): Record<string, Micros> {
+/**
+ * Cost per app from OpenCost's namespace/app keys. OpenCost's own buckets
+ * start with __, and a workload in a platform namespace is already in the
+ * platform services line, whatever its app label says.
+ */
+function appTotals(
+  totals: Record<string, number>,
+  platformNamespaces: readonly string[],
+): Record<string, Micros> {
+  const usd: Record<string, number> = {};
+  for (const [key, cost] of Object.entries(totals)) {
+    const [namespace, app = '__'] = key.split('/');
+    if (!app.startsWith('__') && !platformNamespaces.includes(namespace)) {
+      usd[app] = (usd[app] ?? 0) + cost;
+    }
+  }
   return Object.fromEntries(
-    Object.entries(totals)
-      .filter(([key]) => !key.startsWith('__'))
-      .map(([key, usd]): [string, Micros] => [key, toMicros(usd)]),
+    Object.entries(usd).map(([app, cost]) => [app, toMicros(cost)]),
   );
 }
 
@@ -347,34 +374,28 @@ export async function fetchCostInputs(
   const window = monthWindow(month);
   const openCostUrl = requireUrl(config.opencostBaseUrl, 'opencost');
   const thanosUrl = requireUrl(config.thanosBaseUrl, 'thanos');
-  const labelAggregate = `label:${config.opencostLabelKey}`;
-  const datnameSelector = `^[a-z][a-z0-9-]{1,32}[a-z0-9]_(${environmentsPattern(
-    config.environments,
-  )})$`;
+  const appAggregate = `namespace,label:${config.opencostLabelKey}`;
   const days = `${window.days}d`;
   const hours = hoursMeasured(window, deps.now?.() ?? Date.now());
   const { hourSeconds } = DATABASE_LOAD;
   const monthStart = window.startEpochSeconds;
   const serverSelector = config.databaseMetricSelector;
-  const sizeMatchers = [`datname=~"${datnameSelector}"`, serverSelector]
-    .filter(matcher => matcher !== '')
-    .join(', ');
+  // The split needs dollars; a usage metric counts units, not cost.
+  const billMetric =
+    deps.costMetric === 'NormalizedUsageAmount'
+      ? 'UnblendedCost'
+      : deps.costMetric;
 
   const [direct, withIdle, namespaces, lines, dbSize, dbLoad, volumeBytes] =
     await Promise.all([
-      openCostTotals(getter, openCostUrl, window, labelAggregate, false),
-      openCostTotals(getter, openCostUrl, window, labelAggregate, true),
+      openCostTotals(getter, openCostUrl, window, appAggregate, false),
+      openCostTotals(getter, openCostUrl, window, appAggregate, true),
       openCostTotals(getter, openCostUrl, window, 'namespace', false),
-      billLines(
-        deps.costExplorer,
-        window,
-        deps.costMetric,
-        config.linkedAccountId,
-      ),
+      billLines(deps.costExplorer, window, billMetric, config.linkedAccountId),
       thanosInstant(
         getter,
         thanosUrl,
-        `avg_over_time(pg_database_size_bytes{${sizeMatchers}}[${days}])`,
+        databaseSizeQuery(config.environments, serverSelector, days),
         window.endEpochSeconds,
       ),
       hours === 0
@@ -400,8 +421,13 @@ export async function fetchCostInputs(
     0,
   );
 
-  const sizeBytes = sumByApp(dbSize, labels =>
-    appFromDatabase(labels.datname ?? '', config.environments),
+  // The size of a database is its byte-hours over the hours measured.
+  const sizeBytes = Object.fromEntries(
+    Object.entries(
+      sumByApp(dbSize, labels =>
+        appFromDatabase(labels.datname ?? '', config.environments),
+      ),
+    ).map(([app, byteHours]) => [app, hours > 0 ? byteHours / hours : 0]),
   );
   const bytes = sumByApp(volumeBytes, labels =>
     appFromNamespace(labels.namespace ?? '', config.environments),
@@ -438,8 +464,8 @@ export async function fetchCostInputs(
 
   return {
     billTotal: sumMicros(lines.map(line => line.amount)),
-    clusterDirect: appTotals(direct),
-    clusterWithIdle: appTotals(withIdle),
+    clusterDirect: appTotals(direct, config.platformNamespaces),
+    clusterWithIdle: appTotals(withIdle, config.platformNamespaces),
     platformServices: toMicros(platformUsd),
     database: {
       instance: rdsInstance,
