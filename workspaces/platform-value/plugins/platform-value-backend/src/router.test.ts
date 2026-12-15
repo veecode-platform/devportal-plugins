@@ -5,56 +5,51 @@ import {
 } from '@backstage/backend-test-utils';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import {
-  MeasureSeries,
-  TimeSavedDetail,
-  ValueSummary,
+  CollectionReport,
+  ValueOverview,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import express from 'express';
 import request from 'supertest';
 import { createRouter, RouterService } from './router';
 
-const summary: ValueSummary = {
+const collection: CollectionReport = {
+  state: 'up-to-date',
+  configuredSources: 1,
+  totalSources: 3,
+  lastSuccessAt: '2026-12-15T06:00:00.000Z',
+  sources: [
+    {
+      id: 'scaffolder',
+      state: 'up-to-date',
+      lastRunAt: '2026-12-15T06:00:00.000Z',
+      lastSuccessAt: '2026-12-15T06:00:00.000Z',
+      coveredFrom: '2026-12-01',
+      measureIds: ['time-saved'],
+    },
+  ],
+};
+
+const overview: ValueOverview = {
   period: { from: '2026-12-12', to: '2026-12-15' },
+  today: '2026-12-15',
   timeZone: 'UTC',
-  measures: [],
-  headlines: { 'time-saved': 'time-saved' },
-  sources: [{ id: 'scaffolder', configured: true }],
-};
-
-const series: MeasureSeries = {
-  measure: {
-    id: 'requests',
-    title: 'Requests',
-    category: 'queue-avoided',
-    kind: 'measured',
-    unit: 'count',
-    source: 'prometheus',
-    aggregation: 'sum',
-  },
-  period: { from: '2026-12-13', to: '2026-12-15' },
-  points: [],
-};
-
-const detail: TimeSavedDetail = {
-  period: { from: '2026-12-01', to: '2026-12-15' },
-  total: { status: 'ok', value: 0 },
-  excludedGroups: [],
+  granularity: 'day',
+  pillars: [],
   templates: [],
-  runs: [],
+  rules: { excludedGroups: [], excludedUsers: [] },
+  collection,
 };
 
 function fakeService() {
-  const getSummary = jest.fn(async (_days: number) => summary);
-  const getSeries = jest.fn(async (_id: string, _days: number) => series);
-  const getTimeSaved = jest.fn(async (_days: number) => detail);
+  const getOverview = jest.fn(async (_days: number) => overview);
+  const getCollection = jest.fn(async () => collection);
   const triggerCollection = jest.fn(async () => {});
   const service: RouterService = {
-    getSummary,
-    getSeries,
-    getTimeSaved,
+    getOverview,
+    getCollection,
     triggerCollection,
   };
-  return { service, getSummary, getSeries, getTimeSaved, triggerCollection };
+  return { service, getOverview, getCollection, triggerCollection };
 }
 
 async function appWith(
@@ -85,39 +80,46 @@ describe('platform value router', () => {
     expect(response.body).toEqual({ status: 'ok' });
   });
 
-  it('reads the summary for 28 days when no days are given', async () => {
-    const { app, getSummary } = await appWith();
+  it('reads the overview for 28 days when no days are given', async () => {
+    const { app, getOverview } = await appWith();
 
-    const response = await request(app).get('/summary');
+    const response = await request(app).get('/overview');
 
-    expect(getSummary).toHaveBeenCalledWith(28);
+    expect(getOverview).toHaveBeenCalledWith(28);
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(JSON.parse(JSON.stringify(summary)));
+    expect(response.body).toEqual(overview);
   });
 
-  it('passes the requested number of days to the service', async () => {
-    const { app, getSummary, getTimeSaved, getSeries } = await appWith();
+  it.each([1, 7, 366])('passes days=%p to the service', async days => {
+    const { app, getOverview } = await appWith();
 
-    await request(app).get('/summary?days=7');
-    await request(app).get('/time-saved?days=14');
-    await request(app).get('/measures/requests/series?days=3');
+    const response = await request(app).get(`/overview?days=${days}`);
 
-    expect(getSummary).toHaveBeenCalledWith(7);
-    expect(getTimeSaved).toHaveBeenCalledWith(14);
-    expect(getSeries).toHaveBeenCalledWith('requests', 3);
+    expect(response.status).toBe(200);
+    expect(getOverview).toHaveBeenCalledWith(days);
   });
 
   it.each(['0', '367', '-3', '1.5', 'abc', ''])(
     'rejects days=%p with a 400 before reading anything',
     async days => {
-      const { app, getSummary } = await appWith();
+      const { app, getOverview } = await appWith();
 
-      const response = await request(app).get(`/summary?days=${days}`);
+      const response = await request(app).get(`/overview?days=${days}`);
 
       expect(response.status).toBe(400);
-      expect(getSummary).not.toHaveBeenCalled();
+      expect(getOverview).not.toHaveBeenCalled();
     },
   );
+
+  it('answers the collection report', async () => {
+    const { app, getCollection } = await appWith();
+
+    const response = await request(app).get('/collection');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(collection);
+    expect(getCollection).toHaveBeenCalledTimes(1);
+  });
 
   it('starts a collection and answers 202', async () => {
     const { app, triggerCollection } = await appWith();
@@ -129,31 +131,49 @@ describe('platform value router', () => {
   });
 
   it('refuses requests without credentials', async () => {
-    const { app, getSummary, triggerCollection } = await appWith();
+    const { app, getOverview, getCollection, triggerCollection } =
+      await appWith();
 
-    const read = await request(app)
-      .get('/summary')
+    const overviewResponse = await request(app)
+      .get('/overview')
+      .set('Authorization', mockCredentials.none.header());
+    const collectionResponse = await request(app)
+      .get('/collection')
       .set('Authorization', mockCredentials.none.header());
     const collect = await request(app)
       .post('/collect')
       .set('Authorization', mockCredentials.none.header());
 
-    expect(read.status).toBe(401);
+    expect(overviewResponse.status).toBe(401);
+    expect(collectionResponse.status).toBe(401);
     expect(collect.status).toBe(401);
-    expect(getSummary).not.toHaveBeenCalled();
+    expect(getOverview).not.toHaveBeenCalled();
+    expect(getCollection).not.toHaveBeenCalled();
     expect(triggerCollection).not.toHaveBeenCalled();
   });
 
   it('refuses a user the read permission is denied, on every route', async () => {
-    const { app, getSummary, getTimeSaved, triggerCollection } = await appWith(
-      AuthorizeResult.DENY,
-    );
+    const { app, getOverview, getCollection, triggerCollection } =
+      await appWith(AuthorizeResult.DENY);
 
-    expect((await request(app).get('/summary')).status).toBe(403);
-    expect((await request(app).get('/time-saved')).status).toBe(403);
+    expect((await request(app).get('/overview')).status).toBe(403);
+    expect((await request(app).get('/collection')).status).toBe(403);
     expect((await request(app).post('/collect')).status).toBe(403);
-    expect(getSummary).not.toHaveBeenCalled();
-    expect(getTimeSaved).not.toHaveBeenCalled();
+    expect(getOverview).not.toHaveBeenCalled();
+    expect(getCollection).not.toHaveBeenCalled();
     expect(triggerCollection).not.toHaveBeenCalled();
   });
+
+  it.each(['/summary', '/time-saved', '/measures/requests/series?days=3'])(
+    'no longer serves the removed route %s',
+    async path => {
+      const { app, getOverview, getCollection } = await appWith();
+
+      const response = await request(app).get(path);
+
+      expect(response.status).toBe(404);
+      expect(getOverview).not.toHaveBeenCalled();
+      expect(getCollection).not.toHaveBeenCalled();
+    },
+  );
 });

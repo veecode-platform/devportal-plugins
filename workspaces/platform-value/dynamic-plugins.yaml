@@ -34,9 +34,15 @@ plugins:
   - package: ./dynamic-plugins-src/veecode-platform-backstage-plugin-platform-value
     disabled: false
     pluginConfig:
+      i18n:
+        locales: [en, pt]
+        defaultLocale: en
       dynamicPlugins:
         frontend:
           veecode-platform.backstage-plugin-platform-value:
+            translationResources:
+              - importName: platformValueTranslations
+                ref: platformValueTranslationRef
             dynamicRoutes:
               - path: /adoption-insights
                 importName: PlatformValuePage

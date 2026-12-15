@@ -1,4 +1,6 @@
 import { TestDatabases } from '@backstage/backend-test-utils';
+import type { Knex } from 'knex';
+import { NoDataReason } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { CollectedRun } from '../collectors/types';
 import { DatabaseStore } from './DatabaseStore';
 
@@ -6,12 +8,28 @@ const databases = TestDatabases.create({ ids: ['SQLITE_3'] });
 
 const period = { from: '2026-12-05', to: '2026-12-15' };
 
-async function createStore(): Promise<DatabaseStore> {
+const NO_DATA_REASONS: NoDataReason[] = [
+  'not-collected',
+  'source-not-configured',
+  'no-runs',
+  'no-estimate',
+  'empty-result',
+];
+
+async function createStoreWithDb(): Promise<{
+  store: DatabaseStore;
+  db: Knex;
+}> {
   const client = await databases.init('SQLITE_3');
-  return DatabaseStore.create({
+  const store = await DatabaseStore.create({
     database: { getClient: async () => client },
     timeZone: 'UTC',
   });
+  return { store, db: client };
+}
+
+async function createStore(): Promise<DatabaseStore> {
+  return (await createStoreWithDb()).store;
 }
 
 function run(overrides: Partial<CollectedRun> = {}): CollectedRun {
@@ -253,7 +271,7 @@ describe('DatabaseStore', () => {
         { day: '2026-12-10', reading: { status: 'ok', value: 12.5 } },
         {
           day: '2026-12-11',
-          reading: { status: 'no-data', reason: 'series is empty' },
+          reading: { status: 'no-data', reason: 'empty-result' },
         },
         {
           day: '2026-12-12',
@@ -272,7 +290,7 @@ describe('DatabaseStore', () => {
       { day: '2026-12-10', reading: { status: 'ok', value: 12.5 } },
       {
         day: '2026-12-11',
-        reading: { status: 'no-data', reason: 'series is empty' },
+        reading: { status: 'no-data', reason: 'empty-result' },
       },
       {
         day: '2026-12-12',
@@ -280,6 +298,55 @@ describe('DatabaseStore', () => {
       },
     ]);
   });
+
+  it.each(NO_DATA_REASONS)(
+    'stores the no-data reason %s as its code and reads it back',
+    async reason => {
+      const { store, db } = await createStoreWithDb();
+      await store.upsertReadings(
+        'prom-requests',
+        [{ day: '2026-12-10', reading: { status: 'no-data', reason } }],
+        '2026-12-13T00:00:00.000Z',
+      );
+
+      const stored = await db('platform_value_daily_reading')
+        .select('reason')
+        .where({ measure_id: 'prom-requests', day: '2026-12-10' })
+        .first();
+
+      expect(stored).toEqual({ reason });
+      expect(await store.getReadings('prom-requests', period)).toEqual([
+        { day: '2026-12-10', reading: { status: 'no-data', reason } },
+      ]);
+    },
+  );
+
+  it.each([
+    ['day not finished', 'not-collected'],
+    ['source not configured', 'source-not-configured'],
+    ['the query returned no series', 'empty-result'],
+    ['the query returned NaN', 'empty-result'],
+    ['the query returned 2 series; aggregate it to one', 'empty-result'],
+    ['series is empty', 'not-collected'],
+    [null, 'not-collected'],
+  ])(
+    'reads a row stored with the legacy reason %j as the code %s',
+    async (legacyReason, reason) => {
+      const { store, db } = await createStoreWithDb();
+      await db('platform_value_daily_reading').insert({
+        measure_id: 'prom-requests',
+        day: '2026-12-10',
+        status: 'no-data',
+        value: null,
+        reason: legacyReason,
+        collected_at: '2026-12-13T00:00:00.000Z',
+      });
+
+      expect(await store.getReadings('prom-requests', period)).toEqual([
+        { day: '2026-12-10', reading: { status: 'no-data', reason } },
+      ]);
+    },
+  );
 
   it('keeps the last success when a later run fails, and clears the error after a success', async () => {
     const store = await createStore();

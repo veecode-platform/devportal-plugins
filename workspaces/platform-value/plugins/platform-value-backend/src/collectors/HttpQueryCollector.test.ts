@@ -101,11 +101,11 @@ describe('HttpQueryCollector', () => {
     expect(readings).toEqual([
       {
         day: '2026-12-13',
-        reading: { status: 'no-data', reason: 'source not configured' },
+        reading: { status: 'no-data', reason: 'source-not-configured' },
       },
       {
         day: '2026-12-14',
-        reading: { status: 'no-data', reason: 'source not configured' },
+        reading: { status: 'no-data', reason: 'source-not-configured' },
       },
     ]);
     expect(calls).toHaveLength(0);
@@ -125,7 +125,7 @@ describe('HttpQueryCollector', () => {
       { day: '2026-12-14', reading: { status: 'ok', value: 5 } },
       {
         day: '2026-12-15',
-        reading: { status: 'no-data', reason: 'day not finished' },
+        reading: { status: 'no-data', reason: 'not-collected' },
       },
     ]);
     expect(calls).toHaveLength(1);
@@ -200,7 +200,7 @@ describe('HttpQueryCollector', () => {
 
     expect(readings[0].reading).toEqual({
       status: 'no-data',
-      reason: 'the query returned no series',
+      reason: 'empty-result',
     });
   });
 
@@ -262,7 +262,7 @@ describe('HttpQueryCollector', () => {
 
     expect(readings[0].reading).toEqual({
       status: 'no-data',
-      reason: 'the query returned NaN',
+      reason: 'empty-result',
     });
   });
 

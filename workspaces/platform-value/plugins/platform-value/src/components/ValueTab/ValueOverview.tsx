@@ -1,69 +1,130 @@
-import { useState } from 'react';
-import { LinearProgress, Typography } from '@material-ui/core';
+import { useEffect, useState } from 'react';
+import { Button, LinearProgress, Typography } from '@material-ui/core';
 import { makeStyles } from '@material-ui/core/styles';
+import { Alert } from '@material-ui/lab';
 import { Progress, ResponseErrorPanel } from '@backstage/core-components';
 import { useApi } from '@backstage/core-plugin-api';
-import type { MeasureSummary } from '@veecode-platform/backstage-plugin-platform-value-common';
+import type {
+  MeasureCategory,
+  ValueOverview as Overview,
+} from '@veecode-platform/backstage-plugin-platform-value-common';
 import useAsyncRetry from 'react-use/esm/useAsyncRetry';
 import { platformValueApiRef } from '../../api';
+import { useValueTranslation } from '../../translations';
 import { CollectionStatus } from './CollectionStatus';
-import { HeadlineCards } from './HeadlineCards';
-import { MeasureDetailDialog } from './MeasureDetailDialog';
-import { MeasuresTable } from './MeasuresTable';
-import { TEMPLATE_RUNS_MEASURE_ID } from './builtinMeasures';
-import { TemplateRunsChart } from './TemplateRunsChart';
+import { DetailByPillar } from './DetailByPillar';
+import { HowCalculated } from './HowCalculated';
+import { PillarCards } from './PillarCards';
+import { SourcesTable } from './SourcesTable';
+import { TrendCard } from './TrendCard';
+import { useValueFormat } from './format';
 import type { PeriodDays } from './period';
 
-const useStyles = makeStyles({
-  heading: { margin: '24px 0 8px' },
-});
+const useStyles = makeStyles(theme => ({
+  overview: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: theme.spacing(3),
+  },
+  periodRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing(2),
+  },
+  period: {
+    color: theme.palette.text.secondary,
+  },
+  trendAndHow: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)',
+    alignItems: 'stretch',
+    gap: theme.spacing(3),
+    '@media (max-width: 960px)': {
+      gridTemplateColumns: 'minmax(0, 1fr)',
+    },
+  },
+}));
+
+type OverviewForDays = { days: PeriodDays; overview: Overview };
 
 export const ValueOverview = ({ days }: { days: PeriodDays }) => {
   const classes = useStyles();
   const api = useApi(platformValueApiRef);
-  const summary = useAsyncRetry(() => api.getSummary(days), [api, days]);
-  const runs = useAsyncRetry(
-    () => api.getSeries(TEMPLATE_RUNS_MEASURE_ID, days),
+  const t = useValueTranslation();
+  const fmt = useValueFormat();
+  const read = useAsyncRetry(
+    async (): Promise<OverviewForDays> => ({
+      days,
+      overview: await api.getOverview(days),
+    }),
     [api, days],
   );
-  const [selected, setSelected] = useState<MeasureSummary | null>(null);
+  const [lastLoaded, setLastLoaded] = useState<OverviewForDays>();
+  const [selected, setSelected] = useState<MeasureCategory>('time-saved');
 
-  if (summary.error) {
-    return <ResponseErrorPanel error={summary.error} />;
+  useEffect(() => {
+    if (read.value) {
+      setLastLoaded(read.value);
+    }
+  }, [read.value]);
+
+  // useAsyncRetry drops its value when a read fails, so keep the last overview
+  // that loaded to show under the error.
+  const shown = read.value ?? lastLoaded;
+  if (!shown) {
+    return read.error && !read.loading ? (
+      <ResponseErrorPanel error={read.error} />
+    ) : (
+      <Progress />
+    );
   }
-  if (!summary.value) {
-    return <Progress />;
-  }
-  const overview = summary.value;
-  const runsTitle = runs.value?.measure.title ?? 'Template runs';
+  const { days: shownDays, overview } = shown;
 
   return (
-    <>
-      {(summary.loading || runs.loading) && <LinearProgress />}
-      <CollectionStatus
-        sources={overview.sources}
-        days={days}
-        onCollected={() => {
-          summary.retry();
-          runs.retry();
-        }}
+    <div className={classes.overview}>
+      {read.loading && <LinearProgress />}
+      {read.error && !read.loading && (
+        <Alert
+          severity="error"
+          action={
+            <Button color="inherit" size="small" onClick={() => read.retry()}>
+              {t('page.retry')}
+            </Button>
+          }
+        >
+          {t('page.refreshFailed', { message: read.error.message })}
+        </Alert>
+      )}
+      <div className={classes.periodRow}>
+        <Typography variant="body2" className={classes.period}>
+          {t('page.periodLine', {
+            days: String(shownDays),
+            from: fmt.day(overview.period.from),
+            to: fmt.day(overview.period.to),
+          })}
+        </Typography>
+        <CollectionStatus
+          collection={overview.collection}
+          onCollected={() => read.retry()}
+        />
+      </div>
+      <PillarCards
+        pillars={overview.pillars}
+        selected={selected}
+        onSelect={setSelected}
       />
-      <HeadlineCards summary={overview} onOpen={setSelected} />
-      <Typography variant="h6" component="h2" className={classes.heading}>
-        {`${runsTitle} per day`}
-      </Typography>
-      {runs.error && <ResponseErrorPanel error={runs.error} />}
-      {runs.value && <TemplateRunsChart series={runs.value} />}
-      {!runs.error && !runs.value && <Progress />}
-      <Typography variant="h6" component="h2" className={classes.heading}>
-        All measures
-      </Typography>
-      <MeasuresTable measures={overview.measures} onOpen={setSelected} />
-      <MeasureDetailDialog
-        measure={selected}
-        days={days}
-        onClose={() => setSelected(null)}
-      />
-    </>
+      <div className={classes.trendAndHow}>
+        <TrendCard
+          overview={overview}
+          selected={selected}
+          onSelect={setSelected}
+        />
+        <HowCalculated overview={overview} selected={selected} />
+      </div>
+      <DetailByPillar overview={overview} />
+      <SourcesTable overview={overview} />
+    </div>
   );
 };

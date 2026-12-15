@@ -79,3 +79,36 @@ deleted scaffolder task stays in the plugin's tables. A scaffolder with more tha
 the collection with a message to lower `backfillDays`. From midnight until the first successful collection of the day,
 yesterday and today read as no data, because no collection has run since yesterday ended. Anyone who can read the page
 can start a collection; the scheduler runs one at a time.
+
+## PDR-005: One evaluation per window, reason codes, and pillars composed by the backend
+
+**Status:** Accepted. Amends PDR-002 and the default schedule of PDR-004.
+
+**Context:** The Value tab v2 shows, for each of the four pillars, a headline with its change against the previous
+period, a weekly trend, up to two supporting numbers, and detail tables that add up to the card. The tab is in English
+with a `pt` translation, so the backend cannot send sentences to show. A comparison or a trend point that mixes
+collected and uncollected days would read as a change in the platform.
+
+**Decision:** Every number is one evaluation of one measure over one window of days: the period, the two comparison
+windows, each trend bucket, and each template's runs. A built-in measure reads the runs on the covered days of the
+window; a query measure combines the stored daily readings with its aggregation. An evaluation reports the days the
+source read (`collectedDays`), which replaces the count of `ok` days. A missing value carries a code (`not-collected`,
+`source-not-configured`, `no-runs`, `no-estimate`, `empty-result`) that the frontend translates; only a source's error
+message stays free text. The comparison leaves out today, which is still running: the period without today against the
+same number of days just before it, and only when the source read every day of both windows. Trend buckets are
+Monday-based weeks, or days for periods of up to 14 days, clipped to the period; a bucket without a read day is blank
+and one cut short, holding today or missing days is partial. `platformValue.pillars` binds, per pillar, a headline and
+up to two supporting measures of that pillar; the rest of the pillar's measures show only in its detail. A pillar whose
+headline reads an unconfigured source, or that has no measure, shows "Source not connected". The backend states each
+source as up to date, stale (no success for twice the collection interval, or 36 hours for a cron schedule), failing,
+never collected or not configured. The default schedule collects every hour, so yesterday is covered within an hour
+of midnight.
+
+**Consequences:** Card, trend, comparison and detail cannot disagree, because they come from the same function over
+the same days. A sum measure's buckets and template rows add up to the period value; a median or a distinct count does
+not, and the page does not claim it. A 90-day comparison needs 180 days of runs, so it reads "no comparison" until the
+plugin has collected that long or `backfillDays` is raised; query measures are also bound by their source's retention.
+The change on a card covers one day less than the headline, and the page names both windows. `template-users` counts
+people who ran a template and stays under Queue avoided; the Adoption pillar stays "Source not connected" until a Loki
+or Prometheus measure of category `adoption` is configured. Queue avoided counts every eligible run, because no
+annotation marks the templates that replace a request.

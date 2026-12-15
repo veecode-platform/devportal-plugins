@@ -22,7 +22,7 @@ const daysSchema = z
 
 export type RouterService = Pick<
   PlatformValueService,
-  'getSummary' | 'getSeries' | 'getTimeSaved' | 'triggerCollection'
+  'getOverview' | 'getCollection' | 'triggerCollection'
 >;
 
 export interface RouterOptions {
@@ -66,19 +66,14 @@ export async function createRouter({
     }
   }
 
-  router.get('/summary', async (req, res) => {
+  router.get('/overview', async (req, res) => {
     await requireRead(req);
-    res.json(await service.getSummary(readDays(req.query.days)));
+    res.json(await service.getOverview(readDays(req.query.days)));
   });
 
-  router.get('/measures/:id/series', async (req, res) => {
+  router.get('/collection', async (req, res) => {
     await requireRead(req);
-    res.json(await service.getSeries(req.params.id, readDays(req.query.days)));
-  });
-
-  router.get('/time-saved', async (req, res) => {
-    await requireRead(req);
-    res.json(await service.getTimeSaved(readDays(req.query.days)));
+    res.json(await service.getCollection());
   });
 
   router.post('/collect', async (req, res) => {

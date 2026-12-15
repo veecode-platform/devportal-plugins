@@ -1,14 +1,12 @@
 import { createApiRef } from '@backstage/core-plugin-api';
 import type {
-  MeasureSeries,
-  TimeSavedDetail,
-  ValueSummary,
+  CollectionReport,
+  ValueOverview,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 
 export interface PlatformValueApi {
-  getSummary(days: number): Promise<ValueSummary>;
-  getSeries(measureId: string, days: number): Promise<MeasureSeries>;
-  getTimeSaved(days: number): Promise<TimeSavedDetail>;
+  getOverview(days: number): Promise<ValueOverview>;
+  getCollection(): Promise<CollectionReport>;
   collectNow(): Promise<void>;
 }
 

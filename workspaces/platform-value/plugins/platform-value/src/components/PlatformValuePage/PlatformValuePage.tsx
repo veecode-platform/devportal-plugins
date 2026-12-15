@@ -7,6 +7,7 @@ import {
   useNavigate,
   useResolvedPath,
 } from 'react-router-dom';
+import { useValueTranslation } from '../../translations';
 import { AdoptionTab } from '../AdoptionTab';
 import { ValueTab } from '../ValueTab';
 
@@ -39,6 +40,7 @@ export const PlatformValuePage = () => {
   const basePath = useResolvedPath('.').pathname.replace(/\/$/, '');
   const valuePath = `${basePath}/${VALUE_PATH}`;
   const selectedIndex = location.pathname.startsWith(valuePath) ? 1 : 0;
+  const t = useValueTranslation();
 
   return (
     <div className={classes.root}>
@@ -46,8 +48,8 @@ export const PlatformValuePage = () => {
         selectedIndex={selectedIndex}
         onChange={index => navigate(index === 1 ? valuePath : basePath)}
         tabs={[
-          { id: 'adoption', label: 'Adoption' },
-          { id: 'value', label: 'Value' },
+          { id: 'adoption', label: t('tabs.adoption') },
+          { id: 'value', label: t('tabs.value') },
         ]}
       />
       <div className={classes.content}>

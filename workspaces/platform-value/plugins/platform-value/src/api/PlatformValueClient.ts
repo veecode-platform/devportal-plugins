@@ -2,9 +2,8 @@ import type { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
 import { ResponseError } from '@backstage/errors';
 import {
   PLATFORM_VALUE_PLUGIN_ID,
-  type MeasureSeries,
-  type TimeSavedDetail,
-  type ValueSummary,
+  type CollectionReport,
+  type ValueOverview,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import type { PlatformValueApi } from './platformValueApi';
 
@@ -23,18 +22,12 @@ export class PlatformValueClient implements PlatformValueApi {
     this.fetchApi = fetchApi;
   }
 
-  getSummary(days: number): Promise<ValueSummary> {
-    return this.getJson<ValueSummary>(`/summary?${daysQuery(days)}`);
+  getOverview(days: number): Promise<ValueOverview> {
+    return this.getJson<ValueOverview>(`/overview?${daysQuery(days)}`);
   }
 
-  getSeries(measureId: string, days: number): Promise<MeasureSeries> {
-    return this.getJson<MeasureSeries>(
-      `/measures/${encodeURIComponent(measureId)}/series?${daysQuery(days)}`,
-    );
-  }
-
-  getTimeSaved(days: number): Promise<TimeSavedDetail> {
-    return this.getJson<TimeSavedDetail>(`/time-saved?${daysQuery(days)}`);
+  getCollection(): Promise<CollectionReport> {
+    return this.getJson<CollectionReport>('/collection');
   }
 
   async collectNow(): Promise<void> {

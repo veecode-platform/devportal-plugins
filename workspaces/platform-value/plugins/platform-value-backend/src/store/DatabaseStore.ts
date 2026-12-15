@@ -3,6 +3,7 @@ import type { Knex } from 'knex';
 import { DatabaseService } from '@backstage/backend-plugin-api';
 import {
   MeasureReading,
+  NoDataReason,
   Period,
   RunCounting,
   SourceId,
@@ -149,6 +150,34 @@ function toRunRow(run: CollectedRun, collectedAt: string) {
   };
 }
 
+const NO_DATA_REASON_CODES = new Set<string>([
+  'not-collected',
+  'source-not-configured',
+  'no-runs',
+  'no-estimate',
+  'empty-result',
+]);
+
+function isNoDataReason(stored: string): stored is NoDataReason {
+  return NO_DATA_REASON_CODES.has(stored);
+}
+
+const LEGACY_NOT_CONFIGURED_TEXT = 'source not configured';
+const LEGACY_EMPTY_RESULT_PREFIX = 'the query returned ';
+
+function toNoDataReason(stored: string | null): NoDataReason {
+  if (stored !== null && isNoDataReason(stored)) {
+    return stored;
+  }
+  if (stored === LEGACY_NOT_CONFIGURED_TEXT) {
+    return 'source-not-configured';
+  }
+  if (stored !== null && stored.startsWith(LEGACY_EMPTY_RESULT_PREFIX)) {
+    return 'empty-result';
+  }
+  return 'not-collected';
+}
+
 function toReading(row: ReadingRow): MeasureReading {
   if (row.status === 'ok') {
     if (row.value === null) {
@@ -157,7 +186,7 @@ function toReading(row: ReadingRow): MeasureReading {
     return { status: 'ok', value: row.value };
   }
   if (row.status === 'no-data') {
-    return { status: 'no-data', reason: row.reason ?? '' };
+    return { status: 'no-data', reason: toNoDataReason(row.reason) };
   }
   return { status: 'error', message: row.reason ?? '' };
 }

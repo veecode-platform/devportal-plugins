@@ -1,6 +1,7 @@
 import { mockServices } from '@backstage/backend-test-utils';
 import { JsonObject } from '@backstage/types';
-import { readPlatformValueConfig } from './config';
+import { BUILTIN_MEASURE_IDS } from '@veecode-platform/backstage-plugin-platform-value-common';
+import { BUILTIN_MEASURES, readPlatformValueConfig } from './config';
 
 function read(platformValue?: JsonObject) {
   return readPlatformValueConfig(
@@ -10,6 +11,8 @@ function read(platformValue?: JsonObject) {
   );
 }
 
+const HOUR = 60 * 60 * 1000;
+
 describe('readPlatformValueConfig', () => {
   it('applies the defaults when nothing is configured', () => {
     const config = read();
@@ -18,20 +21,64 @@ describe('readPlatformValueConfig', () => {
       timeZone: 'UTC',
       lookbackDays: 7,
       backfillDays: 90,
-      schedule: {
-        frequency: { hours: 24 },
-        timeout: { minutes: 30 },
-        initialDelay: { minutes: 1 },
-      },
       excludedUsers: [],
       excludedGroups: [],
       sources: {},
       measures: [],
-      headlines: {
-        'time-saved': 'time-saved',
-        'queue-avoided': 'template-runs',
-      },
     });
+    expect(config.pillars).toEqual({
+      'time-saved': {
+        headline: 'time-saved',
+        supporting: ['runs-without-estimate'],
+      },
+      'queue-avoided': {
+        headline: 'template-runs',
+        supporting: ['run-duration', 'template-users'],
+      },
+      'loss-avoided': { supporting: [] },
+      adoption: { supporting: [] },
+    });
+  });
+
+  it('collects every hour by default, with a 30 minute timeout and a 1 minute first delay', () => {
+    expect(read().schedule).toEqual({
+      frequency: { hours: 1 },
+      timeout: { minutes: 30 },
+      initialDelay: { minutes: 1 },
+    });
+  });
+
+  it('marks a stale source after twice the default interval', () => {
+    expect(read().staleAfterMs).toBe(2 * HOUR);
+  });
+
+  it('marks a stale source after twice the configured interval', () => {
+    expect(
+      read({
+        schedule: { frequency: { minutes: 15 }, timeout: { minutes: 5 } },
+      }).staleAfterMs,
+    ).toBe(30 * 60 * 1000);
+  });
+
+  it('marks a stale source after 36 hours on a cron schedule', () => {
+    expect(
+      read({
+        schedule: { frequency: { cron: '0 3 * * *' }, timeout: { minutes: 5 } },
+      }).staleAfterMs,
+    ).toBe(36 * HOUR);
+  });
+
+  it('exposes the built-in definitions in BUILTIN_MEASURE_IDS order, without titles', () => {
+    expect(BUILTIN_MEASURES.map(measure => measure.id)).toEqual(
+      BUILTIN_MEASURE_IDS,
+    );
+    for (const measure of BUILTIN_MEASURES) {
+      expect(measure).toMatchObject({
+        origin: 'builtin',
+        source: 'scaffolder',
+      });
+      expect(measure).not.toHaveProperty('title');
+    }
   });
 
   it('rejects a time zone that is not an IANA zone, naming the key', () => {
@@ -140,6 +187,7 @@ describe('readPlatformValueConfig', () => {
 
     expect(config.measures).toEqual([
       {
+        origin: 'configured',
         id: 'ingress-requests',
         title: 'Requests served',
         description: undefined,
@@ -223,74 +271,144 @@ describe('readPlatformValueConfig', () => {
     );
   });
 
-  it('defaults loss-avoided and adoption headlines to the first configured measure of each category', () => {
+  it('defaults loss-avoided and adoption to their first configured measure, with up to two supporting', () => {
+    const measure = (id: string, category: string) => ({
+      id,
+      title: id,
+      category,
+      unit: 'count',
+      source: 'loki',
+      query: '{}',
+    });
     const config = read({
       measures: [
-        {
-          id: 'incidents',
-          title: 'a',
-          category: 'loss-avoided',
-          unit: 'usd',
-          source: 'loki',
-          query: '{}',
-        },
-        {
-          id: 'logins',
-          title: 'b',
-          category: 'adoption',
-          unit: 'people',
-          source: 'loki',
-          query: '{}',
-        },
-        {
-          id: 'logins-2',
-          title: 'c',
-          category: 'adoption',
-          unit: 'people',
-          source: 'loki',
-          query: '{}',
-        },
+        measure('incidents', 'loss-avoided'),
+        measure('logins', 'adoption'),
+        measure('signups', 'adoption'),
+        measure('invites', 'adoption'),
+        measure('exports', 'adoption'),
       ],
     });
 
-    expect(config.headlines).toEqual({
-      'time-saved': 'time-saved',
-      'queue-avoided': 'template-runs',
-      'loss-avoided': 'incidents',
-      adoption: 'logins',
+    expect(config.pillars['loss-avoided']).toEqual({
+      headline: 'incidents',
+      supporting: [],
+    });
+    expect(config.pillars.adoption).toEqual({
+      headline: 'logins',
+      supporting: ['signups', 'invites'],
     });
   });
 
-  it('lets a configured headline name a built-in or a configured measure', () => {
+  it('replaces a configured pillar whole and keeps the defaults of the others', () => {
+    const measure = (id: string, category: string) => ({
+      id,
+      title: id,
+      category,
+      unit: 'count',
+      source: 'loki',
+      query: '{}',
+    });
     const config = read({
       measures: [
-        {
-          id: 'logins',
-          title: 'b',
-          category: 'adoption',
-          unit: 'people',
-          source: 'loki',
-          query: '{}',
-        },
+        measure('incidents', 'loss-avoided'),
+        measure('logins', 'adoption'),
+        measure('signups', 'adoption'),
       ],
-      headlines: { 'queue-avoided': 'run-duration', adoption: 'logins' },
+      pillars: {
+        'queue-avoided': {
+          headline: 'run-duration',
+          supporting: ['template-users'],
+        },
+        adoption: { headline: 'signups' },
+      },
     });
 
-    expect(config.headlines).toMatchObject({
-      'queue-avoided': 'run-duration',
-      adoption: 'logins',
+    expect(config.pillars).toEqual({
+      'time-saved': {
+        headline: 'time-saved',
+        supporting: ['runs-without-estimate'],
+      },
+      'queue-avoided': {
+        headline: 'run-duration',
+        supporting: ['template-users'],
+      },
+      'loss-avoided': { headline: 'incidents', supporting: [] },
+      adoption: { headline: 'signups', supporting: [] },
     });
   });
 
-  it('rejects a headline that names no known measure, naming the key', () => {
-    expect(() => read({ headlines: { adoption: 'missing-measure' } })).toThrow(
-      /platformValue\.headlines\.adoption names 'missing-measure'/,
+  it('names the key when a pillar binding names no known measure', () => {
+    expect(() =>
+      read({ pillars: { adoption: { headline: 'missing-measure' } } }),
+    ).toThrow(
+      /platformValue\.pillars\.adoption\.headline names 'missing-measure', which is not a built-in or configured measure/,
     );
   });
 
-  it('rejects a headline key that is not a category, naming the key', () => {
-    expect(() => read({ headlines: { savings: 'template-runs' } })).toThrow(
-      /platformValue\.headlines\.savings must be one of/,
+  it('names the key when a supporting measure belongs to another pillar', () => {
+    expect(() =>
+      read({
+        pillars: {
+          'time-saved': { supporting: ['template-runs'] },
+        },
+      }),
+    ).toThrow(
+      /platformValue\.pillars\.time-saved\.supporting\[0\] names 'template-runs', a measure of 'queue-avoided', not of 'time-saved'/,
+    );
+  });
+
+  it('names the key when a headline measure belongs to another pillar', () => {
+    expect(() =>
+      read({
+        pillars: { adoption: { headline: 'template-runs' } },
+      }),
+    ).toThrow(
+      /platformValue\.pillars\.adoption\.headline names 'template-runs', a measure of 'queue-avoided', not of 'adoption'/,
+    );
+  });
+
+  it('names the key when a pillar lists more than two supporting measures', () => {
+    const measure = (id: string) => ({
+      id,
+      title: id,
+      category: 'loss-avoided',
+      unit: 'usd',
+      source: 'loki',
+      query: '{}',
+    });
+    expect(() =>
+      read({
+        measures: [measure('a'), measure('b'), measure('c')],
+        pillars: {
+          'loss-avoided': { supporting: ['a', 'b', 'c'] },
+        },
+      }),
+    ).toThrow(
+      /platformValue\.pillars\.loss-avoided\.supporting takes at most 2 measures, got 3/,
+    );
+  });
+
+  it('names the key when one pillar binds the same measure twice', () => {
+    expect(() =>
+      read({
+        pillars: {
+          'queue-avoided': {
+            headline: 'template-runs',
+            supporting: ['template-runs'],
+          },
+        },
+      }),
+    ).toThrow(
+      /platformValue\.pillars\.queue-avoided names 'template-runs' more than once/,
+    );
+  });
+
+  it('names the key when a pillar key is not a category', () => {
+    expect(() =>
+      read({ pillars: { savings: { headline: 'time-saved' } } }),
+    ).toThrow(
+      /platformValue\.pillars\.savings must be one of time-saved, queue-avoided, loss-avoided, adoption/,
     );
   });
 });

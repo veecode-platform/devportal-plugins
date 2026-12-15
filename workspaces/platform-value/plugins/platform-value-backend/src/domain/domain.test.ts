@@ -1,7 +1,7 @@
 import { aggregateReadings, median } from './aggregate';
 import { countRun } from './counting';
 import { parseEstimateHours } from './estimate';
-import { dayInZone, daysOf, endOfDay, periodEnding } from './time';
+import { addDays, dayInZone, daysOf, endOfDay, periodEnding } from './time';
 
 describe('dayInZone', () => {
   it('assigns a run to the local day, not the UTC day', () => {
@@ -9,6 +9,15 @@ describe('dayInZone', () => {
       '2026-12-14',
     );
     expect(dayInZone('2026-12-15T01:30:00Z', 'UTC')).toBe('2026-12-15');
+  });
+});
+
+describe('addDays', () => {
+  it('moves a day forward and back across month and year ends', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2027-01-01', -1)).toBe('2026-12-31');
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+    expect(addDays('2026-12-15', 0)).toBe('2026-12-15');
   });
 });
 
@@ -95,15 +104,15 @@ describe('countRun', () => {
 
 describe('aggregateReadings', () => {
   const ok = (value: number) => ({ status: 'ok' as const, value });
-  const none = { status: 'no-data' as const, reason: 'source not configured' };
+  const none = {
+    status: 'no-data' as const,
+    reason: 'source-not-configured' as const,
+  };
   const failed = { status: 'error' as const, message: 'timeout' };
 
   it('sums, averages, takes the max or the last value of the days with data', () => {
     const readings = [ok(1), none, ok(3), ok(2)];
-    expect(aggregateReadings(readings, 'sum')).toEqual({
-      reading: ok(6),
-      daysWithData: 3,
-    });
+    expect(aggregateReadings(readings, 'sum').reading).toEqual(ok(6));
     expect(aggregateReadings(readings, 'avg').reading).toEqual(ok(2));
     expect(aggregateReadings(readings, 'max').reading).toEqual(ok(3));
     expect(aggregateReadings(readings, 'last').reading).toEqual(ok(2));
@@ -111,15 +120,21 @@ describe('aggregateReadings', () => {
   });
 
   it('never turns a period without data into zero', () => {
-    expect(aggregateReadings([none, none], 'sum')).toEqual({
-      reading: none,
-      daysWithData: 0,
+    expect(aggregateReadings([none, none], 'sum').reading).toEqual(none);
+    expect(aggregateReadings([], 'sum').reading).toEqual({
+      status: 'no-data',
+      reason: 'not-collected',
     });
-    expect(aggregateReadings([], 'sum').reading.status).toBe('no-data');
   });
 
   it('reports the error when no day has data and a day failed', () => {
     expect(aggregateReadings([none, failed], 'sum').reading).toEqual(failed);
+  });
+
+  it('takes no distinct aggregation, since distinct counts people across days', () => {
+    // @ts-expect-error
+    aggregateReadings([ok(1), ok(2)], 'distinct');
+    expect(aggregateReadings([ok(1), ok(2)], 'sum').reading).toEqual(ok(3));
   });
 });
 

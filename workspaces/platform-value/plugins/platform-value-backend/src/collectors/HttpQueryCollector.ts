@@ -1,5 +1,8 @@
 import { LoggerService } from '@backstage/backend-plugin-api';
-import { MeasureReading } from '@veecode-platform/backstage-plugin-platform-value-common';
+import {
+  MeasureReading,
+  NoDataReason,
+} from '@veecode-platform/backstage-plugin-platform-value-common';
 import { z } from 'zod/v3';
 import { endOfDay } from '../domain/time';
 import { requestSignal } from './request';
@@ -53,7 +56,7 @@ export class HttpQueryCollector implements DailyQueryCollector {
     if (!source) {
       return days.map(day => ({
         day,
-        reading: noData('source not configured'),
+        reading: noData('source-not-configured'),
       }));
     }
 
@@ -65,7 +68,7 @@ export class HttpQueryCollector implements DailyQueryCollector {
         signal.throwIfAborted();
         const evaluatedAt = endOfDay(day, timeZone);
         if (evaluatedAt.getTime() > now) {
-          return { day, reading: noData('day not finished') };
+          return { day, reading: noData('not-collected') };
         }
         return {
           day,
@@ -145,7 +148,7 @@ function readingOf(body: unknown): MeasureReading {
 function vectorReading(result: unknown): MeasureReading {
   const series = parseOrThrow(vectorSchema, result, 'vector result');
   if (series.length === 0) {
-    return noData('the query returned no series');
+    return noData('empty-result');
   }
   if (series.length > 1) {
     return failure(
@@ -160,10 +163,10 @@ function valueReading(raw: string): MeasureReading {
   const value = Number.parseFloat(raw);
   return Number.isFinite(value)
     ? { status: 'ok', value }
-    : noData(`the query returned ${raw}`);
+    : noData('empty-result');
 }
 
-function noData(reason: string): MeasureReading {
+function noData(reason: NoDataReason): MeasureReading {
   return { status: 'no-data', reason };
 }
 

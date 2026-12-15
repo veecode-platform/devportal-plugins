@@ -3,9 +3,11 @@ import {
   PeriodAggregation,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 
-const NO_DATA: MeasureReading = {
+export type CombinableAggregation = Exclude<PeriodAggregation, 'distinct'>;
+
+export const NOT_COLLECTED: MeasureReading = {
   status: 'no-data',
-  reason: 'no day in the period has data',
+  reason: 'not-collected',
 };
 
 /**
@@ -13,30 +15,27 @@ const NO_DATA: MeasureReading = {
  * Days without data are skipped, never counted as zero.
  */
 export function aggregateReadings(
-  readings: MeasureReading[],
-  aggregation: PeriodAggregation,
-): { reading: MeasureReading; daysWithData: number } {
+  readings: readonly MeasureReading[],
+  aggregation: CombinableAggregation,
+): { reading: MeasureReading } {
   const values = readings.flatMap(r => (r.status === 'ok' ? [r.value] : []));
   if (values.length === 0) {
     const failure = readings.find(r => r.status === 'error');
     const missing = readings.find(r => r.status === 'no-data');
-    return { reading: failure ?? missing ?? NO_DATA, daysWithData: 0 };
+    return { reading: failure ?? missing ?? NOT_COLLECTED };
   }
   const sum = values.reduce((total, value) => total + value, 0);
-  const combined: Record<PeriodAggregation, number> = {
+  const combined: Record<CombinableAggregation, number> = {
     sum,
     avg: sum / values.length,
     max: Math.max(...values),
     last: values[values.length - 1],
     median: median(values)!,
   };
-  return {
-    reading: { status: 'ok', value: combined[aggregation] },
-    daysWithData: values.length,
-  };
+  return { reading: { status: 'ok', value: combined[aggregation] } };
 }
 
-export function median(values: number[]): number | undefined {
+export function median(values: readonly number[]): number | undefined {
   if (values.length === 0) {
     return undefined;
   }

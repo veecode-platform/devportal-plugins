@@ -1,5 +1,8 @@
 import type { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
-import { valueSummary } from '../components/ValueTab/fixtures';
+import {
+  collectionReport,
+  valueOverview,
+} from '../components/ValueTab/fixtures';
 import { errorResponse } from '../components/ValueTab/testHelpers';
 import { PlatformValueClient } from './PlatformValueClient';
 
@@ -35,26 +38,23 @@ function createClient(response: Response) {
 }
 
 describe('PlatformValueClient', () => {
-  it('reads the summary of the requested days from the discovered base URL', async () => {
-    const summary = valueSummary();
-    const { fetch, client } = createClient(jsonResponse(200, summary));
+  it('reads the overview of the requested days from the discovered base URL', async () => {
+    const overview = valueOverview();
+    const { fetch, client } = createClient(jsonResponse(200, overview));
 
-    await expect(client.getSummary(28)).resolves.toEqual(summary);
+    await expect(client.getOverview(28)).resolves.toEqual(overview);
     expect(fetch).toHaveBeenCalledWith(
-      `${BASE_URL}/summary?days=28`,
+      `${BASE_URL}/overview?days=28`,
       undefined,
     );
   });
 
-  it('encodes the measure id in the series route', async () => {
-    const { fetch, client } = createClient(jsonResponse(200, {}));
+  it('reads the collection report from its own route', async () => {
+    const collection = collectionReport();
+    const { fetch, client } = createClient(jsonResponse(200, collection));
 
-    await client.getSeries('loss avoided/usd', 7);
-
-    expect(fetch).toHaveBeenCalledWith(
-      `${BASE_URL}/measures/loss%20avoided%2Fusd/series?days=7`,
-      undefined,
-    );
+    await expect(client.getCollection()).resolves.toEqual(collection);
+    expect(fetch).toHaveBeenCalledWith(`${BASE_URL}/collection`, undefined);
   });
 
   it('fails with the status and the server message when the backend answers without success', async () => {
@@ -62,7 +62,7 @@ describe('PlatformValueClient', () => {
       errorResponse(503, 'Service Unavailable', 'store is unavailable'),
     );
 
-    await expect(client.getTimeSaved(90)).rejects.toMatchObject({
+    await expect(client.getOverview(90)).rejects.toMatchObject({
       statusCode: 503,
       cause: expect.objectContaining({ message: 'store is unavailable' }),
     });

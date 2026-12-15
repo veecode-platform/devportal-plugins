@@ -16,6 +16,10 @@ export function periodEnding(lastDay: string, days: number): Period {
   return { from: to.minus({ days: days - 1 }).toISODate()!, to: lastDay };
 }
 
+export function addDays(day: string, days: number): string {
+  return DateTime.fromISO(day, { zone: 'utc' }).plus({ days }).toISODate()!;
+}
+
 /** Every day of a period, in order. */
 export function daysOf(period: Period): string[] {
   const days: string[] = [];

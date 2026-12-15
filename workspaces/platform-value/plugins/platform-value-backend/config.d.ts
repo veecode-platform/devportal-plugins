@@ -12,7 +12,9 @@ export interface Config {
     /**
      * When collection runs. Every run reads template runs for the last
      * `backfillDays` days and recomputes query measures for the last `lookbackDays`.
-     * @default { frequency: { hours: 24 }, timeout: { minutes: 30 }, initialDelay: { minutes: 1 } }
+     * The hourly default covers yesterday within an hour of midnight. A source
+     * is stale once its last success is older than twice this interval.
+     * @default { frequency: { hours: 1 }, timeout: { minutes: 30 }, initialDelay: { minutes: 1 } }
      */
     schedule?: SchedulerServiceTaskScheduleDefinitionConfig;
 
@@ -83,14 +85,22 @@ export interface Config {
     }>;
 
     /**
-     * The measure shown in each category's headline card. Without one, the
-     * first measure of the category is shown.
+     * The measures each pillar card shows. A pillar configured here replaces its
+     * default whole. `headline` is the measure the card shows large; `supporting`
+     * lists up to two more measures of the same pillar. Each id must be a built-in
+     * or configured measure of that pillar. A pillar without a headline is shown
+     * as not connected.
+     *
+     * Defaults: time-saved shows `time-saved` with `runs-without-estimate`;
+     * queue-avoided shows `template-runs` with `run-duration` and
+     * `template-users`; loss-avoided and adoption show their first configured
+     * measure, with the next two as supporting.
      */
-    headlines?: {
-      'time-saved'?: string;
-      'queue-avoided'?: string;
-      'loss-avoided'?: string;
-      adoption?: string;
+    pillars?: {
+      'time-saved'?: { headline?: string; supporting?: string[] };
+      'queue-avoided'?: { headline?: string; supporting?: string[] };
+      'loss-avoided'?: { headline?: string; supporting?: string[] };
+      adoption?: { headline?: string; supporting?: string[] };
     };
   };
 }

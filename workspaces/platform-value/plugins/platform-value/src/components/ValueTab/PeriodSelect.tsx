@@ -1,6 +1,7 @@
 import { MenuItem, Select } from '@material-ui/core';
 import { makeStyles } from '@material-ui/core/styles';
-import { PERIOD_OPTIONS, PeriodDays, isPeriodDays } from './period';
+import { useValueTranslation } from '../../translations';
+import { PERIOD_OPTIONS, type PeriodDays, isPeriodDays } from './period';
 
 const useStyles = makeStyles({
   select: { color: 'inherit', minWidth: 160 },
@@ -15,13 +16,14 @@ export const PeriodSelect = ({
   onChange: (days: PeriodDays) => void;
 }) => {
   const classes = useStyles();
+  const t = useValueTranslation();
   return (
     <Select
       value={value}
       disableUnderline
       className={classes.select}
       classes={{ icon: classes.icon }}
-      SelectDisplayProps={{ 'aria-label': 'Period' }}
+      SelectDisplayProps={{ 'aria-label': t('page.periodLabel') }}
       onChange={event => {
         const next = Number(event.target.value);
         if (isPeriodDays(next)) {
@@ -31,7 +33,7 @@ export const PeriodSelect = ({
     >
       {PERIOD_OPTIONS.map(days => (
         <MenuItem key={days} value={days}>
-          {`Last ${days} days`}
+          {t('page.periodOption', { days: String(days) })}
         </MenuItem>
       ))}
     </Select>

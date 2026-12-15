@@ -2,34 +2,75 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import type { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
 import type {
-  SourceId,
-  ValueSummary,
+  CollectionReport,
+  SourceStatus,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { platformValueApiRef, type PlatformValueApi } from '../../api';
 import { PlatformValueClient } from '../../api/PlatformValueClient';
 import { CollectionStatus } from './CollectionStatus';
-import { valueSummary } from './fixtures';
-import { errorResponse, mockPlatformValueApi } from './testHelpers';
+import { errorResponse } from './testHelpers';
 
 const BASE_URL = 'http://localhost:7007/api/platform-value';
 const BEFORE = '2026-12-15T08:00:00Z';
 const AFTER = '2026-12-15T08:05:00Z';
-const DAYS = 28;
 const POLL_STEP_MS = 3000;
 const WAIT_CAP_MS = 2 * 60 * 1000;
 const STILL_RUNNING =
   'The collection is still running. The page will show it on the next reload.';
 
-type RunTimes = Partial<Record<SourceId, string>>;
-
-function sourcesWithRuns(runs: RunTimes): ValueSummary['sources'] {
-  return valueSummary().sources.map(source =>
-    source.id in runs ? { ...source, lastRunAt: runs[source.id] } : source,
-  );
+interface Runs {
+  scaffolder?: string;
+  prometheus?: string;
+  loki?: string;
 }
 
-function summaryWithRuns(runs: RunTimes): ValueSummary {
-  return { ...valueSummary(), sources: sourcesWithRuns(runs) };
+function sourcesWithRuns(runs: Runs): SourceStatus[] {
+  return [
+    {
+      id: 'scaffolder',
+      state: 'up-to-date',
+      lastRunAt: runs.scaffolder,
+      measureIds: [],
+    },
+    {
+      id: 'prometheus',
+      state: 'up-to-date',
+      lastRunAt: runs.prometheus,
+      measureIds: [],
+    },
+    {
+      id: 'loki',
+      state: 'not-configured',
+      lastRunAt: runs.loki,
+      measureIds: [],
+    },
+  ];
+}
+
+function collection(
+  overrides: Partial<CollectionReport> = {},
+): CollectionReport {
+  return {
+    state: 'up-to-date',
+    configuredSources: 2,
+    totalSources: 3,
+    lastSuccessAt: BEFORE,
+    sources: sourcesWithRuns({ scaffolder: BEFORE, prometheus: BEFORE }),
+    ...overrides,
+  };
+}
+
+function reportWithRuns(runs: Runs): CollectionReport {
+  return collection({ sources: sourcesWithRuns(runs) });
+}
+
+function apiWith(overrides: Partial<PlatformValueApi> = {}): PlatformValueApi {
+  return {
+    getOverview: jest.fn(),
+    getCollection: jest.fn().mockResolvedValue(collection()),
+    collectNow: jest.fn().mockResolvedValue(undefined),
+    ...overrides,
+  };
 }
 
 function clientAnswering(response: Response): PlatformValueClient {
@@ -43,21 +84,17 @@ function clientAnswering(response: Response): PlatformValueClient {
 }
 
 async function renderStatus({
-  api = mockPlatformValueApi(),
-  sources = sourcesWithRuns({ scaffolder: BEFORE, prometheus: BEFORE }),
+  api = apiWith(),
+  report = collection(),
   onCollected = jest.fn(),
 }: {
   api?: PlatformValueApi;
-  sources?: ValueSummary['sources'];
+  report?: CollectionReport;
   onCollected?: () => void;
 } = {}) {
   const rendered = await renderInTestApp(
     <TestApiProvider apis={[[platformValueApiRef, api]]}>
-      <CollectionStatus
-        sources={sources}
-        days={DAYS}
-        onCollected={onCollected}
-      />
+      <CollectionStatus collection={report} onCollected={onCollected} />
     </TestApiProvider>,
   );
   return { ...rendered, api, onCollected };
@@ -86,46 +123,77 @@ async function advanceTime(ms: number) {
 }
 
 describe('CollectionStatus', () => {
-  it('shows the first day a source covers next to its last collection', async () => {
-    await renderStatus({ sources: valueSummary().sources });
+  it.each<[CollectionReport['state'], string]>([
+    ['up-to-date', 'Collection up to date'],
+    ['stale', 'Collection late'],
+    ['failing', 'Collection failing'],
+    ['never-collected', 'Not collected yet'],
+  ])('shows a %p collection as %p', async (state, label) => {
+    await renderStatus({ report: collection({ state }) });
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it('gives the last collection time and how many sources are connected', async () => {
+    await renderStatus();
 
     expect(
       screen.getByText(
-        new RegExp(
-          `^Template runs: last collected .*, covered from ${new Date(
-            2026,
-            10,
-            18,
-          ).toLocaleDateString()}$`,
-        ),
+        /^Last collection 15 Dec 2026, \d{2}:\d{2}\. 2 of 3 sources connected\.$/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getAllByText(/covered from/)).toHaveLength(1);
   });
 
-  it('keeps collecting while only the scaffolder run changes, then reloads the page once when every configured run has changed', async () => {
+  it('says no collection has succeeded when there is no last success', async () => {
+    await renderStatus({
+      report: collection({
+        state: 'never-collected',
+        lastSuccessAt: undefined,
+      }),
+    });
+
+    expect(
+      screen.getByText(
+        'No collection has succeeded yet. 2 of 3 sources connected.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Last collection/)).not.toBeInTheDocument();
+  });
+
+  it('disables Collect now while the collection starts and waits', async () => {
     jest.useFakeTimers();
     try {
-      const getSummary = jest
-        .fn()
-        .mockResolvedValueOnce(
-          summaryWithRuns({ scaffolder: AFTER, prometheus: BEFORE }),
-        )
-        .mockResolvedValueOnce(
-          summaryWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
-        );
-      const { api, onCollected } = await renderStatus({
-        api: mockPlatformValueApi({ getSummary }),
-      });
+      const { api } = await renderStatus();
 
       await collectNow();
+
+      expect(api.collectNow).toHaveBeenCalledTimes(1);
       expect(
         screen.getByRole('button', { name: 'Collecting…' }),
       ).toBeDisabled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
+  it('keeps waiting while a configured run is unchanged, then calls onCollected once every configured run has changed', async () => {
+    jest.useFakeTimers();
+    try {
+      const getCollection = jest
+        .fn()
+        .mockResolvedValueOnce(
+          reportWithRuns({ scaffolder: AFTER, prometheus: BEFORE }),
+        )
+        .mockResolvedValueOnce(
+          reportWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
+        );
+      const { onCollected } = await renderStatus({
+        api: apiWith({ getCollection }),
+      });
+
+      await collectNow();
       await advanceTime(POLL_STEP_MS);
-      expect(api.getSummary).toHaveBeenCalledTimes(1);
-      expect(api.getSummary).toHaveBeenLastCalledWith(DAYS);
+      expect(getCollection).toHaveBeenCalledTimes(1);
       expect(onCollected).not.toHaveBeenCalled();
       expect(
         screen.getByRole('button', { name: 'Collecting…' }),
@@ -136,40 +204,58 @@ describe('CollectionStatus', () => {
       expect(screen.getByRole('button', { name: 'Collect now' })).toBeEnabled();
 
       await advanceTime(30000);
-      expect(api.getSummary).toHaveBeenCalledTimes(2);
+      expect(getCollection).toHaveBeenCalledTimes(2);
       expect(onCollected).toHaveBeenCalledTimes(1);
     } finally {
       jest.useRealTimers();
     }
   });
 
-  it('does not wait for an unconfigured source, even one whose run never changes', async () => {
+  it('does not wait for a source the collection does not configure, even one whose run never changes', async () => {
     jest.useFakeTimers();
     try {
-      const sources = sourcesWithRuns({
-        scaffolder: BEFORE,
-        prometheus: BEFORE,
-        loki: BEFORE,
-      });
-      const getSummary = jest
+      const getCollection = jest
         .fn()
         .mockResolvedValueOnce(
-          summaryWithRuns({
+          reportWithRuns({
             scaffolder: AFTER,
             prometheus: BEFORE,
             loki: BEFORE,
           }),
         )
         .mockResolvedValueOnce(
-          summaryWithRuns({
+          reportWithRuns({
             scaffolder: AFTER,
             prometheus: AFTER,
             loki: BEFORE,
           }),
         );
       const { onCollected } = await renderStatus({
-        api: mockPlatformValueApi({ getSummary }),
-        sources,
+        api: apiWith({ getCollection }),
+      });
+
+      await collectNow();
+      await advanceTime(POLL_STEP_MS);
+      expect(onCollected).not.toHaveBeenCalled();
+
+      await advanceTime(POLL_STEP_MS);
+      expect(onCollected).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps waiting through a failed read and calls onCollected when a later read shows the runs changed', async () => {
+    jest.useFakeTimers();
+    try {
+      const getCollection = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('the backend is restarting'))
+        .mockResolvedValueOnce(
+          reportWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
+        );
+      const { onCollected } = await renderStatus({
+        api: apiWith({ getCollection }),
       });
 
       await collectNow();
@@ -193,15 +279,17 @@ describe('CollectionStatus', () => {
           'Task platform-value:collect is currently running',
         ),
       );
-      const api = mockPlatformValueApi({
-        getSummary: jest
-          .fn()
-          .mockResolvedValue(
-            summaryWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
-          ),
-        collectNow: () => client.collectNow(),
+      const getCollection = jest
+        .fn()
+        .mockResolvedValue(
+          reportWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
+        );
+      const { onCollected } = await renderStatus({
+        api: apiWith({
+          getCollection,
+          collectNow: () => client.collectNow(),
+        }),
       });
-      const { onCollected } = await renderStatus({ api });
 
       await collectNow();
       expect(
@@ -218,17 +306,16 @@ describe('CollectionStatus', () => {
     }
   });
 
-  it('stops waiting after two minutes and says the collection is still running', async () => {
+  it('stops waiting after two minutes, says the collection is still running, and stops polling', async () => {
     jest.useFakeTimers();
     try {
-      const { api, onCollected } = await renderStatus({
-        api: mockPlatformValueApi({
-          getSummary: jest
-            .fn()
-            .mockResolvedValue(
-              summaryWithRuns({ scaffolder: BEFORE, prometheus: BEFORE }),
-            ),
-        }),
+      const getCollection = jest
+        .fn()
+        .mockResolvedValue(
+          reportWithRuns({ scaffolder: BEFORE, prometheus: BEFORE }),
+        );
+      const { onCollected } = await renderStatus({
+        api: apiWith({ getCollection }),
       });
 
       await collectNow();
@@ -237,43 +324,45 @@ describe('CollectionStatus', () => {
       expect(screen.getByText(STILL_RUNNING)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Collect now' })).toBeEnabled();
       expect(onCollected).not.toHaveBeenCalled();
-      expect(api.getSummary).toHaveBeenCalled();
+
+      const readsAtCap = getCollection.mock.calls.length;
+      expect(readsAtCap).toBeGreaterThan(0);
+      await advanceTime(POLL_STEP_MS * 5);
+      expect(getCollection).toHaveBeenCalledTimes(readsAtCap);
     } finally {
       jest.useRealTimers();
     }
   });
 
-  it('clears its polling timers when the page unmounts while a collection waits', async () => {
+  it('stops polling when it unmounts during a wait', async () => {
     jest.useFakeTimers();
     try {
-      const { api, onCollected, unmount } = await renderStatus({
-        api: mockPlatformValueApi({
-          getSummary: jest
-            .fn()
-            .mockResolvedValue(
-              summaryWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
-            ),
-        }),
+      const getCollection = jest
+        .fn()
+        .mockResolvedValue(
+          reportWithRuns({ scaffolder: AFTER, prometheus: AFTER }),
+        );
+      const { unmount, onCollected } = await renderStatus({
+        api: apiWith({ getCollection }),
       });
 
       await collectNow();
       unmount();
-      expect(jest.getTimerCount()).toBe(0);
-
       await advanceTime(WAIT_CAP_MS);
-      expect(api.getSummary).not.toHaveBeenCalled();
+
+      expect(getCollection).not.toHaveBeenCalled();
       expect(onCollected).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }
   });
 
-  it('shows the server message of a failed start, not the response body', async () => {
+  it('shows the server message of a failed start, not the response body, and keeps Collect now enabled', async () => {
     const client = clientAnswering(
       errorResponse(500, 'Internal Server Error', 'store is unavailable'),
     );
     await renderStatus({
-      api: mockPlatformValueApi({ collectNow: () => client.collectNow() }),
+      api: apiWith({ collectNow: () => client.collectNow() }),
     });
 
     await collectNow();

@@ -1,9 +1,15 @@
 import { mockServices, TestDatabases } from '@backstage/backend-test-utils';
-import { NotFoundError } from '@backstage/errors';
 import { CatalogService } from '@backstage/plugin-catalog-node';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
-import { Period } from '@veecode-platform/backstage-plugin-platform-value-common';
-import { PlatformValueConfig } from '../config';
+import {
+  BuiltinMeasureId,
+  HeadlineResult,
+  MeasureCategory,
+  MeasureResult,
+  Period,
+  ValueOverview,
+} from '@veecode-platform/backstage-plugin-platform-value-common';
+import { ConfiguredMeasure, PlatformValueConfig } from '../config';
 import { HttpQueryCollector } from '../collectors/HttpQueryCollector';
 import { ScaffolderRunCollector } from '../collectors/ScaffolderRunCollector';
 import {
@@ -20,13 +26,33 @@ const databases = TestDatabases.create({ ids: ['SQLITE_3'] });
 const FIRST_DAY = new Date('2026-12-15T12:00:00Z');
 const NEXT_DAY = new Date('2026-12-16T12:00:00Z');
 const WINDOW: Period = { from: '2026-09-17', to: '2026-12-15' };
-
-const NO_ESTIMATE_REASON =
-  'no completed run has a time estimate; add the veecode.io/time-saved annotation to the template';
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const PROMETHEUS = { baseUrl: 'https://metrics.example.test' };
 
-const PROMETHEUS_REQUESTS = {
+const SCAFFOLDER_MEASURE_IDS = [
+  'time-saved',
+  'template-runs',
+  'run-duration',
+  'runs-without-estimate',
+  'template-users',
+];
+
+const PILLARS: PlatformValueConfig['pillars'] = {
+  'time-saved': {
+    headline: 'time-saved',
+    supporting: ['runs-without-estimate'],
+  },
+  'queue-avoided': {
+    headline: 'template-runs',
+    supporting: ['run-duration', 'template-users'],
+  },
+  'loss-avoided': { supporting: [] },
+  adoption: { supporting: [] },
+};
+
+const PROMETHEUS_REQUESTS: ConfiguredMeasure = {
+  origin: 'configured',
   id: 'requests',
   title: 'Requests',
   category: 'queue-avoided',
@@ -35,7 +61,19 @@ const PROMETHEUS_REQUESTS = {
   source: 'prometheus',
   aggregation: 'sum',
   query: 'sum(increase(requests[1d]))',
-} as const;
+};
+
+const FAILED_LOGINS: ConfiguredMeasure = {
+  origin: 'configured',
+  id: 'failed-logins',
+  title: 'Failed logins',
+  category: 'loss-avoided',
+  kind: 'measured',
+  unit: 'count',
+  source: 'prometheus',
+  aggregation: 'sum',
+  query: 'sum(increase(failed_logins[1d]))',
+};
 
 function config(
   overrides: Partial<PlatformValueConfig> = {},
@@ -45,11 +83,12 @@ function config(
     lookbackDays: 7,
     backfillDays: 90,
     schedule: { frequency: { hours: 24 }, timeout: { minutes: 30 } },
+    staleAfterMs: 2 * DAY_MS,
     excludedUsers: ['user:default/platform-admin'],
     excludedGroups: ['group:default/platform-team'],
     sources: {},
     measures: [],
-    headlines: { 'time-saved': 'time-saved', 'queue-avoided': 'template-runs' },
+    pillars: PILLARS,
     ...overrides,
   };
 }
@@ -198,6 +237,40 @@ async function prometheusService() {
   };
 }
 
+function headlineOf(
+  overview: ValueOverview,
+  category: MeasureCategory,
+): HeadlineResult {
+  const pillar = overview.pillars.find(
+    candidate => candidate.pillar === category,
+  );
+  if (pillar === undefined || pillar.state !== 'connected') {
+    throw new Error(`the ${category} pillar is not connected`);
+  }
+  return pillar.headline;
+}
+
+function resultOf(overview: ValueOverview, id: string): MeasureResult {
+  for (const pillar of overview.pillars) {
+    const results: MeasureResult[] =
+      pillar.state === 'connected'
+        ? [pillar.headline, ...pillar.supporting, ...pillar.more]
+        : pillar.measures;
+    const found = results.find(result => result.measure.id === id);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  throw new Error(`no measure ${id} on the page`);
+}
+
+function sumOfRows(overview: ValueOverview, id: BuiltinMeasureId): number {
+  return overview.templates.reduce((total, row) => {
+    const reading = row.values[id];
+    return reading.status === 'ok' ? total + reading.value : total;
+  }, 0);
+}
+
 describe('PlatformValueService', () => {
   it('reports no-data, never zero, before anything was collected', async () => {
     const { service } = await harness({
@@ -207,58 +280,127 @@ describe('PlatformValueService', () => {
       }),
     });
 
-    const summary = await service.getSummary(7);
-    const byId = Object.fromEntries(summary.measures.map(m => [m.id, m]));
+    const overview = await service.getOverview(7);
 
-    expect(byId['time-saved']).toMatchObject({
-      reading: { status: 'no-data', reason: 'not collected yet' },
-      daysWithData: 0,
-      daysInPeriod: 7,
+    expect(headlineOf(overview, 'time-saved').period).toEqual({
+      reading: { status: 'no-data', reason: 'not-collected' },
+      collectedDays: 0,
+      days: 7,
     });
-    expect(byId['template-runs']?.reading).toEqual({
+    expect(headlineOf(overview, 'queue-avoided').period.reading).toEqual({
       status: 'no-data',
-      reason: 'not collected yet',
+      reason: 'not-collected',
     });
-    expect(byId.requests).toMatchObject({
-      reading: { status: 'no-data', reason: 'not collected' },
-      daysWithData: 0,
+    expect(resultOf(overview, 'requests').period).toEqual({
+      reading: { status: 'no-data', reason: 'not-collected' },
+      collectedDays: 0,
+      days: 7,
     });
     expect(
-      summary.sources.map(source => [
-        source.id,
-        source.configured,
-        source.lastSuccessAt,
-      ]),
+      overview.collection.sources.map(source => [source.id, source.state]),
     ).toEqual([
-      ['scaffolder', true, undefined],
-      ['prometheus', true, undefined],
-      ['loki', false, undefined],
+      ['scaffolder', 'never-collected'],
+      ['prometheus', 'never-collected'],
+      ['loki', 'not-configured'],
     ]);
   });
 
-  it('reads a measure whose source is not configured as no-data for that reason', async () => {
+  it('shows a pillar whose headline reads a source that is not configured as not connected', async () => {
     const { service } = await harness({
       config: config({
-        measures: [
-          {
-            id: 'logins',
-            title: 'Logins',
-            category: 'adoption',
-            kind: 'measured',
-            unit: 'people',
-            source: 'loki',
-            aggregation: 'sum',
-            query: '{app="portal"}',
-          },
-        ],
+        pillars: {
+          ...PILLARS,
+          'loss-avoided': { headline: 'failed-logins', supporting: [] },
+        },
+        measures: [FAILED_LOGINS],
       }),
     });
 
-    const summary = await service.getSummary(3);
+    const overview = await service.getOverview(3);
 
-    expect(summary.measures.find(m => m.id === 'logins')?.reading).toEqual({
-      status: 'no-data',
-      reason: 'source not configured',
+    expect(
+      overview.pillars.find(pillar => pillar.pillar === 'loss-avoided'),
+    ).toEqual({
+      pillar: 'loss-avoided',
+      state: 'not-connected',
+      reason: 'source-not-configured',
+      measures: [
+        {
+          measure: FAILED_LOGINS,
+          period: {
+            reading: { status: 'no-data', reason: 'source-not-configured' },
+            collectedDays: 0,
+            days: 3,
+          },
+        },
+      ],
+    });
+  });
+
+  it('returns the four pillars in order, each with its headline, supporting and other measures', async () => {
+    const { service } = await harness({
+      config: config({
+        sources: { prometheus: PROMETHEUS },
+        measures: [PROMETHEUS_REQUESTS],
+      }),
+    });
+
+    const overview = await service.getOverview(7);
+
+    expect(overview.pillars.map(pillar => pillar.pillar)).toEqual([
+      'time-saved',
+      'queue-avoided',
+      'loss-avoided',
+      'adoption',
+    ]);
+    expect(overview.pillars.map(pillar => pillar.state)).toEqual([
+      'connected',
+      'connected',
+      'not-connected',
+      'not-connected',
+    ]);
+    expect(overview.pillars[0]).toMatchObject({
+      headline: { measure: { id: 'time-saved' } },
+      supporting: [{ measure: { id: 'runs-without-estimate' } }],
+      more: [],
+    });
+    expect(overview.pillars[1]).toMatchObject({
+      headline: { measure: { id: 'template-runs' } },
+      supporting: [
+        { measure: { id: 'run-duration' } },
+        { measure: { id: 'template-users' } },
+      ],
+      more: [{ measure: { id: 'requests' } }],
+    });
+    expect(overview.pillars[2]).toEqual({
+      pillar: 'loss-avoided',
+      state: 'not-connected',
+      reason: 'no-measure',
+      measures: [],
+    });
+    expect(overview.collection).toEqual(await service.getCollection());
+  });
+
+  it('takes a pillar binding from config as a whole, replacing the default', async () => {
+    const { service } = await harness({
+      config: config({
+        pillars: {
+          ...PILLARS,
+          'queue-avoided': {
+            headline: 'run-duration',
+            supporting: ['template-users'],
+          },
+        },
+      }),
+    });
+
+    const overview = await service.getOverview(7);
+
+    expect(overview.pillars[1]).toMatchObject({
+      state: 'connected',
+      headline: { measure: { id: 'run-duration' } },
+      supporting: [{ measure: { id: 'template-users' } }],
+      more: [{ measure: { id: 'template-runs' } }],
     });
   });
 
@@ -288,12 +430,20 @@ describe('PlatformValueService', () => {
     ]);
     await service.collect();
 
-    const summary = await service.getSummary(7);
-    const byId = Object.fromEntries(summary.measures.map(m => [m.id, m]));
+    const overview = await service.getOverview(7);
 
-    expect(byId['time-saved']?.reading).toEqual({ status: 'ok', value: 45 });
-    expect(byId['template-runs']?.reading).toEqual({ status: 'ok', value: 2 });
-    expect(byId['run-duration']?.reading).toEqual({ status: 'ok', value: 45 });
+    expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
+      status: 'ok',
+      value: 45,
+    });
+    expect(headlineOf(overview, 'queue-avoided').period.reading).toEqual({
+      status: 'ok',
+      value: 2,
+    });
+    expect(resultOf(overview, 'run-duration').period.reading).toEqual({
+      status: 'ok',
+      value: 45,
+    });
   });
 
   it('keeps the estimate frozen at the first collection when the collector reads a new one', async () => {
@@ -311,19 +461,20 @@ describe('PlatformValueService', () => {
     ]);
     await service.collect();
 
-    const summary = await service.getSummary(7);
-    const detail = await service.getTimeSaved(7);
+    const overview = await service.getOverview(7);
 
-    expect(summary.measures.find(m => m.id === 'time-saved')?.reading).toEqual({
+    expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
       status: 'ok',
       value: 45,
     });
-    expect(detail.templates).toEqual([
+    expect(overview.templates).toEqual([
       expect.objectContaining({
         templateRef: 'template:default/new-service',
         estimateHours: 45,
         estimateSource: 'annotation v1',
-        hours: 45,
+        values: expect.objectContaining({
+          'time-saved': { status: 'ok', value: 45 },
+        }),
       }),
     ]);
   });
@@ -344,16 +495,18 @@ describe('PlatformValueService', () => {
     setRuns([completedRun({ taskId: 'late-estimate' })]);
     await service.collect();
 
-    const detail = await service.getTimeSaved(7);
+    const overview = await service.getOverview(7);
 
-    expect(detail.total).toEqual({
+    expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
       status: 'no-data',
-      reason: NO_ESTIMATE_REASON,
+      reason: 'no-estimate',
     });
-    expect(detail.templates).toEqual([
-      expect.objectContaining({ countedRuns: 0, runs: 1 }),
-    ]);
-    expect(detail.templates[0].estimateHours).toBeUndefined();
+    expect(overview.templates).toHaveLength(1);
+    expect(overview.templates[0].estimateHours).toBeUndefined();
+    expect(overview.templates[0].values).toMatchObject({
+      'template-runs': { status: 'ok', value: 1 },
+      'runs-without-estimate': { status: 'ok', value: 1, outOf: 1 },
+    });
   });
 
   it('counts the estimate a run started with, not the one the template has when the run completes', async () => {
@@ -382,14 +535,19 @@ describe('PlatformValueService', () => {
     ]);
     await service.collect();
 
-    const detail = await service.getTimeSaved(7);
+    const overview = await service.getOverview(7);
 
-    expect(detail.total).toEqual({ status: 'ok', value: 2 });
-    expect(detail.templates).toEqual([
+    expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
+      status: 'ok',
+      value: 2,
+    });
+    expect(overview.templates).toEqual([
       expect.objectContaining({
         estimateHours: 2,
         estimateSource: 'snapshot owner',
-        hours: 2,
+        values: expect.objectContaining({
+          'time-saved': { status: 'ok', value: 2 },
+        }),
       }),
     ]);
   });
@@ -398,8 +556,16 @@ describe('PlatformValueService', () => {
     const { service, setRuns } = await harness();
     setRuns([
       completedRun({
+        taskId: 'earlier',
+        createdAt: '2026-12-14T09:00:00.000Z',
+        estimateHours: 40,
+        estimateSource: 'annotation v0',
+        counting: { counted: true, estimateHours: 40 },
+      }),
+      completedRun({
         taskId: 'waiting',
         status: 'open',
+        createdAt: '2026-12-14T11:00:00.000Z',
         completedAt: undefined,
         durationMinutes: undefined,
         counting: { counted: false, reason: 'not-completed' },
@@ -409,15 +575,16 @@ describe('PlatformValueService', () => {
     ]);
     await service.collect();
 
-    const detail = await service.getTimeSaved(7);
+    const overview = await service.getOverview(7);
 
-    expect(detail.templates).toEqual([
+    expect(overview.templates).toEqual([
       expect.objectContaining({
         estimateHours: 12,
         estimateSource: 'open owner',
-        runs: 1,
-        countedRuns: 0,
-        hours: 0,
+        values: expect.objectContaining({
+          'template-runs': { status: 'ok', value: 1 },
+          'time-saved': { status: 'ok', value: 40 },
+        }),
       }),
     ]);
   });
@@ -442,16 +609,19 @@ describe('PlatformValueService', () => {
     await service.collect();
     await expect(service.collect()).resolves.toBeUndefined();
 
-    const summary = await service.getSummary(7);
-    expect(summary.sources.find(source => source.id === 'scaffolder')).toEqual({
+    const overview = await service.getOverview(7);
+    expect(
+      overview.collection.sources.find(source => source.id === 'scaffolder'),
+    ).toEqual({
       id: 'scaffolder',
-      configured: true,
+      state: 'failing',
       lastRunAt: FIRST_DAY.toISOString(),
       lastSuccessAt: FIRST_DAY.toISOString(),
       lastError: 'catalog unreachable',
       coveredFrom: '2026-09-17',
+      measureIds: SCAFFOLDER_MEASURE_IDS,
     });
-    expect(summary.measures.find(m => m.id === 'time-saved')?.reading).toEqual({
+    expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
       status: 'ok',
       value: 45,
     });
@@ -520,28 +690,27 @@ describe('PlatformValueService', () => {
     const { service, respondWith } = await prometheusService();
 
     await service.collect();
-    expect(
-      (await service.getSummary(7)).measures.find(m => m.id === 'requests'),
-    ).toMatchObject({
+    expect(resultOf(await service.getOverview(7), 'requests').period).toEqual({
       reading: { status: 'ok', value: 6 },
-      daysWithData: 6,
-      daysInPeriod: 7,
+      collectedDays: 6,
+      days: 7,
     });
 
     respondWith(() => new Response('upstream unavailable', { status: 503 }));
     await service.collect();
 
-    const summary = await service.getSummary(7);
-    expect(summary.measures.find(m => m.id === 'requests')).toMatchObject({
-      reading: { status: 'ok', value: 6 },
-      daysWithData: 6,
+    const overview = await service.getOverview(7);
+    expect(resultOf(overview, 'requests').period.reading).toEqual({
+      status: 'ok',
+      value: 6,
     });
     expect(
-      summary.sources.find(source => source.id === 'prometheus'),
+      overview.collection.sources.find(source => source.id === 'prometheus'),
     ).toMatchObject({
-      configured: true,
+      state: 'failing',
       lastError: 'HTTP 503: upstream unavailable',
       lastSuccessAt: FIRST_DAY.toISOString(),
+      measureIds: ['requests'],
     });
   });
 
@@ -552,14 +721,14 @@ describe('PlatformValueService', () => {
     respondWith(() => vectorResponse());
     await service.collect();
 
-    const summary = await service.getSummary(7);
-    expect(summary.measures.find(m => m.id === 'requests')).toMatchObject({
-      reading: { status: 'ok', value: 6 },
-      daysWithData: 6,
+    const overview = await service.getOverview(7);
+    expect(resultOf(overview, 'requests').period.reading).toEqual({
+      status: 'ok',
+      value: 6,
     });
     expect(
-      summary.sources.find(source => source.id === 'prometheus'),
-    ).toMatchObject({ lastError: undefined });
+      overview.collection.sources.find(source => source.id === 'prometheus'),
+    ).toMatchObject({ state: 'up-to-date', lastError: undefined });
   });
 
   it('stops a collection once its signal is aborted, and records the abort as the source error', async () => {
@@ -595,10 +764,12 @@ describe('PlatformValueService', () => {
 
     await service.collect(controller.signal);
 
-    const summary = await service.getSummary(7);
     expect(
-      summary.sources.find(source => source.id === 'prometheus'),
+      (await service.getCollection()).sources.find(
+        source => source.id === 'prometheus',
+      ),
     ).toMatchObject({
+      state: 'failing',
       lastError: expect.stringMatching(/aborted/),
       lastSuccessAt: undefined,
     });
@@ -623,8 +794,9 @@ describe('PlatformValueService', () => {
 
     expect(await store.getRuns(WINDOW)).toEqual([]);
     expect(
-      (await service.getSummary(7)).sources.find(s => s.id === 'scaffolder'),
+      (await service.getCollection()).sources.find(s => s.id === 'scaffolder'),
     ).toMatchObject({
+      state: 'failing',
       lastError: expect.stringMatching(/aborted/),
       lastSuccessAt: undefined,
     });
@@ -648,8 +820,9 @@ describe('PlatformValueService', () => {
     await service.collect(controller.signal);
 
     expect(
-      (await service.getSummary(7)).sources.find(s => s.id === 'scaffolder'),
+      (await service.getCollection()).sources.find(s => s.id === 'scaffolder'),
     ).toMatchObject({
+      state: 'failing',
       lastError: expect.stringMatching(/aborted/),
       lastSuccessAt: undefined,
     });
@@ -675,14 +848,13 @@ describe('PlatformValueService', () => {
 
     await service.collect(controller.signal);
 
-    const series = await service.getSeries('requests', 3);
-    expect(series.points.map(point => point.reading)).toEqual([
-      { status: 'no-data', reason: 'not collected' },
-      { status: 'no-data', reason: 'not collected' },
-      { status: 'no-data', reason: 'not collected' },
-    ]);
+    expect(resultOf(await service.getOverview(3), 'requests').period).toEqual({
+      reading: { status: 'no-data', reason: 'not-collected' },
+      collectedDays: 0,
+      days: 3,
+    });
     expect(
-      (await service.getSummary(3)).sources.find(s => s.id === 'prometheus'),
+      (await service.getCollection()).sources.find(s => s.id === 'prometheus'),
     ).toMatchObject({ lastError: expect.stringMatching(/aborted/) });
   });
 
@@ -728,8 +900,9 @@ describe('PlatformValueService', () => {
 
     expect(await store.getRuns(WINDOW)).toEqual([]);
     expect(
-      (await service.getSummary(7)).sources.find(s => s.id === 'scaffolder'),
+      (await service.getCollection()).sources.find(s => s.id === 'scaffolder'),
     ).toMatchObject({
+      state: 'failing',
       lastError: expect.stringMatching(/aborted/),
       lastSuccessAt: undefined,
     });
@@ -789,12 +962,18 @@ describe('PlatformValueService', () => {
     it('keeps the newer completed run and the newer success when the older collection resumes after its signal aborted', async () => {
       const { store, newer } = await overtaken({ abortOlder: true });
 
-      expect(await newer.getTimeSaved(7)).toMatchObject({
-        total: { status: 'ok', value: 45 },
-        runs: [
-          expect.objectContaining({ taskId: 'task-1', status: 'completed' }),
-        ],
+      const overview = await newer.getOverview(7);
+      expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
+        status: 'ok',
+        value: 45,
       });
+      expect(overview.templates).toEqual([
+        expect.objectContaining({
+          values: expect.objectContaining({
+            'template-runs': { status: 'ok', value: 1 },
+          }),
+        }),
+      ]);
       expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
         lastRunAt: NEWER.toISOString(),
         lastSuccessAt: NEWER.toISOString(),
@@ -805,12 +984,18 @@ describe('PlatformValueService', () => {
     it('keeps the newer completed run and the newer success when the older collection finishes without an abort', async () => {
       const { store, newer } = await overtaken({ abortOlder: false });
 
-      expect(await newer.getTimeSaved(7)).toMatchObject({
-        total: { status: 'ok', value: 45 },
-        runs: [
-          expect.objectContaining({ taskId: 'task-1', status: 'completed' }),
-        ],
+      const overview = await newer.getOverview(7);
+      expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
+        status: 'ok',
+        value: 45,
       });
+      expect(overview.templates).toEqual([
+        expect.objectContaining({
+          values: expect.objectContaining({
+            'template-runs': { status: 'ok', value: 1 },
+          }),
+        }),
+      ]);
       expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
         lastRunAt: NEWER.toISOString(),
         lastSuccessAt: NEWER.toISOString(),
@@ -843,14 +1028,11 @@ describe('PlatformValueService', () => {
     setClock(new Date('2026-12-15T10:00:00Z'));
     await service.collect();
 
-    const series = await service.getSeries('template-runs', 2);
+    const headline = headlineOf(await service.getOverview(2), 'queue-avoided');
 
-    expect(series.points).toEqual([
-      {
-        day: '2026-12-14',
-        reading: { status: 'no-data', reason: 'not collected' },
-      },
-      { day: '2026-12-15', reading: { status: 'ok', value: 1 } },
+    expect(headline.buckets.map(bucket => bucket.reading)).toEqual([
+      { status: 'no-data', reason: 'not-collected' },
+      { status: 'ok', value: 1 },
     ]);
   });
 
@@ -878,11 +1060,11 @@ describe('PlatformValueService', () => {
     setClock(new Date('2026-12-15T10:00:00Z'));
     await service.collect();
 
-    const series = await service.getSeries('template-runs', 2);
+    const headline = headlineOf(await service.getOverview(2), 'queue-avoided');
 
-    expect(series.points).toEqual([
-      { day: '2026-12-14', reading: { status: 'ok', value: 1 } },
-      { day: '2026-12-15', reading: { status: 'ok', value: 1 } },
+    expect(headline.buckets.map(bucket => bucket.reading)).toEqual([
+      { status: 'ok', value: 1 },
+      { status: 'ok', value: 1 },
     ]);
   });
 
@@ -913,23 +1095,25 @@ describe('PlatformValueService', () => {
     failing = true;
     await service.collect();
 
-    expect((await service.getSeries('template-runs', 2)).points).toEqual([
-      {
-        day: '2026-12-15',
-        reading: { status: 'no-data', reason: 'not collected' },
-      },
-      {
-        day: '2026-12-16',
-        reading: { status: 'no-data', reason: 'not collected' },
-      },
+    expect(
+      headlineOf(await service.getOverview(2), 'queue-avoided').buckets.map(
+        bucket => bucket.reading,
+      ),
+    ).toEqual([
+      { status: 'no-data', reason: 'not-collected' },
+      { status: 'no-data', reason: 'not-collected' },
     ]);
 
     failing = false;
     await service.collect();
 
-    expect((await service.getSeries('template-runs', 2)).points).toEqual([
-      { day: '2026-12-15', reading: { status: 'ok', value: 1 } },
-      { day: '2026-12-16', reading: { status: 'ok', value: 0 } },
+    expect(
+      headlineOf(await service.getOverview(2), 'queue-avoided').buckets.map(
+        bucket => bucket.reading,
+      ),
+    ).toEqual([
+      { status: 'ok', value: 1 },
+      { status: 'ok', value: 0 },
     ]);
   });
 
@@ -940,18 +1124,19 @@ describe('PlatformValueService', () => {
     setRuns([completedRun()]);
     await service.collect();
 
-    const summary = await service.getSummary(7);
-    const series = await service.getSeries('time-saved', 7);
+    const headline = headlineOf(await service.getOverview(7), 'time-saved');
 
-    expect(summary.measures.find(m => m.id === 'time-saved')).toMatchObject({
+    expect(headline.period).toEqual({
       reading: { status: 'ok', value: 45 },
-      daysWithData: 3,
-      daysInPeriod: 7,
+      collectedDays: 3,
+      days: 7,
     });
-    expect(series.points).toEqual([
+    expect(
+      headline.buckets.map(({ from, reading }) => ({ day: from, reading })),
+    ).toEqual([
       ...['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12'].map(day => ({
         day,
-        reading: { status: 'no-data', reason: 'not collected' },
+        reading: { status: 'no-data', reason: 'not-collected' },
       })),
       { day: '2026-12-13', reading: { status: 'ok', value: 0 } },
       { day: '2026-12-14', reading: { status: 'ok', value: 45 } },
@@ -971,24 +1156,19 @@ describe('PlatformValueService', () => {
     ]);
     await service.collect();
 
-    const summary = await service.getSummary(7);
-    const detail = await service.getTimeSaved(7);
-    const series = await service.getSeries('time-saved', 3);
+    const headline = headlineOf(await service.getOverview(3), 'time-saved');
 
-    expect(summary.measures.find(m => m.id === 'time-saved')).toMatchObject({
-      reading: { status: 'no-data', reason: NO_ESTIMATE_REASON },
-      // Six of the seven days had no run, so they are real zeros; only 12-14 lacks an estimate.
-      daysWithData: 6,
-    });
-    expect(detail.total).toEqual({
+    expect(headline.period.reading).toEqual({
       status: 'no-data',
-      reason: NO_ESTIMATE_REASON,
+      reason: 'no-estimate',
     });
-    expect(series.points).toEqual([
+    expect(
+      headline.buckets.map(({ from, reading }) => ({ day: from, reading })),
+    ).toEqual([
       { day: '2026-12-13', reading: { status: 'ok', value: 0 } },
       {
         day: '2026-12-14',
-        reading: { status: 'no-data', reason: NO_ESTIMATE_REASON },
+        reading: { status: 'no-data', reason: 'no-estimate' },
       },
       { day: '2026-12-15', reading: { status: 'ok', value: 0 } },
     ]);
@@ -1005,15 +1185,12 @@ describe('PlatformValueService', () => {
     ]);
     await service.collect();
 
-    const summary = await service.getSummary(7);
-    const series = await service.getSeries('time-saved', 1);
+    const headline = headlineOf(await service.getOverview(2), 'time-saved');
 
-    expect(summary.measures.find(m => m.id === 'time-saved')?.reading).toEqual({
-      status: 'ok',
-      value: 0,
-    });
-    expect(series.points).toEqual([
-      { day: '2026-12-15', reading: { status: 'ok', value: 0 } },
+    expect(headline.period.reading).toEqual({ status: 'ok', value: 0 });
+    expect(headline.buckets.map(bucket => bucket.reading)).toEqual([
+      { status: 'ok', value: 0 },
+      { status: 'ok', value: 0 },
     ]);
   });
 
@@ -1028,58 +1205,59 @@ describe('PlatformValueService', () => {
     ]);
     await service.collect();
 
-    const summary = await service.getSummary(7);
+    const overview = await service.getOverview(7);
 
-    expect(
-      summary.measures.find(m => m.id === 'run-duration')?.reading,
-    ).toEqual({
+    expect(resultOf(overview, 'run-duration').period.reading).toEqual({
       status: 'no-data',
-      reason: 'no completed runs in the period',
+      reason: 'no-runs',
     });
   });
 
-  it('counts a built-in measure as days with data only where its daily reading is ok', async () => {
-    const { service, setRuns } = await harness();
+  it('reads a covered day without an eligible run as no-data for a median, not as zero', async () => {
+    const { service, setRuns } = await harness({
+      config: config({
+        pillars: {
+          ...PILLARS,
+          'queue-avoided': { headline: 'run-duration', supporting: [] },
+        },
+      }),
+    });
     setRuns([completedRun()]);
     await service.collect();
 
-    const summary = await service.getSummary(2);
-    const series = await service.getSeries('run-duration', 2);
+    const headline = headlineOf(await service.getOverview(2), 'queue-avoided');
 
-    expect(summary.measures.find(m => m.id === 'run-duration')).toMatchObject({
+    expect(headline.period).toEqual({
       reading: { status: 'ok', value: 30 },
-      daysWithData: 1,
-      daysInPeriod: 2,
+      collectedDays: 2,
+      days: 2,
     });
-    expect(series.points).toEqual([
+    expect(
+      headline.buckets.map(({ from, reading }) => ({ day: from, reading })),
+    ).toEqual([
       { day: '2026-12-14', reading: { status: 'ok', value: 30 } },
-      {
-        day: '2026-12-15',
-        reading: { status: 'no-data', reason: 'no completed runs that day' },
-      },
+      { day: '2026-12-15', reading: { status: 'no-data', reason: 'no-runs' } },
     ]);
   });
 
-  it('builds a daily series for a built-in measure and rejects an unknown id', async () => {
+  it('builds a daily trend of the headline for a period of up to 14 days', async () => {
     const { service, setRuns } = await harness();
     setRuns([completedRun()]);
     await service.collect();
 
-    const series = await service.getSeries('time-saved', 3);
+    const headline = headlineOf(await service.getOverview(3), 'time-saved');
 
-    expect(series.points).toEqual([
+    expect(headline.measure).toMatchObject({ id: 'time-saved', unit: 'hours' });
+    expect(
+      headline.buckets.map(({ from, reading }) => ({ day: from, reading })),
+    ).toEqual([
       { day: '2026-12-13', reading: { status: 'ok', value: 0 } },
       { day: '2026-12-14', reading: { status: 'ok', value: 45 } },
       { day: '2026-12-15', reading: { status: 'ok', value: 0 } },
     ]);
-    expect(series.measure).toMatchObject({ id: 'time-saved', unit: 'hours' });
-
-    await expect(service.getSeries('does-not-exist', 3)).rejects.toThrow(
-      NotFoundError,
-    );
   });
 
-  it('lists the runs of the period newest first, with each template aggregated', async () => {
+  it('gives each template one row over the period, with its newest title and estimate', async () => {
     const { service, setRuns } = await harness();
     setRuns([
       completedRun({
@@ -1103,33 +1281,35 @@ describe('PlatformValueService', () => {
     ]);
     await service.collect();
 
-    const detail = await service.getTimeSaved(7);
+    const overview = await service.getOverview(7);
 
-    expect(detail.excludedGroups).toEqual(['group:default/platform-team']);
-    expect(detail.total).toEqual({ status: 'ok', value: 95 });
-    expect(detail.runs.map(run => run.taskId)).toEqual([
-      'small',
-      'newer',
-      'older',
+    expect(overview.rules.excludedGroups).toEqual([
+      'group:default/platform-team',
     ]);
-    expect(detail.templates).toEqual([
+    expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
+      status: 'ok',
+      value: 95,
+    });
+    expect(overview.templates).toEqual([
       {
         templateRef: 'template:default/new-service',
         title: 'New service',
         estimateHours: 45,
         estimateSource: 'annotation v1',
-        runs: 2,
-        countedRuns: 2,
-        hours: 85,
+        values: expect.objectContaining({
+          'time-saved': { status: 'ok', value: 85 },
+          'template-runs': { status: 'ok', value: 2 },
+        }),
       },
       {
         templateRef: 'template:default/small',
         title: 'Small',
         estimateHours: 10,
         estimateSource: 'annotation v1',
-        runs: 1,
-        countedRuns: 1,
-        hours: 10,
+        values: expect.objectContaining({
+          'time-saved': { status: 'ok', value: 10 },
+          'template-runs': { status: 'ok', value: 1 },
+        }),
       },
     ]);
   });
@@ -1156,13 +1336,111 @@ describe('PlatformValueService', () => {
 
     // Just after midnight on 15 Dec, no collection has run since 14 Dec ended.
     setClock(new Date('2026-12-15T00:05:00Z'));
-    const detail = await service.getTimeSaved(3);
+    const overview = await service.getOverview(3);
 
-    expect(detail.total).toEqual({ status: 'ok', value: 45 });
-    expect(detail.templates).toEqual([
-      expect.objectContaining({ runs: 1, countedRuns: 1, hours: 45 }),
+    expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
+      status: 'ok',
+      value: 45,
+    });
+    expect(overview.templates).toEqual([
+      expect.objectContaining({
+        values: expect.objectContaining({
+          'template-runs': { status: 'ok', value: 1 },
+          'time-saved': { status: 'ok', value: 45 },
+        }),
+      }),
     ]);
-    expect(detail.runs.map(run => run.taskId)).toEqual(['covered-13']);
+  });
+
+  it('keeps the headline sums equal to the template rows, and the trend buckets equal to the period', async () => {
+    const { service, setRuns } = await harness({
+      config: config({ backfillDays: 3 }),
+    });
+    setRuns([
+      completedRun({
+        taskId: 'a-13',
+        day: '2026-12-13',
+        createdAt: '2026-12-13T09:00:00.000Z',
+      }),
+      completedRun({
+        taskId: 'b-14',
+        day: '2026-12-14',
+        createdAt: '2026-12-14T09:00:00.000Z',
+        templateRef: 'template:default/small',
+        templateTitle: 'Small',
+        counting: { counted: true, estimateHours: 10 },
+        estimateHours: 10,
+      }),
+      completedRun({
+        taskId: 'c-14',
+        day: '2026-12-14',
+        createdAt: '2026-12-14T10:00:00.000Z',
+        createdBy: 'user:default/bob',
+        counting: { counted: false, reason: 'no-estimate' },
+        estimateHours: undefined,
+        estimateSource: undefined,
+      }),
+      completedRun({
+        taskId: 'd-15',
+        day: '2026-12-15',
+        createdAt: '2026-12-15T08:00:00.000Z',
+        templateRef: 'template:default/small',
+        templateTitle: 'Small',
+        counting: { counted: true, estimateHours: 10 },
+        estimateHours: 10,
+      }),
+    ]);
+    await service.collect();
+
+    const overview = await service.getOverview(7);
+    const timeSaved = headlineOf(overview, 'time-saved');
+    const runs = headlineOf(overview, 'queue-avoided');
+
+    expect(timeSaved.period.reading).toEqual({ status: 'ok', value: 65 });
+    expect(sumOfRows(overview, 'time-saved')).toBe(65);
+    expect(runs.period.reading).toEqual({ status: 'ok', value: 4 });
+    expect(sumOfRows(overview, 'template-runs')).toBe(4);
+
+    expect(timeSaved.buckets.map(bucket => [bucket.from, bucket.to])).toEqual(
+      [
+        '2026-12-09',
+        '2026-12-10',
+        '2026-12-11',
+        '2026-12-12',
+        '2026-12-13',
+        '2026-12-14',
+        '2026-12-15',
+      ].map(day => [day, day]),
+    );
+    const bucketSum = timeSaved.buckets.reduce(
+      (total, bucket) =>
+        bucket.reading.status === 'ok' ? total + bucket.reading.value : total,
+      0,
+    );
+    expect(bucketSum).toBe(65);
+  });
+
+  it('compares a 28-day period with the 28 days before it when both were read', async () => {
+    const { service } = await harness();
+    await service.collect();
+
+    const headline = headlineOf(await service.getOverview(28), 'queue-avoided');
+
+    expect(headline.comparison).toMatchObject({ status: 'ok' });
+  });
+
+  it('leaves the comparison unavailable when the previous window starts before the coverage', async () => {
+    const { service } = await harness({
+      config: config({ backfillDays: 28 }),
+    });
+    await service.collect();
+
+    const headline = headlineOf(await service.getOverview(28), 'queue-avoided');
+
+    expect(headline.comparison).toMatchObject({
+      status: 'unavailable',
+      reason: 'previous-incomplete',
+    });
   });
 
   it('reports each source that is configured on every collection, in order, and a source without measures has no coverage', async () => {
@@ -1187,33 +1465,57 @@ describe('PlatformValueService', () => {
       'prometheus',
       'loki',
     ]);
-    const summary = await service.getSummary(7);
-    expect(summary.sources).toEqual([
-      {
-        id: 'scaffolder',
-        configured: true,
-        lastRunAt: FIRST_DAY.toISOString(),
-        lastSuccessAt: FIRST_DAY.toISOString(),
-        lastError: undefined,
-        coveredFrom: '2026-09-17',
-      },
-      {
-        id: 'prometheus',
-        configured: true,
-        lastRunAt: FIRST_DAY.toISOString(),
-        lastSuccessAt: FIRST_DAY.toISOString(),
-        lastError: undefined,
-        coveredFrom: undefined,
-      },
-      {
-        id: 'loki',
-        configured: true,
-        lastRunAt: FIRST_DAY.toISOString(),
-        lastSuccessAt: FIRST_DAY.toISOString(),
-        lastError: undefined,
-        coveredFrom: undefined,
-      },
-    ]);
+    expect(await service.getCollection()).toEqual({
+      state: 'up-to-date',
+      configuredSources: 3,
+      totalSources: 3,
+      lastSuccessAt: FIRST_DAY.toISOString(),
+      sources: [
+        {
+          id: 'scaffolder',
+          state: 'up-to-date',
+          lastRunAt: FIRST_DAY.toISOString(),
+          lastSuccessAt: FIRST_DAY.toISOString(),
+          lastError: undefined,
+          coveredFrom: '2026-09-17',
+          measureIds: SCAFFOLDER_MEASURE_IDS,
+        },
+        {
+          id: 'prometheus',
+          state: 'up-to-date',
+          lastRunAt: FIRST_DAY.toISOString(),
+          lastSuccessAt: FIRST_DAY.toISOString(),
+          lastError: undefined,
+          coveredFrom: undefined,
+          measureIds: [],
+        },
+        {
+          id: 'loki',
+          state: 'up-to-date',
+          lastRunAt: FIRST_DAY.toISOString(),
+          lastSuccessAt: FIRST_DAY.toISOString(),
+          lastError: undefined,
+          coveredFrom: undefined,
+          measureIds: [],
+        },
+      ],
+    });
+  });
+
+  it('reports a source as stale once its last success is older than the stale threshold', async () => {
+    const { service, setClock } = await harness();
+    await service.collect();
+
+    setClock(new Date(FIRST_DAY.getTime() + 47 * 60 * 60 * 1000));
+    expect((await service.getCollection()).state).toBe('up-to-date');
+
+    setClock(new Date(FIRST_DAY.getTime() + 49 * 60 * 60 * 1000));
+    const collection = await service.getCollection();
+    expect(collection.state).toBe('stale');
+    expect(collection.sources[0]).toMatchObject({
+      id: 'scaffolder',
+      state: 'stale',
+    });
   });
 
   it('starts a collection through the injected trigger', async () => {

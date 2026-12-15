@@ -9,11 +9,13 @@ import {
 } from '@backstage/core-components';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { platformValueReadPermission } from '@veecode-platform/backstage-plugin-platform-value-common';
+import { useValueTranslation } from '../../translations';
 import { PeriodSelect } from './PeriodSelect';
 import { ValueOverview } from './ValueOverview';
 import { DEFAULT_PERIOD_DAYS, type PeriodDays } from './period';
 
 const ValueContent = ({ days }: { days: PeriodDays }) => {
+  const t = useValueTranslation();
   const permission = usePermission({
     permission: platformValueReadPermission,
   });
@@ -28,8 +30,10 @@ const ValueContent = ({ days }: { days: PeriodDays }) => {
     return (
       <EmptyState
         missing="info"
-        title="Permission required"
-        description={`Ask an administrator for the ${platformValueReadPermission.name} permission to see these values.`}
+        title={t('permission.title')}
+        description={t('permission.text', {
+          permission: platformValueReadPermission.name,
+        })}
       />
     );
   }
@@ -37,13 +41,11 @@ const ValueContent = ({ days }: { days: PeriodDays }) => {
 };
 
 export const ValueTab = () => {
+  const t = useValueTranslation();
   const [days, setDays] = useState<PeriodDays>(DEFAULT_PERIOD_DAYS);
   return (
     <Page themeId="home">
-      <Header
-        title="Adoption Insights"
-        subtitle="What the platform saves, read from the systems"
-      >
+      <Header title={t('page.title')} subtitle={t('page.subtitle')}>
         <PeriodSelect value={days} onChange={setDays} />
       </Header>
       <Content>

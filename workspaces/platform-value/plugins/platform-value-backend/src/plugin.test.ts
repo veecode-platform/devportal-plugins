@@ -44,35 +44,44 @@ describe('platform value plugin', () => {
     expect(response.body).toEqual({ status: 'ok' });
   });
 
-  it('refuses an unauthenticated summary request', async () => {
+  it('refuses an unauthenticated overview request', async () => {
     const { server } = await startPlatformValue();
 
     const response = await request(server)
-      .get('/api/platform-value/summary')
+      .get('/api/platform-value/overview')
       .set('Authorization', mockCredentials.none.header());
 
     expect(response.status).toBe(401);
   });
 
-  it('serves a summary from the migrated store, with no time saved before the first collection', async () => {
+  it('serves an overview from the migrated store, with no time saved before the first collection', async () => {
     const { server } = await startPlatformValue();
 
     const response = await request(server).get(
-      '/api/platform-value/summary?days=7',
+      '/api/platform-value/overview?days=7',
     );
 
     expect(response.status).toBe(200);
     expect(response.body.timeZone).toBe('UTC');
     expect(
-      response.body.sources.map((source: { id: string }) => source.id),
+      response.body.collection.sources.map(
+        (source: { id: string }) => source.id,
+      ),
     ).toEqual(['scaffolder', 'prometheus', 'loki']);
     expect(
-      response.body.measures.find(
-        (measure: { id: string }) => measure.id === 'time-saved',
+      response.body.pillars.find(
+        (pillar: { pillar: string }) => pillar.pillar === 'time-saved',
       ),
     ).toMatchObject({
-      reading: { status: 'no-data', reason: 'not collected yet' },
-      daysWithData: 0,
+      state: 'connected',
+      headline: {
+        measure: { id: 'time-saved' },
+        period: {
+          reading: { status: 'no-data', reason: 'not-collected' },
+          collectedDays: 0,
+          days: 7,
+        },
+      },
     });
   });
 
@@ -131,7 +140,7 @@ describe('platform value plugin', () => {
       await running;
 
       const response = await request(server).get(
-        '/api/platform-value/summary?days=7',
+        '/api/platform-value/collection',
       );
       expect(
         response.body.sources.find(

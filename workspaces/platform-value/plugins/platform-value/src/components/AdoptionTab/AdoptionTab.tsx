@@ -6,6 +6,7 @@ import {
   Progress,
 } from '@backstage/core-components';
 import { ScalprumComponent } from '@scalprum/react-core';
+import { useValueTranslation } from '../../translations';
 
 /**
  * Where Red Hat's Adoption Insights exposes its page. The portal must keep the
@@ -20,17 +21,20 @@ export const ADOPTION_INSIGHTS_PAGE = {
 
 const ADOPTION_LOAD_TIMEOUT_MS = 20 * 1000;
 
-const NotAvailable = () => (
-  <Page themeId="home">
-    <Content>
-      <EmptyState
-        missing="info"
-        title="Adoption Insights is not available"
-        description="This tab shows the Adoption Insights page. Install and enable the Adoption Insights plugins, and keep their route registered, to see it here."
-      />
-    </Content>
-  </Page>
-);
+const NotAvailable = () => {
+  const t = useValueTranslation();
+  return (
+    <Page themeId="home">
+      <Content>
+        <EmptyState
+          missing="info"
+          title={t('adoptionNotAvailable.title')}
+          description={t('adoptionNotAvailable.text')}
+        />
+      </Content>
+    </Page>
+  );
+};
 
 /**
  * The fallback while Scalprum has no component. Scalprum leaves the component

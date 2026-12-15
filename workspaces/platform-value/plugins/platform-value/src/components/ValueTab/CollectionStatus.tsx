@@ -1,21 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Typography } from '@material-ui/core';
+import { makeStyles } from '@material-ui/core/styles';
 import { Alert } from '@material-ui/lab';
 import { useApi } from '@backstage/core-plugin-api';
 import { ResponseError } from '@backstage/errors';
 import type {
+  CollectionReport,
   SourceId,
   SourceStatus,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { platformValueApiRef } from '../../api';
-import { formatDateTime, formatDay } from './format';
-import { SOURCE_LABELS } from './labels';
+import { useValueTranslation, type ValueTranslate } from '../../translations';
+import { useValueFormat } from './format';
+import { SourceStateChip } from './SourceStateChip';
 
 const POLL_INTERVAL_MS = 3000;
 const WAIT_CAP_MS = 2 * 60 * 1000;
 const CONFLICT_STATUS = 409;
-const STILL_RUNNING =
-  'The collection is still running. The page will show it on the next reload.';
+
+const COLLECTION_STATE_KEYS = {
+  'up-to-date': 'collection.upToDate',
+  stale: 'collection.stale',
+  failing: 'collection.failing',
+  'never-collected': 'collection.neverCollected',
+} as const satisfies Record<CollectionReport['state'], string>;
 
 type RunMarks = ReadonlyMap<SourceId, string | undefined>;
 
@@ -25,20 +33,22 @@ type Phase =
   | { kind: 'collecting'; runMarksBefore: RunMarks }
   | { kind: 'still-running' };
 
-function sourceStatusText(source: SourceStatus): string {
-  const collected = source.lastSuccessAt
-    ? `last collected ${formatDateTime(source.lastSuccessAt)}`
-    : 'not collected yet';
-  const covered = source.coveredFrom
-    ? `, covered from ${formatDay(source.coveredFrom)}`
-    : '';
-  return `${SOURCE_LABELS[source.id]}: ${collected}${covered}`;
-}
+const useStyles = makeStyles(theme => ({
+  root: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: theme.spacing(1.5),
+  },
+  alertLine: {
+    flexBasis: '100%',
+  },
+}));
 
 function configuredRunMarks(sources: SourceStatus[]): RunMarks {
   return new Map(
     sources
-      .filter(source => source.configured)
+      .filter(source => source.state !== 'not-configured')
       .map((source): [SourceId, string | undefined] => [
         source.id,
         source.lastRunAt,
@@ -64,16 +74,31 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function statusLine(
+  collection: CollectionReport,
+  t: ValueTranslate,
+  time: (isoTime: string) => string,
+): string {
+  const counts = {
+    configured: String(collection.configuredSources),
+    total: String(collection.totalSources),
+  };
+  return collection.lastSuccessAt
+    ? t('collection.line', { ...counts, time: time(collection.lastSuccessAt) })
+    : t('collection.lineWithoutSuccess', counts);
+}
+
 export const CollectionStatus = ({
-  sources,
-  days,
+  collection,
   onCollected,
 }: {
-  sources: SourceStatus[];
-  days: number;
+  collection: CollectionReport;
   onCollected: () => void;
 }) => {
   const api = useApi(platformValueApiRef);
+  const t = useValueTranslation();
+  const fmt = useValueFormat();
+  const classes = useStyles();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [startError, setStartError] = useState<string>();
   const onCollectedRef = useRef(onCollected);
@@ -95,11 +120,11 @@ export const CollectionStatus = ({
     }, WAIT_CAP_MS);
     const poll = async () => {
       try {
-        const summary = await api.getSummary(days);
+        const report = await api.getCollection();
         if (!waiting) {
           return;
         }
-        if (allRunsChanged(summary.sources, runMarksBefore)) {
+        if (allRunsChanged(report.sources, runMarksBefore)) {
           waiting = false;
           setPhase({ kind: 'idle' });
           onCollectedRef.current();
@@ -118,10 +143,10 @@ export const CollectionStatus = ({
       clearTimeout(capTimer);
       clearTimeout(pollTimer);
     };
-  }, [phase, api, days]);
+  }, [phase, api]);
 
   const startCollection = async () => {
-    const runMarksBefore = configuredRunMarks(sources);
+    const runMarksBefore = configuredRunMarks(collection.sources);
     setStartError(undefined);
     setPhase({ kind: 'starting' });
     try {
@@ -139,34 +164,31 @@ export const CollectionStatus = ({
   const collecting = phase.kind === 'collecting';
 
   return (
-    <section aria-label="Collection status">
-      {sources
-        .filter(source => source.configured)
-        .map(source => (
-          <div key={source.id}>
-            <Typography variant="body2">{sourceStatusText(source)}</Typography>
-            {source.lastError && (
-              <Alert severity="warning">
-                {`${SOURCE_LABELS[source.id]}: ${source.lastError}`}
-              </Alert>
-            )}
-          </div>
-        ))}
+    <section aria-label={t('collection.label')} className={classes.root}>
+      <SourceStateChip
+        state={collection.state}
+        label={t(COLLECTION_STATE_KEYS[collection.state])}
+      />
+      <Typography variant="body2">
+        {statusLine(collection, t, fmt.dateTime)}
+      </Typography>
       <Button
         variant="outlined"
         size="small"
         disabled={phase.kind === 'starting' || collecting}
         onClick={() => startCollection()}
       >
-        {collecting ? 'Collecting…' : 'Collect now'}
+        {collecting ? t('collection.collecting') : t('collection.collect')}
       </Button>
       {startError && (
-        <Alert severity="error">
-          {`Collection could not start: ${startError}`}
+        <Alert severity="error" className={classes.alertLine}>
+          {t('collection.startFailed', { message: startError })}
         </Alert>
       )}
       {phase.kind === 'still-running' && (
-        <Alert severity="info">{STILL_RUNNING}</Alert>
+        <Alert severity="info" className={classes.alertLine}>
+          {t('collection.stillRunning')}
+        </Alert>
       )}
     </section>
   );
