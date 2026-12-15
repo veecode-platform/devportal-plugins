@@ -101,29 +101,23 @@ describe('splitDatabaseServer', () => {
     expect(split.unused).toBe(usd(12));
   });
 
-  it('returns no split when fewer than 90% of the hours have a load sample', () => {
-    const split = splitDatabaseServer({
-      hours: 10,
-      vcpus: 2,
-      instanceCost: usd(10),
-      samples: hourly(8, () => [['app-a_dev', 0.5]]),
-      appOf,
-    });
+  it.each([
+    [8, false],
+    [9, true],
+  ])(
+    'with a load sample in %s of 10 hours, measures the month: %s',
+    (sampled, measured) => {
+      const split = splitDatabaseServer({
+        hours: 10,
+        vcpus: 2,
+        instanceCost: usd(10),
+        samples: hourly(sampled, () => [['app-a_dev', 0.5]]),
+        appOf,
+      });
 
-    expect(split).toBeNull();
-  });
-
-  it('measures the month when exactly 90% of its hours have a sample', () => {
-    const split = splitDatabaseServer({
-      hours: 10,
-      vcpus: 2,
-      instanceCost: usd(10),
-      samples: hourly(9, () => [['app-a_dev', 0.5]]),
-      appOf,
-    });
-
-    expect(split).not.toBeNull();
-  });
+      expect(split !== null).toBe(measured);
+    },
+  );
 
   it('fills an hour without a sample with the measured average, so an app keeps its measured share', () => {
     const split = measure(

@@ -132,13 +132,6 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     ]);
     expect(response.body.databaseAndFiles).toBe(7.5);
     expect(response.body.total).toBe(25);
-  });
-
-  it('shows the database detail of the app, with no idle share under the platform rule', async () => {
-    const response = await request(appWith(fixtureSource)).get(
-      `${APP_A}?month=2026-11`,
-    );
-
     expect(response.body.database).toEqual({
       server: 5,
       idle: 0,
@@ -147,6 +140,8 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
       capacityShare: 0.25,
       sizeBytes: 1_000_000_000,
     });
+    expect(response.body.databaseServer).toBeNull();
+    expect(JSON.stringify(response.body)).not.toContain('app-b');
   });
 
   it('gives a caller without the cost read permission the app amounts and size, but no share or sessions of the server', async () => {
@@ -175,23 +170,6 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     expect(response.status).toBe(200);
     expect(response.body.database).not.toHaveProperty('capacityShare');
     expect(response.body.database).not.toHaveProperty('avgActiveSessions');
-  });
-
-  it('returns databaseServer as null in the owner response, so no server total reaches an owner', async () => {
-    const response = await request(appWith(fixtureSource)).get(
-      `${APP_A}?month=2026-11`,
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.body.databaseServer).toBeNull();
-  });
-
-  it('does not name or price the other apps in the owner response', async () => {
-    const response = await request(appWith(fixtureSource)).get(
-      `${APP_A}?month=2026-11`,
-    );
-
-    expect(JSON.stringify(response.body)).not.toContain('app-b');
   });
 
   it('answers a null database detail and server when the server is unmeasured', async () => {
@@ -281,32 +259,6 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     expect(response.status).toBe(200);
     expect(response.body.app).toBe('app-a');
   });
-
-  it('answers 502 with the failing source when a cost source is down', async () => {
-    const failing: CostPerAppSource = {
-      getReport: async () => {
-        throw new CostSourceError('opencost', 'OpenCost indisponível');
-      },
-    };
-
-    const response = await request(appWith(failing)).get(
-      `${APP_A}?month=2026-11`,
-    );
-
-    expect(response.status).toBe(502);
-    expect(response.body).toEqual({
-      error: 'fonte de custo indisponível',
-      source: 'opencost',
-    });
-  });
-
-  it('answers 400 for a month that is not AAAA-MM', async () => {
-    const response = await request(appWith(fixtureSource)).get(
-      `${APP_A}?month=2026-13`,
-    );
-
-    expect(response.status).toBe(400);
-  });
 });
 
 describe('GET /v1/cost-per-app', () => {
@@ -366,15 +318,12 @@ describe('GET /v1/cost-per-app', () => {
     );
     expect(rowTotals + response.body.unassigned.total).toBe(response.body.bill);
   });
+});
 
-  it('answers 400 for an unknown sort', async () => {
-    const response = await request(appWith(fixtureSource)).get(
-      '/v1/cost-per-app?month=2026-11&sort=owner',
-    );
-
-    expect(response.status).toBe(400);
-  });
-
+describe.each([
+  ['the owner route', APP_A],
+  ['the admin route', '/v1/cost-per-app'],
+])('%s', (_name, path) => {
   it('answers 502 with the failing source when a cost source is down', async () => {
     const failing: CostPerAppSource = {
       getReport: async () => {
@@ -383,7 +332,7 @@ describe('GET /v1/cost-per-app', () => {
     };
 
     const response = await request(appWith(failing)).get(
-      '/v1/cost-per-app?month=2026-11',
+      `${path}?month=2026-11`,
     );
 
     expect(response.status).toBe(502);
@@ -391,6 +340,22 @@ describe('GET /v1/cost-per-app', () => {
       error: 'fonte de custo indisponível',
       source: 'aws-bill',
     });
+  });
+
+  it('answers 400 for a month that is not AAAA-MM', async () => {
+    const response = await request(appWith(fixtureSource)).get(
+      `${path}?month=2026-13`,
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it('answers 400 for an unknown sort', async () => {
+    const response = await request(appWith(fixtureSource)).get(
+      '/v1/cost-per-app?month=2026-11&sort=owner',
+    );
+
+    expect(response.status).toBe(400);
   });
 });
 

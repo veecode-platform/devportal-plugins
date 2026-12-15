@@ -181,20 +181,14 @@ function depsWith(
 
 describe('monthWindow', () => {
   it('covers the calendar month, from its first day up to the next month', () => {
-    const window = monthWindow('2026-11');
-
-    expect(window.start).toBe('2026-11-01');
-    expect(window.end).toBe('2026-12-01');
-    expect(window.days).toBe(30);
-  });
-
-  it('counts the days of a February', () => {
+    expect(monthSpan).toMatchObject({
+      start: '2026-11-01',
+      end: '2026-12-01',
+      days: 30,
+      startEpochSeconds: Date.UTC(2026, 10, 1) / 1000,
+      endEpochSeconds: Date.UTC(2026, 11, 1) / 1000,
+    });
     expect(monthWindow('2026-02').days).toBe(28);
-  });
-
-  it('gives the first and the last instant of the month in epoch seconds', () => {
-    expect(monthSpan.startEpochSeconds).toBe(Date.UTC(2026, 10, 1) / 1000);
-    expect(monthSpan.endEpochSeconds).toBe(Date.UTC(2026, 11, 1) / 1000);
   });
 });
 
@@ -229,50 +223,31 @@ describe('app names from measured resources', () => {
 });
 
 describe('openCostTotals', () => {
-  it('asks OpenCost for one aggregated month, sharing idle when asked to', async () => {
-    const seen: string[] = [];
-    const getter: JsonGetter = async url => {
-      seen.push(url);
-      return { data: [{ 'app-a': { totalCost: 10 } }] };
-    };
+  it.each([true, false])(
+    'asks OpenCost for one aggregated month with shareIdle=%s',
+    async shareIdle => {
+      const seen: string[] = [];
+      const getter: JsonGetter = async url => {
+        seen.push(url);
+        return { data: [{ 'app-a': { totalCost: 10 } }] };
+      };
 
-    const totals = await openCostTotals(
-      getter,
-      'http://opencost.example',
-      monthWindow('2026-11'),
-      'label:app.kubernetes.io/part-of',
-      true,
-    );
+      const totals = await openCostTotals(
+        getter,
+        'http://opencost.example',
+        monthSpan,
+        'label:app.kubernetes.io/part-of',
+        shareIdle,
+      );
 
-    expect(totals).toEqual({ 'app-a': 10 });
-    const query = new URL(seen[0]).searchParams;
-    expect(query.get('aggregate')).toBe('label:app.kubernetes.io/part-of');
-    expect(query.get('shareIdle')).toBe('true');
-    expect(query.get('includeIdle')).toBe('true');
-    expect(query.get('accumulate')).toBe('true');
-  });
-});
-
-describe('openCostTotals without shared idle', () => {
-  it('does not ask OpenCost to include idle', async () => {
-    const seen: string[] = [];
-    const getter: JsonGetter = async url => {
-      seen.push(url);
-      return { data: [{ 'app-a': { totalCost: 10 } }] };
-    };
-
-    await openCostTotals(
-      getter,
-      'http://opencost.example',
-      monthWindow('2026-11'),
-      'label:app.kubernetes.io/part-of',
-      false,
-    );
-
-    const query = new URL(seen[0]).searchParams;
-    expect(query.get('shareIdle')).toBe('false');
-    expect(query.get('includeIdle')).toBeNull();
-  });
+      expect(totals).toEqual({ 'app-a': 10 });
+      const query = new URL(seen[0]).searchParams;
+      expect(query.get('aggregate')).toBe('label:app.kubernetes.io/part-of');
+      expect(query.get('accumulate')).toBe('true');
+      expect(query.get('shareIdle')).toBe(String(shareIdle));
+      expect(query.get('includeIdle')).toBe(shareIdle ? 'true' : null);
+    },
+  );
 });
 
 describe('thanosInstant', () => {
@@ -299,6 +274,9 @@ describe('thanosInstant', () => {
 
     await expect(
       thanosInstant(getter, 'http://thanos.example', 'up', 1),
+    ).rejects.toMatchObject({ source: 'thanos' });
+    await expect(
+      thanosRange(getter, 'http://thanos.example', 'up', 0, 3600, 3600),
     ).rejects.toMatchObject({ source: 'thanos' });
   });
 });
@@ -339,14 +317,6 @@ describe('thanosRange', () => {
         ],
       },
     ]);
-  });
-
-  it('reports a failed range query as a Thanos source error', async () => {
-    const getter: JsonGetter = async () => ({ status: 'error' });
-
-    await expect(
-      thanosRange(getter, 'http://thanos.example', 'up', 0, 3600, 3600),
-    ).rejects.toMatchObject({ source: 'thanos' });
   });
 });
 
@@ -555,26 +525,25 @@ describe('createCostPerAppSource', () => {
     );
   });
 
-  it('filters the bill by the configured linked account', async () => {
-    const send = jest.fn().mockResolvedValue(bill);
+  it.each([
+    [
+      '222222222222',
+      { Dimensions: { Key: 'LINKED_ACCOUNT', Values: ['222222222222'] } },
+    ],
+    [undefined, undefined],
+  ])(
+    'filters the bill by linked account %s',
+    async (linkedAccountId, filter) => {
+      const send = jest.fn().mockResolvedValue(bill);
 
-    await createCostPerAppSource(
-      depsWith(send, { linkedAccountId: '222222222222' }),
-      fakeGetter(),
-    ).getReport(MONTH);
+      await createCostPerAppSource(
+        depsWith(send, { linkedAccountId }),
+        fakeGetter(),
+      ).getReport(MONTH);
 
-    expect(send.mock.calls[0][0].input.Filter).toEqual({
-      Dimensions: { Key: 'LINKED_ACCOUNT', Values: ['222222222222'] },
-    });
-  });
-
-  it('reads the whole bill when no linked account is configured', async () => {
-    const send = jest.fn().mockResolvedValue(bill);
-
-    await createCostPerAppSource(depsWith(send), fakeGetter()).getReport(MONTH);
-
-    expect(send.mock.calls[0][0].input.Filter).toBeUndefined();
-  });
+      expect(send.mock.calls[0][0].input.Filter).toEqual(filter);
+    },
+  );
 
   it('asks Thanos for the database load and the volume bytes with the queries below', async () => {
     const send = jest.fn().mockResolvedValue(bill);
@@ -617,17 +586,21 @@ describe('createCostPerAppSource', () => {
 });
 
 describe('databaseLoadQuery', () => {
-  it('adds the sessions of a database across its series at each minute, then averages the hour', () => {
-    expect(databaseLoadQuery('')).toBe(
+  it.each([
+    [
+      '',
       'avg_over_time((sum by (datname) (pg_stat_activity_count{state="active"}))[1h:1m])',
-    );
-  });
-
-  it('keeps the server selector next to the active state', () => {
-    expect(databaseLoadQuery('job="postgres-exporter-example"')).toBe(
+    ],
+    [
+      'job="postgres-exporter-example"',
       'avg_over_time((sum by (datname) (pg_stat_activity_count{state="active", job="postgres-exporter-example"}))[1h:1m])',
-    );
-  });
+    ],
+  ])(
+    'sums the sessions of a database before averaging the hour (selector %j)',
+    (selector, expected) => {
+      expect(databaseLoadQuery(selector)).toBe(expected);
+    },
+  );
 });
 
 describe('volumeBytesQuery', () => {

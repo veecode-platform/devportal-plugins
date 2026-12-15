@@ -102,11 +102,6 @@ describe('buildCostPerApp', () => {
       files: ok(usd(1.5)),
       sharedAws: ok(usd(4.5)),
     });
-  });
-
-  it('gives each app its database plus files and its total', () => {
-    const report = buildCostPerApp(fixtureInputs());
-
     expect(rowFor(report, 'app-a').databaseAndFiles).toBe(usd(7.5));
     expect(rowFor(report, 'app-a').total).toBe(usd(25));
     expect(rowFor(report, 'app-b').databaseAndFiles).toBe(usd(18.5));
@@ -123,21 +118,6 @@ describe('buildCostPerApp', () => {
     expect(totalsWithUnassigned(report)).toBe(report.bill);
   });
 
-  it('gives each app a database detail whose server, idle and data parts make up the database line', () => {
-    const report = buildCostPerApp(busyMonth('share'));
-    const detail = rowFor(report, 'app-a').database;
-
-    expect(detail).toEqual({
-      server: usd(4),
-      idle: usd(1.5),
-      data: usd(2),
-      avgActiveSessions: 0.5,
-      capacityShare: 4 / 24,
-      sizeBytes: 1_000_000_000,
-    });
-    expect(rowFor(report, 'app-a').amounts.database).toEqual(ok(usd(7.5)));
-  });
-
   it('under the platform rule, leaves unused capacity in Unassigned and gives the apps none of it', () => {
     const report = buildCostPerApp(busyMonth('platform'));
 
@@ -151,7 +131,14 @@ describe('buildCostPerApp', () => {
   it('under the share rule, divides unused capacity among the apps by their used server cost', () => {
     const report = buildCostPerApp(busyMonth('share'));
 
-    expect(rowFor(report, 'app-a').database?.idle).toBe(usd(1.5));
+    expect(rowFor(report, 'app-a').database).toEqual({
+      server: usd(4),
+      idle: usd(1.5),
+      data: usd(2),
+      avgActiveSessions: 0.5,
+      capacityShare: 4 / 24,
+      sizeBytes: 1_000_000_000,
+    });
     expect(rowFor(report, 'app-b').database?.idle).toBe(usd(4.5));
     expect(rowFor(report, 'app-a').amounts.database).toEqual(ok(usd(7.5)));
     expect(rowFor(report, 'app-b').amounts.database).toEqual(ok(usd(18.5)));

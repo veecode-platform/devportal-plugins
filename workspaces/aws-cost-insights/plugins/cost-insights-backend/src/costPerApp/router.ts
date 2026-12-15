@@ -94,14 +94,20 @@ function queryString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+function monthParam(
+  request: express.Request,
+  response: express.Response,
+): string | undefined {
+  const month = queryString(request.query.month);
+  if (month && MONTH_PATTERN.test(month)) {
+    return month;
+  }
+  response.status(400).json({ error: 'month deve ser AAAA-MM' });
+  return undefined;
+}
+
 function lineMeta(key: CostLineKey) {
-  const definition = COST_LINE_DEFINITIONS[key];
-  return {
-    key,
-    label: definition.label,
-    source: definition.source,
-    split: definition.split,
-  };
+  return { key, ...COST_LINE_DEFINITIONS[key] };
 }
 
 function valueJson(value: LineValue) {
@@ -120,34 +126,27 @@ function amountsJson(amounts: CostAmounts) {
   );
 }
 
-function detailJson(detail: DatabaseDetail | null) {
-  if (detail === null) {
-    return null;
-  }
-  return {
-    server: fromMicros(detail.server),
-    idle: fromMicros(detail.idle),
-    data: fromMicros(detail.data),
-    avgActiveSessions: detail.avgActiveSessions,
-    capacityShare: detail.capacityShare,
-    sizeBytes: detail.sizeBytes,
-  };
-}
-
-// The app's own amounts and its own database size, which the owner can read in
-// the database anyway. The capacity share is the server amount divided by the
-// instance cost, and the average sessions give that share with the server's
+// The owner gets the app's own amounts and database size, which they can read
+// in the database anyway. The capacity share is the server amount divided by
+// the instance cost, and the average sessions give that share with the server's
 // vCPU count, so either one turns the server amount into the instance total.
-function ownerDetailJson(detail: DatabaseDetail | null) {
+function detailJson(detail: DatabaseDetail | null, full = true) {
   if (detail === null) {
     return null;
   }
-  return {
+  const own = {
     server: fromMicros(detail.server),
     idle: fromMicros(detail.idle),
     data: fromMicros(detail.data),
-    sizeBytes: detail.sizeBytes,
   };
+  return full
+    ? {
+        ...own,
+        avgActiveSessions: detail.avgActiveSessions,
+        capacityShare: detail.capacityShare,
+        sizeBytes: detail.sizeBytes,
+      }
+    : { ...own, sizeBytes: detail.sizeBytes };
 }
 
 function serverJson(server: DatabaseServer | null) {
@@ -179,10 +178,7 @@ export function appJson(row: AppCost, month: string, access: CostPerAppAccess) {
       ...lineMeta(key),
       ...valueJson(row.amounts[key]),
     })),
-    database:
-      access === 'full'
-        ? detailJson(row.database)
-        : ownerDetailJson(row.database),
+    database: detailJson(row.database, access === 'full'),
     databaseAndFiles: nullableUsd(row.databaseAndFiles),
     total: nullableUsd(row.total),
     databaseServer: null,
@@ -242,9 +238,8 @@ export function createCostPerAppRouter(options: {
   const router = Router();
 
   router.get('/v1/cost-per-app', async (request, response) => {
-    const month = queryString(request.query.month);
-    if (!month || !MONTH_PATTERN.test(month)) {
-      response.status(400).json({ error: 'month deve ser AAAA-MM' });
+    const month = monthParam(request, response);
+    if (!month) {
       return;
     }
 
@@ -261,11 +256,9 @@ export function createCostPerAppRouter(options: {
       return;
     }
 
-    response
-      .status(200)
-      .json(
-        tableJson(report, month, sortRows(report.rows, sort as CostPerAppSort)),
-      );
+    response.json(
+      tableJson(report, month, sortRows(report.rows, sort as CostPerAppSort)),
+    );
   });
 
   // The owner's view of one app. The app is the entity's name, read from the
@@ -275,9 +268,8 @@ export function createCostPerAppRouter(options: {
     '/v1/cost-per-app/entity/:namespace/:kind/:name',
     async (request, response) => {
       const { namespace, kind, name } = request.params;
-      const month = queryString(request.query.month);
-      if (!month || !MONTH_PATTERN.test(month)) {
-        response.status(400).json({ error: 'month deve ser AAAA-MM' });
+      const month = monthParam(request, response);
+      if (!month) {
         return;
       }
 
@@ -302,9 +294,7 @@ export function createCostPerAppRouter(options: {
         return;
       }
 
-      response
-        .status(200)
-        .json(appJson(row, month, costPerAppAccessOf(response)));
+      response.json(appJson(row, month, costPerAppAccessOf(response)));
     },
   );
 

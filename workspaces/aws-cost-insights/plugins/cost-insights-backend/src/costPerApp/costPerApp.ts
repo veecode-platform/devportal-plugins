@@ -139,11 +139,7 @@ export type AppCost = {
   total: Micros | null;
 };
 
-export type UnassignedCost = {
-  amounts: CostAmounts;
-  databaseAndFiles: Micros | null;
-  total: Micros | null;
-};
+export type UnassignedCost = Omit<AppCost, 'app' | 'database'>;
 
 export type CostPerAppReport = {
   bill: Micros;
@@ -274,7 +270,6 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
 
   const databaseKnown = server !== null;
   const databaseBill = (database.instance + database.storage) as Micros;
-  const databaseAndFilesBill = (databaseBill + files.total) as Micros;
   const allTotalsKnown = rows.every(row => row.total !== null);
 
   return {
@@ -300,7 +295,8 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
       },
       databaseAndFiles:
         databaseKnown && files.available
-          ? ((databaseAndFilesBill -
+          ? ((databaseBill +
+              files.total -
               assignedTo(rows, 'database') -
               assignedTo(rows, 'files')) as Micros)
           : null,

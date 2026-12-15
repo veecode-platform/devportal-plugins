@@ -104,12 +104,10 @@ export function hoursMeasured(window: MonthWindow, nowMs: number): number {
   return Math.max(0, Math.floor(passed / DATABASE_LOAD.hourSeconds));
 }
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function environmentsPattern(environments: readonly string[]): string {
-  return environments.map(escapeRegExp).join('|');
+  return environments
+    .map(environment => environment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
 }
 
 /** The app is the part before _<environment>, as in the database naming rule. */
@@ -190,12 +188,39 @@ export async function openCostTotals(
 
 export type ThanosSample = { labels: Record<string, string>; value: number };
 
+export type ThanosSeries = {
+  labels: Record<string, string>;
+  /** Timestamp in epoch seconds, and the value at that timestamp. */
+  points: Array<[number, number]>;
+};
+
 type ThanosBody = {
   status?: string;
   data?: {
-    result?: Array<{ metric: Record<string, string>; value: [number, string] }>;
+    result?: Array<{
+      metric: Record<string, string>;
+      value: [number, string];
+      values?: Array<[number, string]>;
+    }>;
   };
 };
+
+async function thanosQuery(
+  getter: JsonGetter,
+  baseUrl: string,
+  path: 'query' | 'query_range',
+  params: Record<string, string>,
+) {
+  const body = (await getter(
+    `${baseUrl}/api/v1/${path}?${new URLSearchParams(params).toString()}`,
+    'thanos',
+  )) as ThanosBody;
+  const result = body?.data?.result;
+  if (body?.status !== 'success' || !result) {
+    throw new CostSourceError('thanos', 'Thanos sem resultado de consulta');
+  }
+  return result;
+}
 
 export async function thanosInstant(
   getter: JsonGetter,
@@ -203,39 +228,15 @@ export async function thanosInstant(
   query: string,
   endEpochSeconds: number,
 ): Promise<ThanosSample[]> {
-  const params = new URLSearchParams({
+  const result = await thanosQuery(getter, baseUrl, 'query', {
     query,
     time: String(endEpochSeconds),
   });
-  const body = (await getter(
-    `${baseUrl}/api/v1/query?${params.toString()}`,
-    'thanos',
-  )) as ThanosBody;
-  const result = body?.data?.result;
-  if (body?.status !== 'success' || !result) {
-    throw new CostSourceError('thanos', 'Thanos sem resultado de consulta');
-  }
   return result.map(sample => ({
     labels: sample.metric,
     value: Number(sample.value[1]),
   }));
 }
-
-export type ThanosSeries = {
-  labels: Record<string, string>;
-  /** Timestamp in epoch seconds, and the value at that timestamp. */
-  points: Array<[number, number]>;
-};
-
-type ThanosRangeBody = {
-  status?: string;
-  data?: {
-    result?: Array<{
-      metric: Record<string, string>;
-      values?: Array<[number, string]>;
-    }>;
-  };
-};
 
 /** One series per label set, with a point at each step from start to end, both in epoch seconds. */
 export async function thanosRange(
@@ -246,20 +247,12 @@ export async function thanosRange(
   endEpochSeconds: number,
   stepSeconds: number,
 ): Promise<ThanosSeries[]> {
-  const params = new URLSearchParams({
+  const result = await thanosQuery(getter, baseUrl, 'query_range', {
     query,
     start: String(startEpochSeconds),
     end: String(endEpochSeconds),
     step: String(stepSeconds),
   });
-  const body = (await getter(
-    `${baseUrl}/api/v1/query_range?${params.toString()}`,
-    'thanos',
-  )) as ThanosRangeBody;
-  const result = body?.data?.result;
-  if (body?.status !== 'success' || !result) {
-    throw new CostSourceError('thanos', 'Thanos sem resultado de consulta');
-  }
   return result.map(series => ({
     labels: series.metric,
     points: (series.values ?? []).map(

@@ -63,11 +63,6 @@ function isAppSystem(entityRef: CompoundEntityRef): boolean {
   );
 }
 
-function isUser(credentials: BackstageCredentials): boolean {
-  const principal = credentials.principal as { type?: unknown } | undefined;
-  return principal?.type === 'user';
-}
-
 // True when the caller is a user and one of the entity's ownedBy relations
 // points at the user or at one of the user's groups. The entity is read with
 // the caller's credentials, so an entity they cannot see is not theirs.
@@ -78,7 +73,9 @@ async function callerOwnsEntity(options: {
   entityRef: CompoundEntityRef;
 }): Promise<boolean> {
   const { catalog, userInfo, credentials, entityRef } = options;
-  if (!isUser(credentials)) {
+  if (
+    (credentials.principal as { type?: unknown } | undefined)?.type !== 'user'
+  ) {
     return false;
   }
 
@@ -88,14 +85,13 @@ async function callerOwnsEntity(options: {
   }
 
   // Entity refs compare without case, as the catalog compares them.
+  const lower = (ref: string) => ref.toLocaleLowerCase('en-US');
   const { ownershipEntityRefs } = await userInfo.getUserInfo(credentials);
-  const claims = new Set(
-    ownershipEntityRefs.map(ref => ref.toLocaleLowerCase('en-US')),
-  );
+  const claims = new Set(ownershipEntityRefs.map(lower));
   return (entity.relations ?? []).some(
     relation =>
       relation.type === RELATION_OWNED_BY &&
-      claims.has(relation.targetRef.toLocaleLowerCase('en-US')),
+      claims.has(lower(relation.targetRef)),
   );
 }
 

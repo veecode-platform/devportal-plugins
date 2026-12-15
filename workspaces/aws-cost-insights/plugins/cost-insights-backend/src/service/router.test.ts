@@ -370,22 +370,10 @@ describe('createRouter', () => {
       expect(response.status).toEqual(200);
       expect(response.body.app).toEqual('app-a');
       expect(response.body.databaseServer).toBeNull();
-      expect(costPerApp.getReport).toHaveBeenCalledWith('2026-11');
-    });
-
-    it('gives an owner without the permission no share or sessions of the database server', async () => {
-      const app = await buildApp({
-        permissions: denied(),
-        userInfo: OWNER,
-        costPerApp: fixtureSource(),
-      });
-
-      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
-
-      expect(response.status).toEqual(200);
       expect(response.body.database.server).toEqual(5);
       expect(response.body.database).not.toHaveProperty('capacityShare');
       expect(response.body.database).not.toHaveProperty('avgActiveSessions');
+      expect(costPerApp.getReport).toHaveBeenCalledWith('2026-11');
     });
 
     it('gives a caller with the permission the share and sessions of the database server', async () => {
@@ -439,82 +427,50 @@ describe('createRouter', () => {
       expect(response.body.database).not.toHaveProperty('avgActiveSessions');
     });
 
-    it('returns 403 to a caller without the permission who does not own the entity', async () => {
-      const costPerApp = fixtureSource();
-      const app = await buildApp({
-        permissions: denied(),
-        userInfo: NOT_OWNER,
-        costPerApp,
-      });
+    it.each([
+      ['does not own the entity', OWNER_ROUTE, NOT_OWNER, undefined],
+      [
+        'asks for an entity the catalog does not return',
+        '/v1/cost-per-app/entity/default/system/app-b',
+        OWNER,
+        undefined,
+      ],
+      ['is a service', OWNER_ROUTE, OWNER, mockCredentials.service()],
+      [
+        'owns an entity of another kind with the app name',
+        '/v1/cost-per-app/entity/default/api/app-a',
+        OWNER,
+        undefined,
+      ],
+      [
+        'owns a System in another namespace with the app name',
+        '/v1/cost-per-app/entity/other-ns/system/app-a',
+        OWNER,
+        undefined,
+      ],
+      [
+        'owns the app but asks for the admin table',
+        '/v1/cost-per-app',
+        OWNER,
+        undefined,
+      ],
+    ])(
+      'returns 403 to a caller without the permission who %s',
+      async (_case, path, userInfo, credentials) => {
+        const costPerApp = fixtureSource();
+        const app = await buildApp({
+          permissions: denied(),
+          userInfo,
+          credentials,
+          costPerApp,
+        });
 
-      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+        const response = await request(app).get(`${path}?month=2026-11`);
 
-      expect(response.status).toEqual(403);
-      expect(costPerApp.getReport).not.toHaveBeenCalled();
-    });
-
-    it('returns 403 to a caller without the permission for an entity the catalog does not return', async () => {
-      const costPerApp = fixtureSource();
-      const app = await buildApp({
-        permissions: denied(),
-        userInfo: OWNER,
-        costPerApp,
-      });
-
-      const response = await request(app).get(
-        '/v1/cost-per-app/entity/default/system/app-b?month=2026-11',
-      );
-
-      expect(response.status).toEqual(403);
-      expect(costPerApp.getReport).not.toHaveBeenCalled();
-    });
-
-    it('returns 403 to a service caller without the permission', async () => {
-      const costPerApp = fixtureSource();
-      const app = await buildApp({
-        permissions: denied(),
-        userInfo: OWNER,
-        credentials: mockCredentials.service(),
-        costPerApp,
-      });
-
-      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
-
-      expect(response.status).toEqual(403);
-      expect(costPerApp.getReport).not.toHaveBeenCalled();
-    });
-
-    it('returns 403 to an owner without the permission of an entity of another kind with the app name', async () => {
-      const costPerApp = fixtureSource();
-      const app = await buildApp({
-        permissions: denied(),
-        userInfo: OWNER,
-        costPerApp,
-      });
-
-      const response = await request(app).get(
-        '/v1/cost-per-app/entity/default/api/app-a?month=2026-11',
-      );
-
-      expect(response.status).toEqual(403);
-      expect(costPerApp.getReport).not.toHaveBeenCalled();
-    });
-
-    it('returns 403 to an owner without the permission of a System in another namespace with the app name', async () => {
-      const costPerApp = fixtureSource();
-      const app = await buildApp({
-        permissions: denied(),
-        userInfo: OWNER,
-        costPerApp,
-      });
-
-      const response = await request(app).get(
-        '/v1/cost-per-app/entity/other-ns/system/app-a?month=2026-11',
-      );
-
-      expect(response.status).toEqual(403);
-      expect(costPerApp.getReport).not.toHaveBeenCalled();
-    });
+        expect(response.status).toEqual(403);
+        expect(costPerApp.getReport).not.toHaveBeenCalled();
+      },
+    );
 
     it('returns 200 to a caller with the permission for an entity of any kind', async () => {
       const app = await buildApp({
@@ -531,36 +487,6 @@ describe('createRouter', () => {
 
       expect(response.status).toEqual(200);
       expect(response.body.app).toEqual('app-a');
-    });
-
-    it('returns 200 to a caller with the permission who does not own the entity', async () => {
-      const costPerApp = fixtureSource();
-      const app = await buildApp({
-        permissions: mockServices.permissions({
-          result: AuthorizeResult.ALLOW,
-        }),
-        userInfo: NOT_OWNER,
-        costPerApp,
-      });
-
-      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
-
-      expect(response.status).toEqual(200);
-      expect(response.body.app).toEqual('app-a');
-    });
-
-    it('keeps the admin table at 403 for an owner without the permission', async () => {
-      const costPerApp = fixtureSource();
-      const app = await buildApp({
-        permissions: denied(),
-        userInfo: OWNER,
-        costPerApp,
-      });
-
-      const response = await request(app).get('/v1/cost-per-app?month=2026-11');
-
-      expect(response.status).toEqual(403);
-      expect(costPerApp.getReport).not.toHaveBeenCalled();
     });
 
     it('keeps the tag-filtered entity route at 403 for an owner without the permission', async () => {

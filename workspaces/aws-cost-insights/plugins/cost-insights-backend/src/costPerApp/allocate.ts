@@ -78,10 +78,10 @@ export function splitByWeight(
       .map(share => share.key),
   );
 
-  const parts: Record<string, Micros> = {};
-  for (const share of shares) {
-    const extra = extraKeys.has(share.key) ? 1 : 0;
-    parts[share.key] = (share.whole + extra) as Micros;
-  }
-  return parts;
+  return Object.fromEntries(
+    shares.map(share => [
+      share.key,
+      (share.whole + (extraKeys.has(share.key) ? 1 : 0)) as Micros,
+    ]),
+  );
 }

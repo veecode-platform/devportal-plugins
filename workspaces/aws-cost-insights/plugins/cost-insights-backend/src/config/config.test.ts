@@ -27,50 +27,34 @@ function costPerAppWith(usage: Record<string, string | number>) {
 }
 
 describe('database settings of the cost per app', () => {
-  it('leaves unused database capacity in Unassigned by default', () => {
-    expect(costPerAppWith({}).databaseIdle).toBe('platform');
+  it('defaults to leaving unused capacity in Unassigned, no vCPU count and every server', () => {
+    expect(costPerAppWith({})).toMatchObject({
+      databaseIdle: 'platform',
+      databaseVcpus: undefined,
+      databaseMetricSelector: '',
+    });
   });
 
-  it('accepts sharing unused database capacity among the apps', () => {
-    expect(costPerAppWith({ databaseIdle: 'share' }).databaseIdle).toBe(
-      'share',
-    );
-  });
-
-  it('refuses an unknown rule for unused database capacity', () => {
-    expect(() => costPerAppWith({ databaseIdle: 'owner' })).toThrow(
-      /databaseIdle/,
-    );
-  });
-
-  it('reads the vCPU count of the database server', () => {
-    expect(costPerAppWith({ databaseVcpus: 2 }).databaseVcpus).toBe(2);
-  });
-
-  it('leaves the vCPU count unset when it is not configured', () => {
-    expect(costPerAppWith({}).databaseVcpus).toBeUndefined();
-  });
-
-  it('refuses a vCPU count that is not above 0', () => {
-    expect(() => costPerAppWith({ databaseVcpus: 0 })).toThrow(/databaseVcpus/);
-  });
-
-  it('leaves the database metric selector empty, which covers every server, when it is not configured', () => {
-    expect(costPerAppWith({}).databaseMetricSelector).toBe('');
-  });
-
-  it('reads label matchers that name one database server', () => {
+  it('reads the idle rule, the vCPU count and the label matchers of one server', () => {
     expect(
       costPerAppWith({
+        databaseIdle: 'share',
+        databaseVcpus: 2,
         databaseMetricSelector: 'job="postgres-exporter-example"',
-      }).databaseMetricSelector,
-    ).toBe('job="postgres-exporter-example"');
+      }),
+    ).toMatchObject({
+      databaseIdle: 'share',
+      databaseVcpus: 2,
+      databaseMetricSelector: 'job="postgres-exporter-example"',
+    });
   });
 
-  it('refuses a database metric selector that is not label matchers', () => {
-    expect(() =>
-      costPerAppWith({ databaseMetricSelector: 'job="a"} or vector(1' }),
-    ).toThrow(/databaseMetricSelector/);
+  it.each([
+    ['databaseIdle', 'owner'],
+    ['databaseVcpus', 0],
+    ['databaseMetricSelector', 'job="a"} or vector(1'],
+  ])('refuses an invalid %s', (key, value) => {
+    expect(() => costPerAppWith({ [key]: value })).toThrow(new RegExp(key));
   });
 });
 
@@ -83,13 +67,6 @@ describe('linked account of the cost per app', () => {
 
     expect(config.costExplorer.accountId).toBe('111111111111');
     expect(config.costPerApp.linkedAccountId).toBe('222222222222');
-  });
-
-  it('leaves the linked account unset when it is not configured', () => {
-    expect(
-      costExplorerWith({ accountId: '111111111111' }).costPerApp
-        .linkedAccountId,
-    ).toBeUndefined();
   });
 
   it('refuses a linked account that is not a 12-digit id', () => {

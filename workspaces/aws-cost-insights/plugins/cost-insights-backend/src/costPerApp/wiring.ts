@@ -29,15 +29,15 @@ export async function createCostPerAppSourceFromConfig(
 ): Promise<CostPerAppSource> {
   const { region, accountId, costMetric } = config.costExplorer;
 
-  const credentialProvider = accountId
-    ? (await credentialsManager.getCredentialProvider({ accountId }))
-        .sdkCredentialProvider
-    : (await credentialsManager.getCredentialProvider()).sdkCredentialProvider;
+  const { sdkCredentialProvider } =
+    await credentialsManager.getCredentialProvider(
+      accountId ? { accountId } : undefined,
+    );
 
   const costExplorer = new CostExplorerClient({
     region,
     customUserAgent: AWS_SDK_CUSTOM_USER_AGENT,
-    credentialDefaultProvider: () => credentialProvider,
+    credentialDefaultProvider: () => sdkCredentialProvider,
   });
 
   return createCostPerAppSource({
