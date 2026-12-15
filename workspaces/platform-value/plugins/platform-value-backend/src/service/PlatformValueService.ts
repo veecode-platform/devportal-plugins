@@ -30,6 +30,7 @@ import {
 } from '../collectors/types';
 import { aggregateReadings, median } from '../domain/aggregate';
 import { countRun } from '../domain/counting';
+import { daysCoveredBy, latestInterval } from '../domain/coverage';
 import { dayInZone, daysOf, periodEnding } from '../domain/time';
 import {
   DatabaseStore,
@@ -55,6 +56,8 @@ const NOT_COLLECTED_DAY: MeasureReading = {
 };
 
 const NO_ESTIMATE_REASON = `no completed run has a time estimate; add the ${TIME_SAVED_ANNOTATION} annotation to the template`;
+
+const NEVER_ABORTED = new AbortController().signal;
 
 export interface PlatformValueServiceOptions {
   store: DatabaseStore;
@@ -86,13 +89,16 @@ export class PlatformValueService {
     this.#now = options.now ?? (() => new Date());
   }
 
-  /** Collects every source. It never throws: a failure is recorded per source. */
-  async collect(): Promise<void> {
+  /**
+   * Collects every source. It never throws: a failure, including an abort of
+   * `signal`, is recorded per source.
+   */
+  async collect(signal: AbortSignal = NEVER_ABORTED): Promise<void> {
     const now = this.#now();
     const today = dayInZone(now, this.#config.timeZone);
     const at = now.toISOString();
-    await this.#collectRuns(today, at);
-    await this.#collectReadings(today, at);
+    await this.#collectRuns(today, at, signal);
+    await this.#collectReadings(today, at, signal);
   }
 
   async triggerCollection(): Promise<void> {
@@ -104,16 +110,17 @@ export class PlatformValueService {
     const statuses = await this.#store.getSourceStatuses();
     const covered = this.#coveredDays(period, statuses);
     const runs = await this.#store.getRuns(period);
-    const daysInPeriod = daysOf(period).length;
+    const periodDays = daysOf(period);
+    const daysInPeriod = periodDays.length;
 
     const measures: MeasureSummary[] = [];
     for (const measure of this.#allMeasures()) {
       if (isBuiltinId(measure.id)) {
-        const reading = summaryReading(measure.id, runs, covered);
+        const points = builtinPoints(measure.id, periodDays, covered, runs);
         measures.push({
           ...definitionOf(measure),
-          reading,
-          daysWithData: reading.status === 'ok' ? covered.length : 0,
+          reading: summaryReading(measure.id, runs, covered),
+          daysWithData: countOk(points),
           daysInPeriod,
         });
       } else {
@@ -185,60 +192,42 @@ export class PlatformValueService {
     return this.#config.sources[source] !== undefined;
   }
 
-  /**
-   * The days of the period that the template runs cover: from the first day
-   * of the collections to the day of the last successful one.
-   */
+  /** The days of the period that template runs cover, see daysCoveredBy. */
   #coveredDays(
     period: Period,
     statuses: Map<SourceId, SourceRunStatus>,
   ): string[] {
-    const scaffolder = statuses.get('scaffolder');
-    const coveredFrom = scaffolder?.coveredFrom;
-    if (scaffolder?.lastSuccessAt === undefined || coveredFrom === undefined) {
-      return [];
-    }
-    const coveredTo = dayInZone(
-      scaffolder.lastSuccessAt,
+    return daysCoveredBy(
+      statuses.get('scaffolder')?.coverage ?? [],
+      period,
+      this.#now(),
       this.#config.timeZone,
     );
-    return daysOf(period).filter(day => day >= coveredFrom && day <= coveredTo);
   }
 
   #sourceStatuses(statuses: Map<SourceId, SourceRunStatus>): SourceStatus[] {
     return [
-      { id: 'scaffolder', configured: true, ...statuses.get('scaffolder') },
-      {
-        id: 'prometheus',
-        configured: this.#isConfigured('prometheus'),
-        ...statuses.get('prometheus'),
-      },
-      {
-        id: 'loki',
-        configured: this.#isConfigured('loki'),
-        ...statuses.get('loki'),
-      },
+      sourceStatus('scaffolder', true, statuses.get('scaffolder')),
+      sourceStatus(
+        'prometheus',
+        this.#isConfigured('prometheus'),
+        statuses.get('prometheus'),
+      ),
+      sourceStatus('loki', this.#isConfigured('loki'), statuses.get('loki')),
     ];
   }
 
   async #builtinPoints(id: BuiltinId, period: Period): Promise<DailyPoint[]> {
-    const covered = new Set(
-      this.#coveredDays(period, await this.#store.getSourceStatuses()),
+    const covered = this.#coveredDays(
+      period,
+      await this.#store.getSourceStatuses(),
     );
-    const runsByDay = groupBy(
+    return builtinPoints(
+      id,
+      daysOf(period),
+      covered,
       await this.#store.getRuns(period),
-      run => run.day,
     );
-    return daysOf(period).map(day => ({
-      day,
-      reading: covered.has(day)
-        ? builtinReading(
-            id,
-            runsByDay.get(day) ?? [],
-            'no completed runs that day',
-          )
-        : NOT_COLLECTED_DAY,
-    }));
   }
 
   async #queryPoints(
@@ -262,11 +251,15 @@ export class PlatformValueService {
     }));
   }
 
-  async #collectRuns(today: string, at: string): Promise<void> {
+  async #collectRuns(
+    today: string,
+    at: string,
+    signal: AbortSignal,
+  ): Promise<void> {
     const backfill = periodEnding(today, this.#config.backfillDays);
     try {
       const known = await this.#store.getKnownRuns(backfill);
-      const runs = await this.#runCollector.collect(backfill, known);
+      const runs = await this.#runCollector.collect(backfill, known, signal);
       await this.#store.upsertRuns(
         runs.map(run => settle(run, known.get(run.taskId))),
         at,
@@ -283,7 +276,11 @@ export class PlatformValueService {
     }
   }
 
-  async #collectReadings(today: string, at: string): Promise<void> {
+  async #collectReadings(
+    today: string,
+    at: string,
+    signal: AbortSignal,
+  ): Promise<void> {
     const coveredFrom = periodEnding(today, this.#config.backfillDays).from;
     const attempted = new Set<'prometheus' | 'loki'>();
     const failures = new Map<'prometheus' | 'loki', string>();
@@ -292,7 +289,7 @@ export class PlatformValueService {
         continue;
       }
       attempted.add(measure.source);
-      const failure = await this.#collectMeasure(measure, today, at);
+      const failure = await this.#collectMeasure(measure, today, at, signal);
       if (failure !== undefined && !failures.has(measure.source)) {
         failures.set(measure.source, failure);
       }
@@ -314,13 +311,24 @@ export class PlatformValueService {
     measure: ConfiguredMeasure,
     today: string,
     at: string,
+    signal: AbortSignal,
   ): Promise<string | undefined> {
     try {
+      const { days, okDays } = await this.#daysToRead(measure.id, today);
       const readings = await this.#queryCollector.readDays(
         toQueryMeasure(measure),
-        await this.#daysToRead(measure.id, today),
+        days,
+        signal,
       );
-      await this.#store.upsertReadings(measure.id, readings, at);
+      // A failed or empty re-read must not replace the ok reading stored for
+      // its day. The failure still counts for the source, below.
+      await this.#store.upsertReadings(
+        measure.id,
+        readings.filter(
+          ({ day, reading }) => reading.status === 'ok' || !okDays.has(day),
+        ),
+        at,
+      );
       return firstFailure(readings);
     } catch (error) {
       const message = errorMessage(error);
@@ -331,18 +339,24 @@ export class PlatformValueService {
 
   /**
    * The lookback days, plus each backfill day that has no data yet or whose
-   * last read failed, so an outage during the first backfill is retried.
+   * last read failed, so an outage during the first backfill is retried. Also
+   * returns the days that already hold an ok reading.
    */
-  async #daysToRead(measureId: string, today: string): Promise<string[]> {
-    const backfill = periodEnding(today, this.#config.backfillDays);
-    const withData = new Set(
-      (await this.#store.getReadings(measureId, backfill))
+  async #daysToRead(
+    measureId: string,
+    today: string,
+  ): Promise<{ days: string[]; okDays: Set<string> }> {
+    const span = Math.max(this.#config.lookbackDays, this.#config.backfillDays);
+    const okDays = new Set(
+      (await this.#store.getReadings(measureId, periodEnding(today, span)))
         .filter(({ reading }) => reading.status === 'ok')
         .map(({ day }) => day),
     );
-    const unread = daysOf(backfill).filter(day => !withData.has(day));
-    const lookback = daysOf(periodEnding(today, this.#config.lookbackDays));
-    return [...new Set([...lookback, ...unread])].sort();
+    const backfill = periodEnding(today, this.#config.backfillDays);
+    const lookback = periodEnding(today, this.#config.lookbackDays);
+    const unread = daysOf(backfill).filter(day => !okDays.has(day));
+    const days = [...new Set([...daysOf(lookback), ...unread])].sort();
+    return { days, okDays };
   }
 
   async #record(
@@ -361,13 +375,12 @@ export class PlatformValueService {
 }
 
 /**
- * A frozen estimate wins over the one the collector read today, so a later
- * annotation change never rewrites history. An exclusion decided by the
- * collector stands.
+ * A run that is already stored keeps the estimate it was stored with, even
+ * when that estimate is none. An exclusion decided by the collector stands.
  */
 function settle(run: CollectedRun, known: KnownRun | undefined): CollectedRun {
   const frozen =
-    known?.estimateHours !== undefined
+    known !== undefined
       ? {
           estimateHours: known.estimateHours,
           estimateSource: known.estimateSource,
@@ -388,6 +401,49 @@ function settle(run: CollectedRun, known: KnownRun | undefined): CollectedRun {
       new Set(),
     ),
   };
+}
+
+function sourceStatus(
+  id: SourceId,
+  configured: boolean,
+  status: SourceRunStatus | undefined,
+): SourceStatus {
+  return {
+    id,
+    configured,
+    lastRunAt: status?.lastRunAt,
+    lastSuccessAt: status?.lastSuccessAt,
+    lastError: status?.lastError,
+    coveredFrom: latestInterval(status?.coverage ?? [])?.from,
+  };
+}
+
+/**
+ * The reading of each day of a built-in measure. A day that no collection
+ * covered reads as not collected; a covered day reads its own runs.
+ */
+function builtinPoints(
+  id: BuiltinId,
+  days: string[],
+  covered: string[],
+  runs: CollectedRun[],
+): DailyPoint[] {
+  const coveredSet = new Set(covered);
+  const runsByDay = groupBy(runs, run => run.day);
+  return days.map(day => ({
+    day,
+    reading: coveredSet.has(day)
+      ? builtinReading(
+          id,
+          runsByDay.get(day) ?? [],
+          'no completed runs that day',
+        )
+      : NOT_COLLECTED_DAY,
+  }));
+}
+
+function countOk(points: DailyPoint[]): number {
+  return points.filter(point => point.reading.status === 'ok').length;
 }
 
 function summaryReading(

@@ -106,6 +106,50 @@ describe('ValueTab', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows No estimate as the hours of a template without an estimate, and 0 h only when a run with an estimate counted none', async () => {
+    const detail = timeSavedDetail();
+    await renderValueTab({
+      api: mockPlatformValueApi({
+        getTimeSaved: jest.fn().mockResolvedValue({
+          ...detail,
+          templates: [
+            {
+              templateRef: 'template:default/create-database',
+              title: 'Create a database',
+              runs: 30,
+              countedRuns: 0,
+              hours: 0,
+            },
+            {
+              templateRef: 'template:default/rotate-key',
+              title: 'Rotate a key',
+              estimateHours: 2,
+              estimateSource: 'Platform team estimate',
+              runs: 2,
+              countedRuns: 0,
+              hours: 0,
+            },
+          ],
+        }),
+      }),
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: /time saved 270 h/i }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    const templates = await within(dialog).findByRole('table', {
+      name: 'Templates',
+    });
+    const hoursOf = (title: string) =>
+      within(
+        within(templates).getByRole('row', { name: new RegExp(title) }),
+      ).getAllByRole('cell')[5];
+
+    expect(hoursOf('Create a database')).toHaveTextContent(/^No estimate$/);
+    expect(hoursOf('Rotate a key')).toHaveTextContent(/^0 h$/);
+  });
+
   it('shows the time saved total as No data with its reason, never as 0 h', async () => {
     await renderValueTab({
       api: mockPlatformValueApi({
@@ -232,7 +276,7 @@ describe('ValueTab', () => {
     ).toBeInTheDocument();
   });
 
-  it('draws no bar for a day without data and names the days with data in the chart', async () => {
+  it('shows a zero day as 0 and a day without data as a placeholder, never as a zero', async () => {
     await renderValueTab({
       api: mockPlatformValueApi({
         getSeries: jest.fn().mockResolvedValue(
@@ -252,7 +296,121 @@ describe('ValueTab', () => {
       name: /2 of 3 days with data, 4 in total/,
     });
     expect(within(chart).getByText('4')).toBeInTheDocument();
-    expect(within(chart).queryByText('0')).not.toBeInTheDocument();
+    expect(within(chart).getByText('0')).toBeInTheDocument();
+    expect(within(chart).getByText('–')).toBeInTheDocument();
+    expect(screen.getByText('– no data for that day')).toBeInTheDocument();
+    expect(screen.queryByText('! could not read')).not.toBeInTheDocument();
+  });
+
+  it('marks a day that could not be read with ! and captions it under the chart', async () => {
+    await renderValueTab({
+      api: mockPlatformValueApi({
+        getSeries: jest.fn().mockResolvedValue(
+          templateRunsSeries([
+            { day: '2026-12-13', reading: { status: 'ok', value: 4 } },
+            {
+              day: '2026-12-14',
+              reading: { status: 'no-data', reason: 'No samples that day' },
+            },
+            {
+              day: '2026-12-15',
+              reading: { status: 'error', message: 'query timed out' },
+            },
+          ]),
+        ),
+      }),
+    });
+
+    const chart = await screen.findByRole('img', {
+      name: /1 of 3 days with data, 4 in total/,
+    });
+    expect(within(chart).getByText('!')).toBeInTheDocument();
+    expect(within(chart).getByText('–')).toBeInTheDocument();
+    expect(screen.getByText('! could not read')).toBeInTheDocument();
+  });
+
+  it('leaves the no-data caption out when every day without a value is an error', async () => {
+    await renderValueTab({
+      api: mockPlatformValueApi({
+        getSeries: jest.fn().mockResolvedValue(
+          templateRunsSeries([
+            { day: '2026-12-14', reading: { status: 'ok', value: 2 } },
+            {
+              day: '2026-12-15',
+              reading: { status: 'error', message: 'query timed out' },
+            },
+          ]),
+        ),
+      }),
+    });
+
+    await screen.findByRole('img', { name: /1 of 2 days with data/ });
+    expect(screen.getByText('! could not read')).toBeInTheDocument();
+    expect(
+      screen.queryByText('– no data for that day'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('says no day has data instead of a 0 total when no day is ok', async () => {
+    await renderValueTab({
+      api: mockPlatformValueApi({
+        getSeries: jest.fn().mockResolvedValue(
+          templateRunsSeries([
+            {
+              day: '2026-12-14',
+              reading: { status: 'no-data', reason: 'No samples that day' },
+            },
+            { day: '2026-12-15', reading: { status: 'error', message: 'x' } },
+          ]),
+        ),
+      }),
+    });
+
+    expect(
+      await screen.findByRole('img', {
+        name: 'Template runs per day: no day in the period has data.',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('titles the chart heading with the measure of its series', async () => {
+    const series = templateRunsSeries([
+      { day: '2026-12-15', reading: { status: 'ok', value: 2 } },
+    ]);
+    await renderValueTab({
+      api: mockPlatformValueApi({
+        getSeries: jest.fn().mockResolvedValue({
+          ...series,
+          measure: {
+            ...series.measure,
+            title: 'Environments created without a request',
+          },
+        }),
+      }),
+    });
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Environments created without a request per day',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', {
+        name: /^Environments created without a request per day:/,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('titles the chart heading Template runs per day while the series loads', async () => {
+    await renderValueTab({
+      api: mockPlatformValueApi({
+        getSeries: jest.fn().mockReturnValue(new Promise(() => undefined)),
+      }),
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Template runs per day' }),
+    ).toBeInTheDocument();
   });
 
   it('shows Not configured for each category without a headline measure', async () => {

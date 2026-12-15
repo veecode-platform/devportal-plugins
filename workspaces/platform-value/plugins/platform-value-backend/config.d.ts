@@ -45,8 +45,8 @@ export interface Config {
         /** Base URL of a Prometheus-compatible HTTP API, such as Thanos Query. */
         baseUrl: string;
         /**
-         * Extra request headers.
-         * @visibility secret
+         * Extra request headers. Every value is secret.
+         * @deepVisibility secret
          */
         headers?: { [name: string]: string };
       };
@@ -54,8 +54,8 @@ export interface Config {
         /** Base URL of the Loki HTTP API. */
         baseUrl: string;
         /**
-         * Extra request headers, such as X-Scope-OrgID.
-         * @visibility secret
+         * Extra request headers, such as X-Scope-OrgID. Every value is secret.
+         * @deepVisibility secret
          */
         headers?: { [name: string]: string };
       };

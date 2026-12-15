@@ -9,10 +9,12 @@ import {
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { z } from 'zod/v3';
 import { CollectedRun, DailyReading, KnownRun } from '../collectors/types';
+import { addCoverage, CoverageInterval } from '../domain/coverage';
 
 const RUNS = 'platform_value_template_run';
 const READINGS = 'platform_value_daily_reading';
 const SOURCES = 'platform_value_source_status';
+const COVERAGE = 'platform_value_source_coverage';
 
 /** Rows per insert; keeps every statement under SQLite's bound-parameter limit. */
 const CHUNK_SIZE = 500;
@@ -61,11 +63,15 @@ const sourceRow = z.object({
   last_run_at: z.string().nullable(),
   last_success_at: z.string().nullable(),
   last_error: z.string().nullable(),
-  covered_from: z.string().nullable(),
 });
 
-const coverageRow = z.object({ covered_from: z.string().nullable() });
+const coverageRow = z.object({
+  source_id: z.string(),
+  from_day: z.string(),
+  through_at: z.string(),
+});
 
+/** The days a successful collection read: from `coveredFrom`, through the time it ran. */
 export type SourceOutcome =
   | { ok: true; coveredFrom: string }
   | { ok: false; error: string };
@@ -74,7 +80,8 @@ export interface SourceRunStatus {
   lastRunAt?: string;
   lastSuccessAt?: string;
   lastError?: string;
-  coveredFrom?: string;
+  /** The merged intervals of the days the source's successful collections read. */
+  coverage: CoverageInterval[];
 }
 
 function chunks<T>(items: T[]): T[][] {
@@ -135,10 +142,6 @@ function toRunRow(run: CollectedRun, collectedAt: string) {
   };
 }
 
-function earlierDay(stored: string | null, candidate: string): string {
-  return stored === null || candidate < stored ? candidate : stored;
-}
-
 function toReading(row: ReadingRow): MeasureReading {
   if (row.status === 'ok') {
     if (row.value === null) {
@@ -176,9 +179,12 @@ function toReadingRow(
 
 export class DatabaseStore {
   readonly #db: Knex;
+  readonly #timeZone: string;
 
   static async create(options: {
     database: DatabaseService;
+    /** IANA time zone that decides which day each coverage interval starts and ends on. */
+    timeZone: string;
     skipMigrations?: boolean;
   }): Promise<DatabaseStore> {
     const db = await options.database.getClient();
@@ -190,11 +196,12 @@ export class DatabaseStore {
         directory: path.resolve(__dirname, '..', '..', 'migrations'),
       });
     }
-    return new DatabaseStore(db);
+    return new DatabaseStore(db, options.timeZone);
   }
 
-  private constructor(db: Knex) {
+  private constructor(db: Knex, timeZone: string) {
     this.#db = db;
+    this.#timeZone = timeZone;
   }
 
   async upsertRuns(runs: CollectedRun[], collectedAt: string): Promise<void> {
@@ -290,22 +297,14 @@ export class DatabaseStore {
     at: string,
   ): Promise<void> {
     await this.#db.transaction(async trx => {
-      const current = coverageRow
-        .optional()
-        .parse(
-          await trx(SOURCES).where('source', source).first('covered_from'),
-        );
-      const stored = current?.covered_from ?? null;
-      const coveredFrom = outcome.ok
-        ? earlierDay(stored, outcome.coveredFrom)
-        : stored;
+      if (outcome.ok) {
+        await this.#recordCoverage(trx, source, {
+          from: outcome.coveredFrom,
+          through: at,
+        });
+      }
       const update = outcome.ok
-        ? {
-            last_run_at: at,
-            last_success_at: at,
-            last_error: null,
-            covered_from: coveredFrom,
-          }
+        ? { last_run_at: at, last_success_at: at, last_error: null }
         : { last_run_at: at, last_error: outcome.error };
       await trx(SOURCES)
         .insert({
@@ -313,11 +312,34 @@ export class DatabaseStore {
           last_run_at: at,
           last_success_at: outcome.ok ? at : null,
           last_error: outcome.ok ? null : outcome.error,
-          covered_from: coveredFrom,
         })
         .onConflict('source')
         .merge(update);
     });
+  }
+
+  async #recordCoverage(
+    trx: Knex.Transaction,
+    source: SourceId,
+    collected: CoverageInterval,
+  ): Promise<void> {
+    const stored = z
+      .array(coverageRow)
+      .parse(
+        await trx(COVERAGE)
+          .select('source_id', 'from_day', 'through_at')
+          .where('source_id', source),
+      )
+      .map(row => ({ from: row.from_day, through: row.through_at }));
+    const merged = addCoverage(stored, collected, this.#timeZone);
+    await trx(COVERAGE).where('source_id', source).delete();
+    await trx(COVERAGE).insert(
+      merged.map(interval => ({
+        source_id: source,
+        from_day: interval.from,
+        through_at: interval.through,
+      })),
+    );
   }
 
   async getSourceStatuses(): Promise<Map<SourceId, SourceRunStatus>> {
@@ -329,9 +351,22 @@ export class DatabaseStore {
           'last_run_at',
           'last_success_at',
           'last_error',
-          'covered_from',
         ),
       );
+    const coverage = z
+      .array(coverageRow)
+      .parse(
+        await this.#db(COVERAGE)
+          .select('source_id', 'from_day', 'through_at')
+          .orderBy('from_day'),
+      );
+    const intervalsBySource = new Map<string, CoverageInterval[]>();
+    for (const row of coverage) {
+      intervalsBySource.set(row.source_id, [
+        ...(intervalsBySource.get(row.source_id) ?? []),
+        { from: row.from_day, through: row.through_at },
+      ]);
+    }
     return new Map<SourceId, SourceRunStatus>(
       rows.map((row): [SourceId, SourceRunStatus] => [
         row.source,
@@ -339,7 +374,7 @@ export class DatabaseStore {
           lastRunAt: row.last_run_at ?? undefined,
           lastSuccessAt: row.last_success_at ?? undefined,
           lastError: row.last_error ?? undefined,
-          coveredFrom: row.covered_from ?? undefined,
+          coverage: intervalsBySource.get(row.source) ?? [],
         },
       ]),
     );

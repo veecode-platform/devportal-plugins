@@ -32,7 +32,8 @@ A period combines only the `ok` days and reports how many days had data. A perio
 `no-data`, or the first error.
 
 **Consequences:** The page shows "No data" and the reason. Sums over a period with missing days are partial, and the
-card says how many days count.
+card says how many days count. For a built-in measure, the days that count are the covered days whose daily reading is
+`ok`, so the card and the daily series agree.
 
 ## PDR-003: Time saved is an estimate taken from the template and frozen per run
 
@@ -43,11 +44,14 @@ per template is the honest source, and it must not rewrite history when it chang
 
 **Decision:** A template declares `veecode.io/time-saved` as an ISO 8601 duration and, optionally,
 `veecode.io/time-saved-source` saying where the number comes from. A run counts when it completed and its author is
-not in an excluded group or list. The estimate comes from the template as it was when the run started, else from
-the catalog, and is stored with the run the first time the run is collected.
+not in an excluded group or list. The estimate comes from the template as it was when the run started. The current
+catalog template supplies it only for a run that has no such copy. The first collection stores the estimate with the
+run, or the lack of one, and later collections keep what was stored. Excluded users and groups are stored as full
+entity refs.
 
 **Consequences:** The figure is labelled "Estimated" everywhere. Changing an estimate affects only runs not yet
-collected. Failed runs and runs by the platform team never count.
+collected, and a template that gains an estimate does not add one to runs already collected. Failed runs and runs by
+the platform team never count. A ref of the wrong kind in the excluded lists stops the plugin from starting.
 
 ## PDR-004: The plugin keeps one reading per day in its own tables
 
@@ -59,10 +63,15 @@ collected. Failed runs and runs by the platform team never count.
 service token, and every collection reads the last `backfillDays` days: runs already stored skip their event lookup,
 and run events are read only for finished runs, because the events endpoint waits 30 seconds on a run without events.
 Query measures are evaluated at the end of each finished day and must return one number; each collection reads the
-last `lookbackDays` days plus every older day of the window without a good reading, so an outage is retried. Each
-source records the first day a successful collection covered, and a day before it reads as no data.
+last `lookbackDays` days plus every older day of the window without a good reading, so an outage is retried. A failed
+or empty re-read keeps the ok reading already stored for its day. Each source keeps the days its successful collections
+read as intervals. A day is covered once a collection ran after the day ended, and today is covered as a running count
+once a collection has run today. A day outside the intervals reads as no data. Every request to a source times out
+after 30 seconds, and an aborted collection stops and records the error for its source. Header values of the query
+sources are secret.
 
 **Consequences:** History starts at the first collection and, for query measures, at the source's retention. A
 deleted scaffolder task stays in the plugin's tables. A scaffolder with more than 20,000 tasks inside the window fails
-the collection with a message to lower `backfillDays`. Anyone who can read the page can start a collection; the
-scheduler runs one at a time.
+the collection with a message to lower `backfillDays`. From midnight until the first successful collection of the day,
+yesterday and today read as no data, because no collection has run since yesterday ended. Anyone who can read the page
+can start a collection; the scheduler runs one at a time.

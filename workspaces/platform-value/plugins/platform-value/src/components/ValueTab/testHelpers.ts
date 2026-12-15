@@ -19,6 +19,29 @@ export function mockPlatformValueApi(
   };
 }
 
+/** A failed response, with the JSON error envelope the Backstage backend sends. */
+export function errorResponse(
+  status: number,
+  statusText: string,
+  message: string,
+): Response {
+  const body = JSON.stringify({
+    error: { name: 'Error', message },
+    response: { statusCode: status },
+  });
+  return {
+    ok: false,
+    status,
+    statusText,
+    url: 'http://localhost:7007/api/platform-value/collect',
+    headers: {
+      get: (name: string) =>
+        name.toLowerCase() === 'content-type' ? 'application/json' : null,
+    },
+    text: async () => body,
+  } as unknown as Response;
+}
+
 // This package does not declare permission-common, so AuthorizeResult.DENY is
 // written as its string value.
 export function denyingPermissions(): PermissionApi {

@@ -1,14 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Typography } from '@material-ui/core';
 import { Alert } from '@material-ui/lab';
 import { useApi } from '@backstage/core-plugin-api';
+import { ResponseError } from '@backstage/errors';
 import type { SourceStatus } from '@veecode-platform/backstage-plugin-platform-value-common';
-import useAsyncFn from 'react-use/esm/useAsyncFn';
 import { platformValueApiRef } from '../../api';
 import { formatDateTime, formatDay } from './format';
 import { SOURCE_LABELS } from './labels';
 
-const RETRY_AFTER_COLLECT_MS = 3000;
+const POLL_INTERVAL_MS = 3000;
+const WAIT_CAP_MS = 2 * 60 * 1000;
+const CONFLICT_STATUS = 409;
+const STILL_RUNNING =
+  'The collection is still running. The page will show it on the next reload.';
+
+type Phase =
+  | { kind: 'idle' }
+  | { kind: 'starting' }
+  | { kind: 'collecting'; lastRunAtBefore: string | undefined }
+  | { kind: 'still-running' };
 
 function sourceStatusText(source: SourceStatus): string {
   const collected = source.lastSuccessAt
@@ -20,30 +30,94 @@ function sourceStatusText(source: SourceStatus): string {
   return `${SOURCE_LABELS[source.id]}: ${collected}${covered}`;
 }
 
+function scaffolderLastRunAt(sources: SourceStatus[]): string | undefined {
+  return sources.find(source => source.id === 'scaffolder')?.lastRunAt;
+}
+
+function isConflict(error: unknown): boolean {
+  return ResponseError.is(error) && error.statusCode === CONFLICT_STATUS;
+}
+
+function errorText(error: unknown): string {
+  if (ResponseError.is(error)) {
+    return error.cause.message;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 export const CollectionStatus = ({
   sources,
+  days,
   onCollected,
 }: {
   sources: SourceStatus[];
+  days: number;
   onCollected: () => void;
 }) => {
   const api = useApi(platformValueApiRef);
-  const [collectedAt, setCollectedAt] = useState<number>();
-  const [collection, collectNow] = useAsyncFn(async () => {
-    await api.collectNow();
-    setCollectedAt(Date.now());
-  }, [api]);
+  const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  const [startError, setStartError] = useState<string>();
+  const onCollectedRef = useRef(onCollected);
 
   useEffect(() => {
-    if (collectedAt === undefined) {
+    onCollectedRef.current = onCollected;
+  }, [onCollected]);
+
+  useEffect(() => {
+    if (phase.kind !== 'collecting') {
       return undefined;
     }
-    const timer = setTimeout(() => {
-      setCollectedAt(undefined);
-      onCollected();
-    }, RETRY_AFTER_COLLECT_MS);
-    return () => clearTimeout(timer);
-  }, [collectedAt, onCollected]);
+    const { lastRunAtBefore } = phase;
+    let waiting = true;
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    const capTimer = setTimeout(() => {
+      waiting = false;
+      setPhase({ kind: 'still-running' });
+    }, WAIT_CAP_MS);
+    const poll = async () => {
+      try {
+        const summary = await api.getSummary(days);
+        if (!waiting) {
+          return;
+        }
+        if (scaffolderLastRunAt(summary.sources) !== lastRunAtBefore) {
+          waiting = false;
+          setPhase({ kind: 'idle' });
+          onCollectedRef.current();
+          return;
+        }
+      } catch {
+        // A failed read keeps the wait going; the cap ends it.
+      }
+      if (waiting) {
+        pollTimer = setTimeout(poll, POLL_INTERVAL_MS);
+      }
+    };
+    pollTimer = setTimeout(poll, POLL_INTERVAL_MS);
+    return () => {
+      waiting = false;
+      clearTimeout(capTimer);
+      clearTimeout(pollTimer);
+    };
+  }, [phase, api, days]);
+
+  const startCollection = async () => {
+    const lastRunAtBefore = scaffolderLastRunAt(sources);
+    setStartError(undefined);
+    setPhase({ kind: 'starting' });
+    try {
+      await api.collectNow();
+    } catch (error) {
+      if (!isConflict(error)) {
+        setStartError(errorText(error));
+        setPhase({ kind: 'idle' });
+        return;
+      }
+    }
+    setPhase({ kind: 'collecting', lastRunAtBefore });
+  };
+
+  const collecting = phase.kind === 'collecting';
 
   return (
     <section aria-label="Collection status">
@@ -62,15 +136,18 @@ export const CollectionStatus = ({
       <Button
         variant="outlined"
         size="small"
-        disabled={collection.loading}
-        onClick={() => collectNow()}
+        disabled={phase.kind === 'starting' || collecting}
+        onClick={() => startCollection()}
       >
-        Collect now
+        {collecting ? 'Collecting…' : 'Collect now'}
       </Button>
-      {collection.error && (
+      {startError && (
         <Alert severity="error">
-          {`Collection could not start: ${collection.error.message}`}
+          {`Collection could not start: ${startError}`}
         </Alert>
+      )}
+      {phase.kind === 'still-running' && (
+        <Alert severity="info">{STILL_RUNNING}</Alert>
       )}
     </section>
   );

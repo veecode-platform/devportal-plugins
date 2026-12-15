@@ -35,12 +35,14 @@ export const ValueOverview = ({ days }: { days: PeriodDays }) => {
     return <Progress />;
   }
   const overview = summary.value;
+  const runsTitle = runs.value?.measure.title ?? 'Template runs';
 
   return (
     <>
       {(summary.loading || runs.loading) && <LinearProgress />}
       <CollectionStatus
         sources={overview.sources}
+        days={days}
         onCollected={() => {
           summary.retry();
           runs.retry();
@@ -48,7 +50,7 @@ export const ValueOverview = ({ days }: { days: PeriodDays }) => {
       />
       <HeadlineCards summary={overview} onOpen={setSelected} />
       <Typography variant="h6" component="h2" className={classes.heading}>
-        Template runs per day
+        {`${runsTitle} per day`}
       </Typography>
       {runs.error && <ResponseErrorPanel error={runs.error} />}
       {runs.value && <TemplateRunsChart series={runs.value} />}

@@ -1,3 +1,9 @@
+import type {
+  SchedulerService,
+  ServiceFactory,
+} from '@backstage/backend-plugin-api';
+import http from 'node:http';
+import { AddressInfo } from 'node:net';
 import {
   mockCredentials,
   mockServices,
@@ -68,6 +74,74 @@ describe('platform value plugin', () => {
       reading: { status: 'no-data', reason: 'not collected yet' },
       daysWithData: 0,
     });
+  });
+
+  it('stops a scheduled collection when the scheduler cancels it, and records the abort', async () => {
+    let onRequest: () => void = () => {};
+    const requested = new Promise<void>(resolve => {
+      onRequest = resolve;
+    });
+    // A source that accepts the request and never answers.
+    const upstream = http.createServer(() => onRequest());
+    await new Promise<void>(resolve =>
+      upstream.listen(0, '127.0.0.1', resolve),
+    );
+    const { port } = upstream.address() as AddressInfo;
+    // The scheduler mock runs the task with a signal that cancelTask aborts.
+    const scheduler = mockServices.scheduler() as SchedulerService & {
+      factory: (options: { skipTaskRunOnStartup: boolean }) => ServiceFactory;
+    };
+
+    try {
+      const { server } = await startTestBackend({
+        features: [
+          platformValuePlugin,
+          mockServices.rootConfig.factory({
+            data: {
+              platformValue: {
+                sources: {
+                  prometheus: { baseUrl: `http://127.0.0.1:${port}` },
+                },
+                measures: [
+                  {
+                    id: 'requests',
+                    title: 'Requests',
+                    category: 'queue-avoided',
+                    unit: 'count',
+                    source: 'prometheus',
+                    query: 'up',
+                  },
+                ],
+              },
+            },
+          }),
+          mockServices.database.factory({
+            knex: await databases.init('SQLITE_3'),
+          }),
+          catalogServiceMock.factory(),
+          mockServices.discovery.factory(),
+          mockServices.permissions.factory({ result: AuthorizeResult.ALLOW }),
+          scheduler.factory({ skipTaskRunOnStartup: true }),
+        ],
+      });
+
+      const running = scheduler.triggerTask('platform-value:collect');
+      await requested;
+      await scheduler.cancelTask('platform-value:collect');
+      await running;
+
+      const response = await request(server).get(
+        '/api/platform-value/summary?days=7',
+      );
+      expect(
+        response.body.sources.find(
+          (source: { id: string }) => source.id === 'prometheus',
+        ),
+      ).toMatchObject({ lastError: expect.stringMatching(/aborted/) });
+    } finally {
+      upstream.closeAllConnections();
+      upstream.close();
+    }
   });
 
   it('accepts a request to collect now', async () => {

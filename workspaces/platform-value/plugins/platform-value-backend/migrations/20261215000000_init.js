@@ -34,12 +34,21 @@ exports.up = async function up(knex) {
     table.string('last_run_at', 40).nullable();
     table.string('last_success_at', 40).nullable();
     table.text('last_error').nullable();
-    table.string('covered_from', 10).nullable();
+  });
+
+  // One row per interval of days that a successful collection read. The
+  // intervals of a source are merged on every collection, see addCoverage.
+  await knex.schema.createTable('platform_value_source_coverage', table => {
+    table.string('source_id', 32).notNullable();
+    table.string('from_day', 10).notNullable();
+    table.string('through_at', 40).notNullable();
+    table.primary(['source_id', 'from_day']);
   });
 };
 
 /** @param {import("knex").Knex} knex */
 exports.down = async function down(knex) {
+  await knex.schema.dropTableIfExists('platform_value_source_coverage');
   await knex.schema.dropTableIfExists('platform_value_source_status');
   await knex.schema.dropTableIfExists('platform_value_daily_reading');
   await knex.schema.dropTableIfExists('platform_value_template_run');

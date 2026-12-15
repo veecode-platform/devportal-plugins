@@ -3,6 +3,11 @@ import {
   RootConfigService,
   SchedulerServiceTaskScheduleDefinition,
 } from '@backstage/backend-plugin-api';
+import {
+  CompoundEntityRef,
+  parseEntityRef,
+  stringifyEntityRef,
+} from '@backstage/catalog-model';
 import { InputError } from '@backstage/errors';
 import {
   MEASURE_CATEGORIES,
@@ -115,10 +120,12 @@ export function readPlatformValueConfig(
     excludedUsers: readEntityRefs(
       root,
       'platformValue.timeSaved.excludedUsers',
+      'user',
     ),
     excludedGroups: readEntityRefs(
       root,
       'platformValue.timeSaved.excludedGroups',
+      'group',
     ),
     sources,
     measures,
@@ -184,8 +191,38 @@ function readSchedule(
   }
 }
 
-function readEntityRefs(root: RootConfigService, key: string): string[] {
-  return (root.getOptionalStringArray(key) ?? []).map(ref => ref.toLowerCase());
+/**
+ * Full entity refs, as the catalog stores relations and the scaffolder records
+ * the creator of a run. A short ref takes the kind and the namespace `default`.
+ */
+function readEntityRefs(
+  root: RootConfigService,
+  key: string,
+  kind: 'user' | 'group',
+): string[] {
+  return (root.getOptionalStringArray(key) ?? []).map(ref => {
+    let entityRef: CompoundEntityRef;
+    try {
+      entityRef = parseEntityRef(ref, {
+        defaultKind: kind,
+        defaultNamespace: 'default',
+      });
+    } catch (error) {
+      throw new InputError(
+        `${key} must hold entity refs, got '${ref}': ${errorMessage(error)}`,
+      );
+    }
+    if (entityRef.kind !== kind) {
+      throw new InputError(
+        `${key} must name ${kind} entities, got '${ref}' of kind '${entityRef.kind}'`,
+      );
+    }
+    return stringifyEntityRef(entityRef);
+  });
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function readSource(

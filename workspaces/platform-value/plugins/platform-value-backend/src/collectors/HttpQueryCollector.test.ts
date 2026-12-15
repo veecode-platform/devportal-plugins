@@ -1,7 +1,9 @@
 import { HttpQueryCollector, HttpSourceConfig } from './HttpQueryCollector';
+import { REQUEST_TIMEOUT_MS } from './request';
 import { QueryMeasure } from './types';
 
 const NOW = new Date('2026-12-15T12:00:00Z');
+const SIGNAL = new AbortController().signal;
 const PROMETHEUS: HttpSourceConfig = {
   baseUrl: 'http://localhost:9090',
   headers: { 'X-Test-Header': 'header-value' },
@@ -79,6 +81,10 @@ const delay = (ms: number) =>
   new Promise<void>(resolve => setTimeout(resolve, ms));
 
 describe('HttpQueryCollector', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('reports every day as not configured and sends no request when the source is missing', async () => {
     const { fetchFn, calls } = fakeFetch(() => vector('1'));
     const { collector } = createCollector({
@@ -86,10 +92,11 @@ describe('HttpQueryCollector', () => {
       fetchFn,
     });
 
-    const readings = await collector.readDays(LOKI_MEASURE, [
-      '2026-12-13',
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      LOKI_MEASURE,
+      ['2026-12-13', '2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings).toEqual([
       {
@@ -108,10 +115,11 @@ describe('HttpQueryCollector', () => {
     const { fetchFn, calls } = fakeFetch(() => vector('5'));
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-14',
-      '2026-12-15',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14', '2026-12-15'],
+      SIGNAL,
+    );
 
     expect(readings).toEqual([
       { day: '2026-12-14', reading: { status: 'ok', value: 5 } },
@@ -127,9 +135,11 @@ describe('HttpQueryCollector', () => {
     const { fetchFn, calls } = fakeFetch(() => vector('42.5'));
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings).toEqual([
       { day: '2026-12-14', reading: { status: 'ok', value: 42.5 } },
@@ -150,7 +160,7 @@ describe('HttpQueryCollector', () => {
       fetchFn,
     });
 
-    await collector.readDays(PROMETHEUS_MEASURE, ['2026-12-14']);
+    await collector.readDays(PROMETHEUS_MEASURE, ['2026-12-14'], SIGNAL);
 
     expect(calls[0].url.searchParams.get('time')).toBe(
       String(Date.parse('2026-12-15T02:59:59Z') / 1000),
@@ -161,7 +171,11 @@ describe('HttpQueryCollector', () => {
     const { fetchFn, calls } = fakeFetch(() => vector('7'));
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(LOKI_MEASURE, ['2026-12-14']);
+    const readings = await collector.readDays(
+      LOKI_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings).toEqual([
       { day: '2026-12-14', reading: { status: 'ok', value: 7 } },
@@ -178,9 +192,11 @@ describe('HttpQueryCollector', () => {
     const { fetchFn } = fakeFetch(() => vector());
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings[0].reading).toEqual({
       status: 'no-data',
@@ -192,9 +208,11 @@ describe('HttpQueryCollector', () => {
     const { fetchFn } = fakeFetch(() => vector('1', '2'));
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings[0].reading).toEqual({
       status: 'error',
@@ -207,9 +225,11 @@ describe('HttpQueryCollector', () => {
     const { fetchFn } = fakeFetch(() => success('scalar', [1789000000, '3']));
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings[0].reading).toEqual({ status: 'ok', value: 3 });
   });
@@ -218,9 +238,11 @@ describe('HttpQueryCollector', () => {
     const { fetchFn } = fakeFetch(() => success('matrix', []));
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings[0].reading).toMatchObject({
       status: 'error',
@@ -232,9 +254,11 @@ describe('HttpQueryCollector', () => {
     const { fetchFn } = fakeFetch(() => vector('NaN'));
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings[0].reading).toEqual({
       status: 'no-data',
@@ -249,9 +273,11 @@ describe('HttpQueryCollector', () => {
     }));
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings[0].reading).toEqual({
       status: 'error',
@@ -268,10 +294,11 @@ describe('HttpQueryCollector', () => {
     });
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-13',
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-13', '2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings).toEqual([
       {
@@ -295,11 +322,11 @@ describe('HttpQueryCollector', () => {
     });
     const { collector, logger } = createCollector({ fetchFn });
 
-    await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-12',
-      '2026-12-13',
-      '2026-12-14',
-    ]);
+    await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-12', '2026-12-13', '2026-12-14'],
+      SIGNAL,
+    );
 
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
@@ -312,9 +339,11 @@ describe('HttpQueryCollector', () => {
     const { fetchFn } = fakeFetch(() => ({ body: '<html>gateway</html>' }));
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings[0].reading).toEqual({
       status: 'error',
@@ -328,9 +357,11 @@ describe('HttpQueryCollector', () => {
     }));
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, [
-      '2026-12-14',
-    ]);
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
 
     expect(readings[0].reading).toMatchObject({
       status: 'error',
@@ -356,7 +387,7 @@ describe('HttpQueryCollector', () => {
       (_, index) => `2026-12-${String(index + 1).padStart(2, '0')}`,
     );
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, days);
+    const readings = await collector.readDays(PROMETHEUS_MEASURE, days, SIGNAL);
 
     expect(readings).toHaveLength(10);
     expect(maxInFlight).toBe(4);
@@ -373,7 +404,7 @@ describe('HttpQueryCollector', () => {
     });
     const { collector } = createCollector({ fetchFn });
 
-    const readings = await collector.readDays(PROMETHEUS_MEASURE, days);
+    const readings = await collector.readDays(PROMETHEUS_MEASURE, days, SIGNAL);
 
     expect(readings).toEqual([
       { day: '2026-12-10', reading: { status: 'ok', value: 1 } },
@@ -381,4 +412,69 @@ describe('HttpQueryCollector', () => {
       { day: '2026-12-12', reading: { status: 'ok', value: 3 } },
     ]);
   });
+
+  it('stops reading days once the collection is aborted, and rejects with the abort', async () => {
+    const controller = new AbortController();
+    let requests = 0;
+    const fetchFn: typeof fetch = async (_input, init) => {
+      requests += 1;
+      controller.abort();
+      init?.signal?.throwIfAborted();
+      return new Response(vector('1').body);
+    };
+    const { collector } = createCollector({ fetchFn });
+    const days = [
+      '2026-12-10',
+      '2026-12-11',
+      '2026-12-12',
+      '2026-12-13',
+      '2026-12-14',
+    ];
+
+    await expect(
+      collector.readDays(PROMETHEUS_MEASURE, days, controller.signal),
+    ).rejects.toThrow(/aborted/);
+    expect(requests).toBeLessThan(days.length);
+  });
+
+  it('bounds each request by the request timeout and reports a request that exceeds it as an error', async () => {
+    const timeout = jest
+      .spyOn(AbortSignal, 'timeout')
+      .mockImplementation(() =>
+        AbortSignal.abort(
+          new DOMException('The operation timed out.', 'TimeoutError'),
+        ),
+      );
+    const { collector } = createCollector({ fetchFn: hangingFetch() });
+
+    const readings = await collector.readDays(
+      PROMETHEUS_MEASURE,
+      ['2026-12-14'],
+      SIGNAL,
+    );
+
+    expect(timeout).toHaveBeenCalledWith(REQUEST_TIMEOUT_MS);
+    expect(readings).toEqual([
+      {
+        day: '2026-12-14',
+        reading: {
+          status: 'error',
+          message: expect.stringContaining('The operation timed out.'),
+        },
+      },
+    ]);
+  });
 });
+
+/** A fetch that never answers and rejects only when its signal aborts, as fetch does. */
+function hangingFetch(): typeof fetch {
+  return (_input, init) =>
+    new Promise((_resolve, reject) => {
+      const signal = init?.signal;
+      if (signal?.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      signal?.addEventListener('abort', () => reject(signal.reason));
+    });
+}

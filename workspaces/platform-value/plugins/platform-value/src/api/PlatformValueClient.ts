@@ -1,4 +1,5 @@
 import type { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
+import { ResponseError } from '@backstage/errors';
 import {
   PLATFORM_VALUE_PLUGIN_ID,
   type MeasureSeries,
@@ -54,12 +55,7 @@ export class PlatformValueClient implements PlatformValueApi {
     );
     const response = await this.fetchApi.fetch(`${baseUrl}${path}`, init);
     if (!response.ok) {
-      const detail = await response.text();
-      throw new Error(
-        `platform-value ${init?.method ?? 'GET'} ${path} failed with status ${
-          response.status
-        }: ${detail}`,
-      );
+      throw await ResponseError.fromResponse(response);
     }
     return response;
   }

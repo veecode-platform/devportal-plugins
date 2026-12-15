@@ -28,10 +28,11 @@ export interface KnownRun {
 }
 
 export interface TemplateRunCollector {
-  /** Runs created on the days of `period`. */
+  /** Runs created on the days of `period`. Throws once `signal` aborts. */
   collect(
     period: Period,
     known: ReadonlyMap<string, KnownRun>,
+    signal: AbortSignal,
   ): Promise<CollectedRun[]>;
 }
 
@@ -47,6 +48,10 @@ export interface DailyReading {
 }
 
 export interface DailyQueryCollector {
-  /** One reading per day, evaluated at the end of each day. */
-  readDays(measure: QueryMeasure, days: string[]): Promise<DailyReading[]>;
+  /** One reading per day, evaluated at the end of each day. Throws once `signal` aborts. */
+  readDays(
+    measure: QueryMeasure,
+    days: string[],
+    signal: AbortSignal,
+  ): Promise<DailyReading[]>;
 }

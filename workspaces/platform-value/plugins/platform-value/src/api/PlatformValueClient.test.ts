@@ -1,5 +1,6 @@
 import type { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
 import { valueSummary } from '../components/ValueTab/fixtures';
+import { errorResponse } from '../components/ValueTab/testHelpers';
 import { PlatformValueClient } from './PlatformValueClient';
 
 const BASE_URL = 'http://localhost:7007/api/platform-value';
@@ -56,12 +57,15 @@ describe('PlatformValueClient', () => {
     );
   });
 
-  it('fails with the status and the body when the backend answers without success', async () => {
-    const { client } = createClient(textResponse(503, 'store is unavailable'));
-
-    await expect(client.getTimeSaved(90)).rejects.toThrow(
-      'failed with status 503: store is unavailable',
+  it('fails with the status and the server message when the backend answers without success', async () => {
+    const { client } = createClient(
+      errorResponse(503, 'Service Unavailable', 'store is unavailable'),
     );
+
+    await expect(client.getTimeSaved(90)).rejects.toMatchObject({
+      statusCode: 503,
+      cause: expect.objectContaining({ message: 'store is unavailable' }),
+    });
   });
 
   it('posts a collection and resolves when the backend accepts it', async () => {

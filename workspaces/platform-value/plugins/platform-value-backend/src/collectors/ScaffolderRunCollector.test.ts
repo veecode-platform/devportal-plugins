@@ -13,6 +13,7 @@ const BASE = 'http://localhost:0/api/scaffolder';
 const PAGE_SIZE = 100;
 const PERIOD: Period = { from: '2026-12-14', to: '2026-12-14' };
 const SHIP = 'template:default/ship-service';
+const SIGNAL = new AbortController().signal;
 
 type Reply = { status?: number; body: unknown };
 
@@ -113,6 +114,8 @@ function setup(
       authorization: new Headers(init?.headers).get('Authorization'),
     });
     const reply = (await fixture.override?.(url)) ?? defaultReply(url, fixture);
+    // Like fetch, a request whose signal aborts while it is in flight rejects.
+    init?.signal?.throwIfAborted();
     return new Response(JSON.stringify(reply.body), {
       status: reply.status ?? 200,
       headers: { 'Content-Type': 'application/json' },
@@ -173,7 +176,7 @@ describe('ScaffolderRunCollector', () => {
         pages: [[{ id: 'one', createdAt: '2026-12-14T10:00:00Z' }]],
       });
 
-      await collector.collect(PERIOD, new Map());
+      await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(requests[0].url.origin + requests[0].url.pathname).toBe(
         `${BASE}/v2/tasks`,
@@ -200,7 +203,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const runs = await collector.collect(PERIOD, new Map());
+      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(requests.map(r => r.url.searchParams.get('offset'))).toEqual([
         '0',
@@ -215,7 +218,7 @@ describe('ScaffolderRunCollector', () => {
         pages: [openTasks('full', 100), openTasks('short', 2)],
       });
 
-      const runs = await collector.collect(PERIOD, new Map());
+      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(requests.map(r => r.url.searchParams.get('offset'))).toEqual([
         '0',
@@ -235,7 +238,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const runs = await collector.collect(PERIOD, new Map());
+      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(requests.map(r => r.url.searchParams.get('offset'))).toEqual([
         '0',
@@ -253,9 +256,9 @@ describe('ScaffolderRunCollector', () => {
       );
       const { collector, requests } = setup({ pages });
 
-      await expect(collector.collect(PERIOD, new Map())).rejects.toThrow(
-        /more than 20000 tasks inside the collection window/,
-      );
+      await expect(
+        collector.collect(PERIOD, new Map(), SIGNAL),
+      ).rejects.toThrow(/more than 20000 tasks inside the collection window/);
       expect(requests).toHaveLength(200);
     });
 
@@ -267,9 +270,9 @@ describe('ScaffolderRunCollector', () => {
             : undefined,
       });
 
-      await expect(collector.collect(PERIOD, new Map())).rejects.toThrow(
-        /scaffolder task list has an unexpected shape/,
-      );
+      await expect(
+        collector.collect(PERIOD, new Map(), SIGNAL),
+      ).rejects.toThrow(/scaffolder task list has an unexpected shape/);
     });
 
     it('fails the collection when the task list answers with an HTTP error', async () => {
@@ -280,9 +283,9 @@ describe('ScaffolderRunCollector', () => {
             : undefined,
       });
 
-      await expect(collector.collect(PERIOD, new Map())).rejects.toThrow(
-        'scaffolder task list answered HTTP 503',
-      );
+      await expect(
+        collector.collect(PERIOD, new Map(), SIGNAL),
+      ).rejects.toThrow('scaffolder task list answered HTTP 503');
     });
   });
 
@@ -313,7 +316,7 @@ describe('ScaffolderRunCollector', () => {
         { timeZone: 'America/Sao_Paulo' },
       );
 
-      const runs = await collector.collect(PERIOD, new Map());
+      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(runs.map(run => [run.taskId, run.day])).toEqual([
         ['late-evening', '2026-12-14'],
@@ -366,7 +369,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       ]);
 
-      const runs = await collector.collect(PERIOD, known);
+      const runs = await collector.collect(PERIOD, known, SIGNAL);
 
       expect(eventPaths(requests)).toEqual([
         '/api/scaffolder/v2/tasks/cancelled-run/events',
@@ -405,7 +408,7 @@ describe('ScaffolderRunCollector', () => {
         },
       });
 
-      const runs = await collector.collect(PERIOD, new Map());
+      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(runs.find(run => run.taskId === 'done')).toMatchObject({
         completedAt: '2026-12-14T10:45:30Z',
@@ -426,7 +429,7 @@ describe('ScaffolderRunCollector', () => {
             : undefined,
       });
 
-      const runs = await collector.collect(PERIOD, new Map());
+      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(runs).toHaveLength(1);
       expect(runs[0]).toMatchObject({
@@ -460,7 +463,7 @@ describe('ScaffolderRunCollector', () => {
         },
       });
 
-      const [run] = await collector.collect(PERIOD, new Map());
+      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(run).toMatchObject({
         completedAt: '2026-12-14T10:25:00Z',
@@ -488,7 +491,7 @@ describe('ScaffolderRunCollector', () => {
           'quiet-failure': [{ type: 'log', createdAt: '2026-12-14T10:25:00Z' }],
         },
       });
-      const [stored] = await first.collector.collect(PERIOD, new Map());
+      const [stored] = await first.collector.collect(PERIOD, new Map(), SIGNAL);
       const known = new Map<string, KnownRun>([
         [
           'quiet-failure',
@@ -496,7 +499,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       ]);
 
-      const [again] = await first.collector.collect(PERIOD, known);
+      const [again] = await first.collector.collect(PERIOD, known, SIGNAL);
 
       expect(again.completedAt).toBe('2026-12-14T10:25:00Z');
       expect(eventPaths(first.requests)).toHaveLength(1);
@@ -515,7 +518,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const [run] = await collector.collect(PERIOD, new Map());
+      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(run.completedAt).toBeUndefined();
       expect(run.durationMinutes).toBeUndefined();
@@ -545,7 +548,7 @@ describe('ScaffolderRunCollector', () => {
         },
       });
 
-      await collector.collect(PERIOD, new Map());
+      await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(eventPaths(requests)).toHaveLength(10);
       expect(maxInFlight).toBe(4);
@@ -582,7 +585,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       ]);
 
-      const [run] = await collector.collect(PERIOD, known);
+      const [run] = await collector.collect(PERIOD, known, SIGNAL);
 
       expect(run.counting).toEqual({ counted: true, estimateHours: 20 });
       expect(run.estimateSource).toBe('frozen-owner');
@@ -618,7 +621,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const runs = await collector.collect(PERIOD, new Map());
+      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
       const byId = Object.fromEntries(runs.map(run => [run.taskId, run]));
 
       expect(byId['by-snapshot']).toMatchObject({
@@ -653,7 +656,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const [run] = await collector.collect(PERIOD, new Map());
+      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(run.counting).toEqual({ counted: true, estimateHours: 30 });
       expect(run.estimateSource).toBe('snapshot-owner');
@@ -665,7 +668,7 @@ describe('ScaffolderRunCollector', () => {
         pages: [[{ id: 'run-current', createdAt: '2026-12-14T10:00:00Z' }]],
       });
 
-      const [run] = await collector.collect(PERIOD, new Map());
+      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(run).toMatchObject({
         templateRef: SHIP,
@@ -673,6 +676,79 @@ describe('ScaffolderRunCollector', () => {
         counting: { counted: true, estimateHours: 45 },
         estimateSource: 'platform-team',
       });
+    });
+
+    it('does not take the current template estimate when the run snapshot has none', async () => {
+      const { collector } = setup({
+        pages: [
+          [
+            {
+              id: 'run-snapshot',
+              createdAt: '2026-12-14T10:00:00Z',
+              snapshot: { title: 'Ship a service' },
+            },
+          ],
+        ],
+      });
+
+      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
+
+      expect(run.counting).toEqual({ counted: false, reason: 'no-estimate' });
+      expect(run.estimateHours).toBeUndefined();
+    });
+
+    it('keeps a stored run without an estimate when its template gains one later', async () => {
+      const fixture: ScaffolderFixture = {
+        pages: [
+          [
+            {
+              id: 'run-later',
+              createdAt: '2026-12-14T10:00:00Z',
+              snapshot: { title: 'Ship a service' },
+            },
+          ],
+        ],
+        events: {
+          'run-later': [
+            { type: 'completion', createdAt: '2026-12-14T10:30:00Z' },
+          ],
+        },
+      };
+      const before = setup(fixture, {
+        catalogEntities: [
+          template('ship-service', { title: 'Ship a service' }),
+        ],
+      });
+      const [stored] = await before.collector.collect(
+        PERIOD,
+        new Map(),
+        SIGNAL,
+      );
+      expect(stored.estimateHours).toBeUndefined();
+
+      // The run is read again without its snapshot, so only the stored estimate can keep it without one.
+      const after = setup(
+        {
+          pages: [[{ id: 'run-later', createdAt: '2026-12-14T10:00:00Z' }]],
+          events: fixture.events,
+        },
+        { catalogEntities: [shipService] },
+      );
+      const known = new Map<string, KnownRun>([
+        [
+          stored.taskId,
+          {
+            status: stored.status,
+            completedAt: stored.completedAt,
+            estimateHours: stored.estimateHours,
+            estimateSource: stored.estimateSource,
+          },
+        ],
+      ]);
+      const [again] = await after.collector.collect(PERIOD, known, SIGNAL);
+
+      expect(again.counting).toEqual({ counted: false, reason: 'no-estimate' });
+      expect(again.estimateHours).toBeUndefined();
     });
 
     it('reports no-estimate for a template that carries no time-saved annotation', async () => {
@@ -691,13 +767,45 @@ describe('ScaffolderRunCollector', () => {
         { catalogEntities: [template('plain', { title: 'Plain template' })] },
       );
 
-      const [run] = await collector.collect(PERIOD, new Map());
+      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(run).toMatchObject({
         templateTitle: 'Plain template',
         counting: { counted: false, reason: 'no-estimate' },
       });
       expect(run.estimateSource).toBeUndefined();
+    });
+  });
+
+  describe('abort', () => {
+    it('stops the collection when the signal aborts while a task events are read', async () => {
+      const controller = new AbortController();
+      const { collector } = setup({
+        pages: [[{ id: 'run-1', createdAt: '2026-12-14T10:00:00Z' }]],
+        override: url => {
+          if (url.pathname.endsWith('/events')) {
+            controller.abort();
+          }
+          return undefined;
+        },
+      });
+
+      await expect(
+        collector.collect(PERIOD, new Map(), controller.signal),
+      ).rejects.toThrow(/aborted/);
+    });
+
+    it('sends no request once the collection is aborted', async () => {
+      const { collector, requests } = setup({
+        pages: [[{ id: 'run-1', createdAt: '2026-12-14T10:00:00Z' }]],
+      });
+      const aborted = new AbortController();
+      aborted.abort();
+
+      await expect(
+        collector.collect(PERIOD, new Map(), aborted.signal),
+      ).rejects.toThrow(/aborted/);
+      expect(requests).toEqual([]);
     });
   });
 
@@ -737,7 +845,7 @@ describe('ScaffolderRunCollector', () => {
         },
       );
 
-      const runs = await collector.collect(PERIOD, new Map());
+      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
       const countingById = Object.fromEntries(
         runs.map(run => [run.taskId, run.counting]),
       );
@@ -767,7 +875,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const runs = await collector.collect(PERIOD, new Map());
+      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(runs.find(run => run.taskId === 'failed')?.counting).toEqual({
         counted: false,
@@ -792,7 +900,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const [run] = await collector.collect(PERIOD, new Map());
+      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
 
       expect(run.createdBy).toBe('unknown');
       expect(run.counting).toEqual({ counted: true, estimateHours: 45 });

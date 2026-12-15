@@ -60,16 +60,44 @@ describe('readPlatformValueConfig', () => {
     });
   });
 
-  it('lowercases entity refs of the excluded users and groups', () => {
+  it('normalises the excluded users and groups to full entity refs, in lower case', () => {
     const config = read({
       timeSaved: {
-        excludedUsers: ['user:default/Platform-Admin'],
-        excludedGroups: ['group:default/Platform-Team'],
+        excludedUsers: ['user:default/Platform-Admin', 'alice'],
+        excludedGroups: ['group:default/Platform-Team', 'platform-team'],
       },
     });
 
-    expect(config.excludedUsers).toEqual(['user:default/platform-admin']);
-    expect(config.excludedGroups).toEqual(['group:default/platform-team']);
+    expect(config.excludedUsers).toEqual([
+      'user:default/platform-admin',
+      'user:default/alice',
+    ]);
+    expect(config.excludedGroups).toEqual([
+      'group:default/platform-team',
+      'group:default/platform-team',
+    ]);
+  });
+
+  it('names the key and the ref when an excluded group is not a group ref', () => {
+    expect(() =>
+      read({ timeSaved: { excludedGroups: ['component:x'] } }),
+    ).toThrow(
+      /platformValue\.timeSaved\.excludedGroups must name group entities, got 'component:x'/,
+    );
+  });
+
+  it('names the key and the ref when an excluded user is not a user ref', () => {
+    expect(() =>
+      read({ timeSaved: { excludedUsers: ['group:default/platform-team'] } }),
+    ).toThrow(
+      /platformValue\.timeSaved\.excludedUsers must name user entities, got 'group:default\/platform-team'/,
+    );
+  });
+
+  it('rejects an excluded ref that does not parse, naming the key', () => {
+    expect(() => read({ timeSaved: { excludedUsers: ['user:'] } })).toThrow(
+      /platformValue\.timeSaved\.excludedUsers must hold entity refs, got 'user:'/,
+    );
   });
 
   it('strips trailing slashes from source base URLs and keeps the headers', () => {

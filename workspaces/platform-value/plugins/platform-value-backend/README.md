@@ -7,11 +7,13 @@ The backend of the `platform-value` plugin. It collects daily readings of what t
 The scheduled task `platform-value:collect` runs once a day by default, and the scheduler runs one collection at a time.
 
 - **Template runs** come from the scaffolder. Each collection reads the last `backfillDays` days. Each run keeps its creator, status, duration, and the estimate that its template declares.
-- **Query measures** come from a Prometheus-compatible API or from Loki. Each measure is one query that returns one number, evaluated at the end of each day. Each collection recomputes the last `lookbackDays` days, and also reads each day of the backfill window that has no data yet or whose last read failed.
+- **Query measures** come from a Prometheus-compatible API or from Loki. Each measure is one query that returns one number, evaluated at the end of each day. Each collection recomputes the last `lookbackDays` days, and also reads each day of the backfill window that has no data yet or whose last read failed. A re-read that fails or finds no data keeps the ok reading already stored for its day.
 
-A run adds time saved when it completed, its creator is not excluded, and its template has a valid estimate. The estimate is frozen the first time the run is collected, whether or not the run counts yet. A later change to the template does not change past runs.
+A run adds time saved when it completed, its creator is not excluded, and its template has a valid estimate. The first collection stores the estimate of a run, or the lack of one, whether or not the run counts yet. A later change to the template does not change that run, even when the template gains an estimate.
 
 A value that could not be collected is reported as `no-data` or `error`. It is never reported as zero.
+
+Each request to a source times out after 30 seconds. When the scheduler aborts a collection, the collection stops and records the abort as the error of its source.
 
 ## Configuration
 
@@ -23,9 +25,9 @@ The keys and their types are in [config.d.ts](config.d.ts). Every key lives unde
 | `lookbackDays`                       | `7`            | Days of query measures recomputed on every run.                                                                             |
 | `backfillDays`                       | `90`           | Days of template runs read on every run. Query days in this window with no data, or whose last read failed, are read again. |
 | `schedule`                           | every 24 hours | When the collection runs.                                                                                                   |
-| `timeSaved.excludedUsers`            | none           | Entity refs whose runs never count.                                                                                         |
-| `timeSaved.excludedGroups`           | none           | Runs started by members of these groups never count.                                                                        |
-| `sources.prometheus`, `sources.loki` | not set        | Base URL and optional headers of each query source.                                                                         |
+| `timeSaved.excludedUsers`            | none           | User entity refs whose runs never count.                                                                                    |
+| `timeSaved.excludedGroups`           | none           | Group entity refs. Runs started by members of these groups never count.                                                     |
+| `sources.prometheus`, `sources.loki` | not set        | Base URL and optional headers of each query source. Header values are secret.                                               |
 | `measures`                           | none           | Query measures: `id`, `title`, `category`, `unit`, `source`, `query`, and `aggregation`.                                    |
 | `headlines`                          | see below      | The measure each category card shows.                                                                                       |
 
@@ -50,6 +52,10 @@ platformValue:
 
 A measure whose `source` is not configured reports `no-data` with the reason `source not configured`.
 
+Excluded refs are stored in full. A short ref takes the kind and the namespace `default`: `alice` in `excludedUsers` is `user:default/alice`. A ref of the wrong kind, such as `component:x` in `excludedGroups`, stops the plugin from starting.
+
+Header values are marked secret in the config schema, so Backstage redacts them.
+
 ## Template annotations
 
 - `veecode.io/time-saved` holds the estimated time one run saves, as an ISO 8601 duration. For example, `PT45H` means 45 hours. A value that is not a positive duration adds no time saved.
@@ -71,7 +77,9 @@ All routes sit under `/api/platform-value`. Every route except `/health` require
 
 `days` takes an integer from 1 to 366. The default is 28. Any other value returns `400`.
 
-Each source's status includes `coveredFrom`, the first day its successful collections cover; a built-in measure reads `no-data` before that day and after the last successful collection.
+A day is covered when a successful collection ran after the day ended, and it reads `no-data` otherwise. Today is covered as a running count once a collection has run today. Each source's status includes `coveredFrom`, the first day of the coverage that holds its latest successful collection.
+
+`daysWithData` in a summary counts the covered days whose daily reading is `ok`, the same readings that `/measures/:id/series` returns.
 
 `POST /collect` needs the same `platform-value.read` permission as the reads. A collection that is already running cannot be started again: the request is refused with a conflict and starts nothing.
 
@@ -81,7 +89,7 @@ Each source's status includes `coveredFrom`, the first day its successful collec
 
 ## Storage
 
-The migration `migrations/20261215000000_init.js` creates three tables: `platform_value_template_run`, `platform_value_daily_reading`, and `platform_value_source_status`. The plugin runs migrations at startup unless the database service skips them.
+The migration `migrations/20261215000000_init.js` creates four tables: `platform_value_template_run`, `platform_value_daily_reading`, `platform_value_source_status`, and `platform_value_source_coverage`, which holds the coverage intervals of each source. The plugin runs migrations at startup unless the database service skips them.
 
 ## Installation
 

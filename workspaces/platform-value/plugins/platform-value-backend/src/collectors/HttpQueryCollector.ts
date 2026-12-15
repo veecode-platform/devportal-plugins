@@ -2,6 +2,7 @@ import { LoggerService } from '@backstage/backend-plugin-api';
 import { MeasureReading } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { z } from 'zod/v3';
 import { endOfDay } from '../domain/time';
+import { requestSignal } from './request';
 import { DailyQueryCollector, DailyReading, QueryMeasure } from './types';
 
 const MAX_CONCURRENT_REQUESTS = 4;
@@ -45,6 +46,7 @@ export class HttpQueryCollector implements DailyQueryCollector {
   async readDays(
     measure: QueryMeasure,
     days: string[],
+    signal: AbortSignal,
   ): Promise<DailyReading[]> {
     const { sources, timeZone, logger } = this.options;
     const source = sources[measure.source];
@@ -60,13 +62,14 @@ export class HttpQueryCollector implements DailyQueryCollector {
       days,
       MAX_CONCURRENT_REQUESTS,
       async (day): Promise<DailyReading> => {
+        signal.throwIfAborted();
         const evaluatedAt = endOfDay(day, timeZone);
         if (evaluatedAt.getTime() > now) {
           return { day, reading: noData('day not finished') };
         }
         return {
           day,
-          reading: await this.readAt(source, measure, evaluatedAt),
+          reading: await this.readAt(source, measure, evaluatedAt, signal),
         };
       },
     );
@@ -88,11 +91,12 @@ export class HttpQueryCollector implements DailyQueryCollector {
     source: HttpSourceConfig,
     measure: QueryMeasure,
     evaluatedAt: Date,
+    signal: AbortSignal,
   ): Promise<MeasureReading> {
     try {
       const response = await this.fetchFn(
         queryUrl(measure.source, source.baseUrl, measure.query, evaluatedAt),
-        { headers: source.headers },
+        { headers: source.headers, signal: requestSignal(signal) },
       );
       const body = await response.text();
       if (!response.ok) {

@@ -15,6 +15,7 @@ import { z } from 'zod/v3';
 import { countRun } from '../domain/counting';
 import { parseEstimateHours } from '../domain/estimate';
 import { dayInZone } from '../domain/time';
+import { requestSignal } from './request';
 import { CollectedRun, KnownRun, TemplateRunCollector } from './types';
 
 const SCAFFOLDER_ID = 'scaffolder';
@@ -96,6 +97,7 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
   async collect(
     period: Period,
     known: ReadonlyMap<string, KnownRun>,
+    signal: AbortSignal,
   ): Promise<CollectedRun[]> {
     const { auth, discovery, timeZone } = this.options;
     const credentials = await auth.getOwnServiceCredentials();
@@ -106,17 +108,15 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
     const base = await discovery.getBaseUrl(SCAFFOLDER_ID);
     const excludedUsers = await this.excludedUserRefs(credentials);
 
-    const dated = (await this.listTasks(base, token, period))
+    const dated = (await this.listTasks(base, token, period, signal))
       .map(task => ({ task, day: dayInZone(task.createdAt, timeZone) }))
       .filter(({ day }) => day >= period.from && day <= period.to);
 
     const completedAt = await mapWithConcurrency(
       dated,
       MAX_EVENT_REQUESTS,
-      ({ task }) => this.completedAt(base, token, task, known.get(task.id)),
-    );
-    const localEstimates = dated.map(({ task }) =>
-      localEstimate(task, known.get(task.id)),
+      ({ task }) =>
+        this.completedAt(base, token, task, known.get(task.id), signal),
     );
     const templateRefs = [
       ...new Set(
@@ -129,9 +129,7 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
       const snapshot = task.spec.templateInfo?.entity?.metadata;
       const templateRef = task.spec.templateInfo?.entityRef ?? 'unknown';
       const template = templates.get(templateRef);
-      const estimate =
-        localEstimates[index] ??
-        estimateFromAnnotations(template?.metadata.annotations);
+      const estimate = estimateOf(task, known.get(task.id), template);
       const createdBy = task.createdBy ?? 'unknown';
       const finishedAt = completedAt[index];
       return {
@@ -164,10 +162,12 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
     base: string,
     token: string,
     period: Period,
+    signal: AbortSignal,
   ): Promise<TaskRecord[]> {
     const { timeZone } = this.options;
     const tasksById = new Map<string, TaskRecord>();
     for (let page = 0; page < MAX_PAGES; page += 1) {
+      signal.throwIfAborted();
       const url = `${base}/v2/tasks?order=desc:created_at&limit=${PAGE_SIZE}&offset=${
         page * PAGE_SIZE
       }`;
@@ -177,6 +177,7 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
         token,
         taskPageSchema,
         'scaffolder task list',
+        signal,
       );
       for (const task of body.tasks) {
         if (!tasksById.has(task.id)) {
@@ -204,7 +205,9 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
     token: string,
     task: TaskRecord,
     frozen: KnownRun | undefined,
+    signal: AbortSignal,
   ): Promise<string | undefined> {
+    signal.throwIfAborted();
     if (!TERMINAL_STATUSES.includes(task.status)) {
       return undefined;
     }
@@ -218,6 +221,7 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
         token,
         taskEventsSchema,
         'scaffolder task events',
+        signal,
       );
       const completions = events.filter(event =>
         COMPLETION_EVENT_TYPES.includes(event.type),
@@ -236,6 +240,9 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
       );
       return lastEvent.createdAt;
     } catch (error) {
+      // An aborted collection stops here. Storing the task without its finish
+      // time would keep that gap after the collection that caused it.
+      signal.throwIfAborted();
       this.options.logger.warn(
         'Could not read when a scaffolder task finished',
         { taskId: task.id, error: errorMessage(error) },
@@ -287,16 +294,26 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
   }
 }
 
-function localEstimate(
+/**
+ * A run that is already stored keeps its estimate, including none. A new run
+ * takes the estimate from the template it started with, and only a run without
+ * that copy reads the current template.
+ */
+function estimateOf(
   task: TaskRecord,
   frozen: KnownRun | undefined,
+  template: Entity | undefined,
 ): Estimate | undefined {
-  if (frozen?.estimateHours !== undefined) {
-    return { hours: frozen.estimateHours, source: frozen.estimateSource };
+  if (frozen !== undefined) {
+    return frozen.estimateHours === undefined
+      ? undefined
+      : { hours: frozen.estimateHours, source: frozen.estimateSource };
   }
-  return estimateFromAnnotations(
-    task.spec.templateInfo?.entity?.metadata?.annotations,
-  );
+  const snapshot = task.spec.templateInfo?.entity?.metadata;
+  if (snapshot !== undefined) {
+    return estimateFromAnnotations(snapshot.annotations);
+  }
+  return estimateFromAnnotations(template?.metadata.annotations);
 }
 
 function estimateFromAnnotations(
@@ -332,9 +349,11 @@ async function getJson<T>(
   token: string,
   schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   what: string,
+  signal: AbortSignal,
 ): Promise<T> {
   const response = await fetchFn(url, {
     headers: { Authorization: `Bearer ${token}` },
+    signal: requestSignal(signal),
   });
   if (!response.ok) {
     throw new Error(`${what} answered HTTP ${response.status}`);

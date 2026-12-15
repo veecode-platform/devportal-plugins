@@ -36,7 +36,11 @@ export const TemplateEstimatesTable = ({
           <TableCell>{template.estimateSource ?? 'Not recorded'}</TableCell>
           <TableCell>{template.runs}</TableCell>
           <TableCell>{template.countedRuns}</TableCell>
-          <TableCell>{formatValue(template.hours, 'hours')}</TableCell>
+          <TableCell>
+            {template.estimateHours === undefined && template.countedRuns === 0
+              ? 'No estimate'
+              : formatValue(template.hours, 'hours')}
+          </TableCell>
         </TableRow>
       ))}
     </TableBody>

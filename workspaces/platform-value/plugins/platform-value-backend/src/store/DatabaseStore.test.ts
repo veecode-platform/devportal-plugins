@@ -8,7 +8,10 @@ const period = { from: '2026-12-05', to: '2026-12-15' };
 
 async function createStore(): Promise<DatabaseStore> {
   const client = await databases.init('SQLITE_3');
-  return DatabaseStore.create({ database: { getClient: async () => client } });
+  return DatabaseStore.create({
+    database: { getClient: async () => client },
+    timeZone: 'UTC',
+  });
 }
 
 function run(overrides: Partial<CollectedRun> = {}): CollectedRun {
@@ -201,7 +204,7 @@ describe('DatabaseStore', () => {
       lastRunAt: '2026-12-15T06:00:00.000Z',
       lastSuccessAt: '2026-12-14T06:00:00.000Z',
       lastError: 'catalog unreachable',
-      coveredFrom: '2026-09-17',
+      coverage: [{ from: '2026-09-17', through: '2026-12-14T06:00:00.000Z' }],
     });
 
     await store.recordSourceRun(
@@ -213,11 +216,74 @@ describe('DatabaseStore', () => {
     expect((await store.getSourceStatuses()).get('scaffolder')).toEqual({
       lastRunAt: '2026-12-16T06:00:00.000Z',
       lastSuccessAt: '2026-12-16T06:00:00.000Z',
-      coveredFrom: '2026-09-17',
+      coverage: [{ from: '2026-09-17', through: '2026-12-16T06:00:00.000Z' }],
     });
   });
 
-  it('moves the covered-from day back when a successful run collected an earlier window', async () => {
+  it('keeps one coverage interval after many successive collections', async () => {
+    const store = await createStore();
+    const day = new Date('2026-12-01T06:00:00.000Z');
+
+    for (let index = 0; index < 30; index += 1) {
+      const collected = new Date(day.getTime() + index * 86_400_000);
+      const windowStart = new Date(collected.getTime() - 9 * 86_400_000);
+      await store.recordSourceRun(
+        'scaffolder',
+        {
+          ok: true,
+          coveredFrom: windowStart.toISOString().slice(0, 10),
+        },
+        collected.toISOString(),
+      );
+    }
+
+    expect(
+      (await store.getSourceStatuses()).get('scaffolder')?.coverage,
+    ).toEqual([{ from: '2026-11-22', through: '2026-12-30T06:00:00.000Z' }]);
+  });
+
+  it('keeps the days between two collections that do not touch as not covered', async () => {
+    const store = await createStore();
+
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: true, coveredFrom: '2026-12-10' },
+      '2026-12-12T06:00:00.000Z',
+    );
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: true, coveredFrom: '2026-12-14' },
+      '2026-12-14T06:00:00.000Z',
+    );
+
+    expect(
+      (await store.getSourceStatuses()).get('scaffolder')?.coverage,
+    ).toEqual([
+      { from: '2026-12-10', through: '2026-12-12T06:00:00.000Z' },
+      { from: '2026-12-14', through: '2026-12-14T06:00:00.000Z' },
+    ]);
+  });
+
+  it('keeps only the latest collection when each collection reads just its own day', async () => {
+    const store = await createStore();
+
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: true, coveredFrom: '2026-12-14' },
+      '2026-12-14T10:00:00.000Z',
+    );
+    await store.recordSourceRun(
+      'scaffolder',
+      { ok: true, coveredFrom: '2026-12-15' },
+      '2026-12-15T10:00:00.000Z',
+    );
+
+    expect(
+      (await store.getSourceStatuses()).get('scaffolder')?.coverage,
+    ).toEqual([{ from: '2026-12-15', through: '2026-12-15T10:00:00.000Z' }]);
+  });
+
+  it('keeps the coverage of each source apart', async () => {
     const store = await createStore();
 
     await store.recordSourceRun(
@@ -231,8 +297,11 @@ describe('DatabaseStore', () => {
       '2026-12-15T06:00:00.000Z',
     );
 
-    expect((await store.getSourceStatuses()).get('prometheus')).toMatchObject({
-      coveredFrom: '2026-09-10',
+    expect((await store.getSourceStatuses()).get('prometheus')).toEqual({
+      lastRunAt: '2026-12-15T06:00:00.000Z',
+      lastSuccessAt: '2026-12-15T06:00:00.000Z',
+      coverage: [{ from: '2026-09-10', through: '2026-12-15T06:00:00.000Z' }],
     });
+    expect((await store.getSourceStatuses()).get('scaffolder')).toBeUndefined();
   });
 });

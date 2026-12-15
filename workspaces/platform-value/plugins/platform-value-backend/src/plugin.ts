@@ -51,7 +51,10 @@ export const platformValuePlugin = createBackendPlugin({
         permissionsRegistry.addPermissions(platformValuePermissions);
 
         const config = readPlatformValueConfig(rootConfig);
-        const store = await DatabaseStore.create({ database });
+        const store = await DatabaseStore.create({
+          database,
+          timeZone: config.timeZone,
+        });
         const service = new PlatformValueService({
           store,
           config,
@@ -76,7 +79,7 @@ export const platformValuePlugin = createBackendPlugin({
         await scheduler.scheduleTask({
           ...config.schedule,
           id: COLLECT_TASK_ID,
-          fn: () => service.collect(),
+          fn: signal => service.collect(signal),
         });
 
         httpRouter.use(

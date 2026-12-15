@@ -1,4 +1,4 @@
-import { Component, ReactNode } from 'react';
+import { Component, ReactNode, useEffect, useState } from 'react';
 import {
   Content,
   EmptyState,
@@ -18,6 +18,8 @@ export const ADOPTION_INSIGHTS_PAGE = {
   importName: 'AdoptionInsightsPage',
 } as const;
 
+const ADOPTION_LOAD_TIMEOUT_MS = 20 * 1000;
+
 const NotAvailable = () => (
   <Page themeId="home">
     <Content>
@@ -29,6 +31,21 @@ const NotAvailable = () => (
     </Content>
   </Page>
 );
+
+/**
+ * The fallback while Scalprum has no component. Scalprum leaves the component
+ * unset both while the module loads and when it loads without the page export,
+ * so this waits a fixed time and then says the page is not available. Scalprum
+ * replaces this element when the page arrives, so a late page still shows.
+ */
+const LoadingOrMissing = () => {
+  const [timedOut, setTimedOut] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setTimedOut(true), ADOPTION_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return timedOut ? <NotAvailable /> : <Progress />;
+};
 
 class AdoptionInsightsBoundary extends Component<
   { children: ReactNode },
@@ -49,7 +66,7 @@ export const AdoptionTab = () => (
   <AdoptionInsightsBoundary>
     <ScalprumComponent
       {...ADOPTION_INSIGHTS_PAGE}
-      fallback={<Progress />}
+      fallback={<LoadingOrMissing />}
       ErrorComponent={<NotAvailable />}
     />
   </AdoptionInsightsBoundary>

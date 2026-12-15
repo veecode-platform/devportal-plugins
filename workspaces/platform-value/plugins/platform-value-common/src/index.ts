@@ -117,8 +117,9 @@ export interface SourceStatus {
   lastSuccessAt?: string;
   lastError?: string;
   /**
-   * First day, YYYY-MM-DD, that a successful collection covered. Days before
-   * it have no data from this source.
+   * First day, YYYY-MM-DD, of the coverage interval that holds the latest
+   * successful collection. Days outside the covered intervals have no data
+   * from this source.
    */
   coveredFrom?: string;
 }
