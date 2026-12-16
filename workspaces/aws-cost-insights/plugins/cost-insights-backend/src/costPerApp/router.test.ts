@@ -135,6 +135,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     ).get(`${APP_A}?month=2026-11`);
 
     expect(response.status).toBe(200);
+    expect(response.body).not.toHaveProperty('platform');
     expect(response.body.database).toEqual({
       server: 5,
       idle: 0,

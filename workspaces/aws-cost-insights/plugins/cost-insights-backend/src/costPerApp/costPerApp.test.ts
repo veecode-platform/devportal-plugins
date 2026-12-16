@@ -373,6 +373,11 @@ describe('the platform line', () => {
       sharedAws: ok(usd(6)),
       total: usd(14),
     });
+    for (const row of report.rows) {
+      expect(Object.keys(row.amounts).sort()).toEqual(
+        ['clusterDirect', 'database', 'files', 'idle'].sort(),
+      );
+    }
   });
 
   it('keeps the platform services and total unknown without cluster data, and the shared AWS services known', () => {

@@ -294,7 +294,7 @@ describe('AppCostCard', () => {
       within(tile('Database + files, all apps')).getByText('$46.00'),
     ).toBeInTheDocument();
     expect(
-      within(tile('Cluster, estimated')).getByText('$55.00'),
+      within(tile('Apps in the cluster, estimated')).getByText('$55.00'),
     ).toBeInTheDocument();
   });
 
@@ -506,7 +506,7 @@ describe('AppCostCard', () => {
 
     await screen.findByText(/3 apps have unmeasured lines/);
     expect(
-      within(tile('Cluster, estimated')).getByText('—'),
+      within(tile('Apps in the cluster, estimated')).getByText('—'),
     ).toBeInTheDocument();
     // Cells: expand, application, cluster, database, files, database + files, total.
     const clusterCell = within(rowOf('app-a')).getAllByRole('cell')[2];

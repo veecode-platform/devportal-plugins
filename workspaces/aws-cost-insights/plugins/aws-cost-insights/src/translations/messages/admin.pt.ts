@@ -30,7 +30,7 @@ export const adminPtMessages = {
   'adminCost.tiles.bill': 'Conta AWS',
   'adminCost.tiles.assigned': 'Atribuído às aplicações',
   'adminCost.tiles.databaseAndFiles': 'Banco + arquivos, todas as aplicações',
-  'adminCost.tiles.cluster': 'Cluster, estimado',
+  'adminCost.tiles.cluster': 'Apps no cluster, estimado',
   'adminCost.tiles.ofBill': '{{percent}} da conta',
   'adminCost.incompleteOne': '1 aplicação tem linhas não medidas neste mês.',
   'adminCost.incompleteMany':

@@ -531,15 +531,17 @@ describe('createCostPerAppSource', () => {
     ).getReport(MONTH);
 
     expect(report.databaseServer).toBeNull();
+    expect(report.rows.map(row => row.app)).toEqual(['app-a', 'app-b']);
     expect(
       report.rows.every(row => row.amounts.database.status === 'unavailable'),
     ).toBe(true);
     expect(
       report.rows.every(row => row.amounts.clusterDirect.status === 'ok'),
     ).toBe(true);
-    expect(report.platform.sharedAws).toEqual({
-      status: 'ok',
-      amount: toMicros(6),
+    expect(report.platform).toEqual({
+      services: { status: 'ok', amount: toMicros(22.5) },
+      sharedAws: { status: 'ok', amount: toMicros(6) },
+      total: toMicros(28.5),
     });
   });
 

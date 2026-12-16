@@ -34,7 +34,7 @@ export const adminMessages = {
       bill: 'AWS bill',
       assigned: 'Assigned to apps',
       databaseAndFiles: 'Database + files, all apps',
-      cluster: 'Cluster, estimated',
+      cluster: 'Apps in the cluster, estimated',
       ofBill: '{{percent}} of the bill',
     },
     incompleteOne: '1 app has unmeasured lines this month.',
