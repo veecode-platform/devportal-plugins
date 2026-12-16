@@ -49,12 +49,18 @@ catalog template supplies it only for a run that has no such copy. The first col
 run, or the lack of one, and later collections keep what was stored. Excluded users and groups are stored as full
 entity refs.
 
-**Consequences:** The figure is labelled "Estimated" everywhere. Changing an estimate affects only runs not yet
-collected, and a template that gains an estimate does not add one to runs already collected. Failed runs and runs by
-the platform team never count. A ref of the wrong kind in the excluded lists stops the plugin from starting. When no
-eligible run in the period has an estimate, the period total is no data with that reason, even when the other days are
-real zeros, because a total of 0 h would read as no time saved; for the same reason the total is not summed from the
-daily readings.
+**Amended 16/12/2026:** A run stored without an estimate takes the current template's estimate on the first later
+collection in which the template has one. Its source then ends with `(preenchida depois, pela estimativa atual do
+template)`, so the figure reads as filled later. A run that has an estimate keeps it unchanged. The owner decided to
+populate history this way, so runs that never had an estimate count once their template has one, without rewriting any
+estimate already recorded.
+
+**Consequences:** The figure is labelled "Estimated" everywhere. Changing an estimate affects the runs started after the
+change and the runs collected without one. A run that has an estimate keeps it. A filled run's figure is the estimate of
+its template when the run was filled, not when it started. Failed runs and runs by the platform team never count. A ref
+of the wrong kind in the excluded lists stops the plugin from starting. When no eligible run in the period has an
+estimate, the period total is no data with that reason, even when the other days are real zeros, because a total of 0 h
+would read as no time saved; for the same reason the total is not summed from the daily readings.
 
 ## PDR-004: The plugin keeps one reading per day in its own tables
 

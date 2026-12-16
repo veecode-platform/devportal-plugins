@@ -11,12 +11,12 @@ export interface CollectedRun extends TemplateRun {
   /** Day of `createdAt` in the configured time zone, YYYY-MM-DD. */
   day: string;
   /**
-   * The template's estimate for this run, whether or not the run counts. It is
-   * frozen when the run is first collected, so a run that completes later
-   * keeps the estimate it started with.
+   * The template's estimate for this run, whether or not the run counts. Once
+   * stored it stays, so a run that completes later keeps the estimate it had.
+   * A run stored without one takes the current template's on a later collection.
    */
   estimateHours?: number;
-  /** Where the estimate came from, frozen with it. */
+  /** Where the estimate came from, stored with it. */
   estimateSource?: string;
 }
 
@@ -24,7 +24,7 @@ export interface CollectedRun extends TemplateRun {
 export interface KnownRun {
   status: string;
   completedAt?: string;
-  /** The estimate frozen at first collection; a later annotation change does not rewrite it. */
+  /** The estimate stored with the run; a later annotation change does not rewrite it. */
   estimateHours?: number;
   estimateSource?: string;
 }
