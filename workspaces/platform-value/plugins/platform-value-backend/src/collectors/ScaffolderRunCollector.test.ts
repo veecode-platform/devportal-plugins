@@ -15,6 +15,7 @@ const PAGE_SIZE = 100;
 const PERIOD: Period = { from: '2026-12-14', to: '2026-12-14' };
 const SHIP = 'template:default/ship-service';
 const SIGNAL = new AbortController().signal;
+const NOBODY: ReadonlySet<string> = new Set();
 const FILLED_LATER = '(preenchida depois, pela estimativa atual do template)';
 
 type Reply = { status?: number; body: unknown };
@@ -91,28 +92,12 @@ const shipService = template('ship-service', {
   },
 });
 
-function user(name: string, groups: string[] = []): Entity {
-  return {
-    apiVersion: 'backstage.io/v1alpha1',
-    kind: 'User',
-    metadata: { name, namespace: 'default' },
-    spec: { profile: { displayName: name } },
-    relations: groups.map(group => ({
-      type: 'memberOf',
-      targetRef: `group:default/${group}`,
-      target: { kind: 'group', namespace: 'default', name: group },
-    })),
-  };
-}
-
 function setup(
   fixture: ScaffolderFixture = {},
   options: {
     catalogEntities?: Entity[];
     catalog?: CatalogService;
     timeZone?: string;
-    excludedUsers?: string[];
-    excludedGroups?: string[];
   } = {},
 ) {
   const requests: Array<{ url: URL; authorization: string | null }> = [];
@@ -149,8 +134,6 @@ function setup(
       }),
     logger,
     timeZone: options.timeZone ?? 'UTC',
-    excludedUsers: options.excludedUsers ?? [],
-    excludedGroups: options.excludedGroups ?? [],
     fetchFn,
   });
   return { collector, requests, logger, tokenSpy };
@@ -187,7 +170,7 @@ describe('ScaffolderRunCollector', () => {
         pages: [[{ id: 'one', createdAt: '2026-12-14T10:00:00Z' }]],
       });
 
-      await collector.collect(PERIOD, new Map(), SIGNAL);
+      await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(requests[0].url.origin + requests[0].url.pathname).toBe(
         `${BASE}/v2/tasks`,
@@ -214,7 +197,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const runs = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(requests.map(r => r.url.searchParams.get('offset'))).toEqual([
         '0',
@@ -229,7 +212,7 @@ describe('ScaffolderRunCollector', () => {
         pages: [openTasks('full', 100), openTasks('short', 2)],
       });
 
-      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const runs = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(requests.map(r => r.url.searchParams.get('offset'))).toEqual([
         '0',
@@ -249,7 +232,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const runs = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(requests.map(r => r.url.searchParams.get('offset'))).toEqual([
         '0',
@@ -268,7 +251,7 @@ describe('ScaffolderRunCollector', () => {
       const { collector, requests } = setup({ pages });
 
       await expect(
-        collector.collect(PERIOD, new Map(), SIGNAL),
+        collector.collect(PERIOD, new Map(), NOBODY, SIGNAL),
       ).rejects.toThrow(/more than 20000 tasks inside the collection window/);
       expect(requests).toHaveLength(200);
     });
@@ -291,7 +274,7 @@ describe('ScaffolderRunCollector', () => {
       });
 
       await expect(
-        collector.collect(PERIOD, new Map(), SIGNAL),
+        collector.collect(PERIOD, new Map(), NOBODY, SIGNAL),
       ).rejects.toThrow(message);
     });
   });
@@ -323,7 +306,7 @@ describe('ScaffolderRunCollector', () => {
         { timeZone: 'America/Sao_Paulo' },
       );
 
-      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const runs = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(runs.map(run => [run.taskId, run.day])).toEqual([
         ['late-evening', '2026-12-14'],
@@ -354,11 +337,12 @@ describe('ScaffolderRunCollector', () => {
           {
             status: 'failed',
             completedAt: '2026-12-14T10:05:00Z',
+            excluded: false,
           },
         ],
       ]);
 
-      const runs = await collector.collect(PERIOD, known, SIGNAL);
+      const runs = await collector.collect(PERIOD, known, NOBODY, SIGNAL);
 
       expect(eventPaths(requests)).toEqual([
         '/api/scaffolder/v2/tasks/cancelled-run/events',
@@ -391,7 +375,7 @@ describe('ScaffolderRunCollector', () => {
         },
       });
 
-      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const runs = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(runs.find(run => run.taskId === 'done')).toMatchObject({
         completedAt: '2026-12-14T10:45:30Z',
@@ -412,7 +396,7 @@ describe('ScaffolderRunCollector', () => {
             : undefined,
       });
 
-      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const runs = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(runs).toHaveLength(1);
       expect(runs[0]).toMatchObject({
@@ -446,7 +430,7 @@ describe('ScaffolderRunCollector', () => {
         },
       });
 
-      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const [run] = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(run).toMatchObject({
         completedAt: '2026-12-14T10:25:00Z',
@@ -474,15 +458,29 @@ describe('ScaffolderRunCollector', () => {
           'quiet-failure': [{ type: 'log', createdAt: '2026-12-14T10:25:00Z' }],
         },
       });
-      const [stored] = await first.collector.collect(PERIOD, new Map(), SIGNAL);
+      const [stored] = await first.collector.collect(
+        PERIOD,
+        new Map(),
+        NOBODY,
+        SIGNAL,
+      );
       const known = new Map<string, KnownRun>([
         [
           'quiet-failure',
-          { status: stored.status, completedAt: stored.completedAt },
+          {
+            status: stored.status,
+            completedAt: stored.completedAt,
+            excluded: false,
+          },
         ],
       ]);
 
-      const [again] = await first.collector.collect(PERIOD, known, SIGNAL);
+      const [again] = await first.collector.collect(
+        PERIOD,
+        known,
+        NOBODY,
+        SIGNAL,
+      );
 
       expect(again.completedAt).toBe('2026-12-14T10:25:00Z');
       expect(eventPaths(first.requests)).toHaveLength(1);
@@ -501,7 +499,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const [run] = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(run.completedAt).toBeUndefined();
       expect(run.durationMinutes).toBeUndefined();
@@ -531,7 +529,7 @@ describe('ScaffolderRunCollector', () => {
         },
       });
 
-      await collector.collect(PERIOD, new Map(), SIGNAL);
+      await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(eventPaths(requests)).toHaveLength(10);
       expect(maxInFlight).toBe(4);
@@ -557,7 +555,7 @@ describe('ScaffolderRunCollector', () => {
           ],
         },
       );
-      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const [run] = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
       return run;
     }
 
@@ -573,7 +571,7 @@ describe('ScaffolderRunCollector', () => {
         { pages: pageOf(task('run-later')), events: LATER_EVENTS },
         { catalogEntities },
       );
-      const [run] = await collector.collect(PERIOD, known, SIGNAL);
+      const [run] = await collector.collect(PERIOD, known, NOBODY, SIGNAL);
       return run;
     }
 
@@ -586,6 +584,7 @@ describe('ScaffolderRunCollector', () => {
             completedAt: run.completedAt,
             estimateHours: run.estimateHours,
             estimateSource: run.estimateSource,
+            excluded: false,
           },
         ],
       ]);
@@ -612,11 +611,12 @@ describe('ScaffolderRunCollector', () => {
             completedAt: '2026-12-14T10:30:00Z',
             estimateHours: 20,
             estimateSource: 'frozen-owner',
+            excluded: false,
           },
         ],
       ]);
 
-      const [run] = await collector.collect(PERIOD, known, SIGNAL);
+      const [run] = await collector.collect(PERIOD, known, NOBODY, SIGNAL);
 
       expect(run.counting).toEqual({ counted: true, estimateHours: 20 });
       expect(run.estimateSource).toBe('frozen-owner');
@@ -642,7 +642,7 @@ describe('ScaffolderRunCollector', () => {
         ),
       });
 
-      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const runs = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
       const byId = Object.fromEntries(runs.map(run => [run.taskId, run]));
 
       expect(byId['by-snapshot']).toMatchObject({
@@ -677,7 +677,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const [run] = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(run.counting).toEqual({ counted: true, estimateHours: 30 });
       expect(run.estimateSource).toBe('snapshot-owner');
@@ -689,7 +689,7 @@ describe('ScaffolderRunCollector', () => {
         pages: [[{ id: 'run-current', createdAt: '2026-12-14T10:00:00Z' }]],
       });
 
-      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const [run] = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(run).toMatchObject({
         templateRef: SHIP,
@@ -712,7 +712,7 @@ describe('ScaffolderRunCollector', () => {
         ],
       });
 
-      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const [run] = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(run.counting).toEqual({ counted: false, reason: 'no-estimate' });
       expect(run.estimateHours).toBeUndefined();
@@ -796,7 +796,7 @@ describe('ScaffolderRunCollector', () => {
         { catalogEntities: [template('plain', { title: 'Plain template' })] },
       );
 
-      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const [run] = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(run).toMatchObject({
         templateTitle: 'Plain template',
@@ -820,14 +820,11 @@ describe('ScaffolderRunCollector', () => {
       });
 
       await expect(
-        collector.collect(PERIOD, new Map(), controller.signal),
+        collector.collect(PERIOD, new Map(), NOBODY, controller.signal),
       ).rejects.toThrow(/aborted/);
     });
 
-    it.each([
-      ['the excluded groups', 'getEntities' as const],
-      ['the templates of the runs', 'getEntitiesByRefs' as const],
-    ])(
+    it.each([['the templates of the runs', 'getEntitiesByRefs' as const]])(
       'ends the collection once its signal aborts while the catalog has not answered for %s',
       async (_what, method) => {
         const catalog = Object.assign(
@@ -836,12 +833,12 @@ describe('ScaffolderRunCollector', () => {
         ) as CatalogService;
         const { collector } = setup(
           { pages: [[{ id: 'run-1', createdAt: '2026-12-14T10:00:00Z' }]] },
-          { catalog, excludedGroups: ['group:default/platform-team'] },
+          { catalog },
         );
         const controller = new AbortController();
 
         const collection = collector
-          .collect(PERIOD, new Map(), controller.signal)
+          .collect(PERIOD, new Map(), NOBODY, controller.signal)
           .then(
             () => 'resolved',
             (error: Error) => error.message,
@@ -861,35 +858,28 @@ describe('ScaffolderRunCollector', () => {
       aborted.abort();
 
       await expect(
-        collector.collect(PERIOD, new Map(), aborted.signal),
+        collector.collect(PERIOD, new Map(), NOBODY, aborted.signal),
       ).rejects.toThrow(/aborted/);
       expect(requests).toEqual([]);
     });
   });
 
   describe('counting', () => {
-    it('does not count runs by excluded users or by members of excluded groups', async () => {
-      const { collector } = setup(
-        {
-          pages: pageOf(
-            task('by-ana', { createdBy: 'user:default/ana' }),
-            task('by-bot', { createdBy: 'user:default/bot' }),
-            task('by-bob', { createdBy: 'user:default/bob' }),
-          ),
-        },
-        {
-          catalogEntities: [
-            shipService,
-            user('ana', ['platform-team']),
-            user('bob'),
-            user('bot'),
-          ],
-          excludedUsers: ['user:default/bot'],
-          excludedGroups: ['group:default/platform-team'],
-        },
-      );
+    it('does not count runs by the excluded users, whatever the case of the creator', async () => {
+      const { collector } = setup({
+        pages: pageOf(
+          task('by-ana', { createdBy: 'user:default/ana' }),
+          task('by-bot', { createdBy: 'user:default/Bot' }),
+          task('by-bob', { createdBy: 'user:default/bob' }),
+        ),
+      });
 
-      const runs = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const runs = await collector.collect(
+        PERIOD,
+        new Map(),
+        new Set(['user:default/ana', 'user:default/bot']),
+        SIGNAL,
+      );
       const countingById = Object.fromEntries(
         runs.map(run => [run.taskId, run.counting]),
       );
@@ -906,7 +896,7 @@ describe('ScaffolderRunCollector', () => {
         pages: pageOf(task('anonymous', { createdBy: null })),
       });
 
-      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
+      const [run] = await collector.collect(PERIOD, new Map(), NOBODY, SIGNAL);
 
       expect(run.createdBy).toBe('unknown');
       expect(run.counting).toEqual({ counted: true, estimateHours: 45 });

@@ -33,7 +33,11 @@ export interface Config {
      */
     backfillDays?: number;
 
-    /** Rules for the time saved by template runs. */
+    /**
+     * The people whose work never counts. The members of the groups are read
+     * from the catalog once per collection, for template runs and for every
+     * measure query that writes `$excludedOwners`.
+     */
     timeSaved?: {
       /** Runs started by members of these groups (entity refs) never count. */
       excludedGroups?: string[];
@@ -66,7 +70,10 @@ export interface Config {
     /**
      * Measures read with a query once per day. The query is evaluated at the
      * end of each day and must return one number; write the window into it,
-     * for example `sum(increase(http_requests_total[1d]))`.
+     * for example `sum(increase(http_requests_total[1d]))`. A quoted
+     * `"$excludedOwners"` in a label matcher, such as
+     * `owner!~"$excludedOwners"`, is replaced on each collection by a
+     * case-insensitive regex of the names of the excluded users.
      */
     measures?: Array<{
       /** Stable identifier; renaming it starts a new history. */

@@ -118,3 +118,22 @@ The change on a card covers one day less than the headline, and the page names b
 people who ran a template and stays under Queue avoided; the Adoption pillar stays "Source not connected" until a Loki
 or Prometheus measure of category `adoption` is configured. Queue avoided counts every eligible run, because no
 annotation marks the templates that replace a request.
+
+## PDR-006: The excluded people come from the catalog groups and are decided when the work is counted
+
+**Status:** Accepted. Amends PDR-003.
+
+**Context:** Loss avoided and adoption are queries on Thanos, which does not know catalog groups, so their filter on
+the namespace owner was a list of names written by hand next to the groups that time saved reads. A list someone must
+remember to update drifts, and the pillars would then exclude different people. The owner also decided on 16/12/2026
+that a change of membership must not rewrite the past: work counted on a day stays counted.
+
+**Decision:** Each collection reads the members of `excludedGroups` once and uses that set for the runs and for every
+query that writes `"$excludedOwners"`, which becomes a case-insensitive regex of the users' names. A run's exclusion is
+decided the first time it is stored as completed and kept after that. Query days follow the rule they already had: the
+days a collection reads use the set of that collection, and ok days outside the lookback are never re-read. A group
+without members, or a placeholder with nobody excluded, is an error instead of a filter that excludes no one.
+
+**Consequences:** Joining or leaving a group changes the counts from that collection on, in every pillar, with no
+config change. The last `lookbackDays` days of query measures are recomputed with the current set. Measures that do not
+write the placeholder are unaffected, and a catalog outage stops only the runs and the measures that need the set.

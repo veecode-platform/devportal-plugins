@@ -10,6 +10,10 @@ import {
   ValueOverview,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { ConfiguredMeasure, PlatformValueConfig } from '../config';
+import {
+  CatalogExcludedUsers,
+  ExcludedUsersResolver,
+} from '../collectors/ExcludedUsersResolver';
 import { HttpQueryCollector } from '../collectors/HttpQueryCollector';
 import { ScaffolderRunCollector } from '../collectors/ScaffolderRunCollector';
 import {
@@ -130,12 +134,28 @@ function fakeQueryCollector(
   return { readDays };
 }
 
+/** Resolves to the given users, or fails with `error`. */
+function fixedExclusions(
+  users: string[] = ['user:default/platform-admin'],
+  error?: string,
+): ExcludedUsersResolver {
+  return {
+    resolve: async () => {
+      if (error !== undefined) {
+        throw new Error(error);
+      }
+      return new Set(users);
+    },
+  };
+}
+
 function serviceWith(
   store: DatabaseStore,
   options: {
     config?: PlatformValueConfig;
     runCollector: TemplateRunCollector;
     queryCollector?: DailyQueryCollector;
+    excludedUsers?: ExcludedUsersResolver;
     now: () => Date;
   },
 ): PlatformValueService {
@@ -144,6 +164,7 @@ function serviceWith(
     config: options.config ?? config(),
     runCollector: options.runCollector,
     queryCollector: options.queryCollector ?? fakeQueryCollector(),
+    excludedUsers: options.excludedUsers ?? fixedExclusions(),
     logger: mockServices.logger.mock(),
     trigger: async () => {},
     now: options.now,
@@ -155,13 +176,18 @@ async function harness(
   options: {
     config?: PlatformValueConfig;
     readDays?: DailyQueryCollector['readDays'];
+    excludedUsers?: ExcludedUsersResolver;
   } = {},
 ) {
   const store = await createStore();
   let runs: CollectedRun[] = [];
   let clock = FIRST_DAY;
+  const excludedSeen: Array<ReadonlySet<string>> = [];
   const runCollector: TemplateRunCollector = {
-    collect: async () => runs,
+    collect: async (_period, _known, excludedUsers) => {
+      excludedSeen.push(excludedUsers);
+      return runs;
+    },
   };
   const trigger = jest.fn(async () => {});
 
@@ -170,6 +196,7 @@ async function harness(
     config: options.config ?? config(),
     runCollector,
     queryCollector: fakeQueryCollector(options.readDays),
+    excludedUsers: options.excludedUsers ?? fixedExclusions(),
     logger: mockServices.logger.mock(),
     trigger,
     now: () => clock,
@@ -177,7 +204,9 @@ async function harness(
 
   return {
     service,
+    store,
     trigger,
+    excludedSeen,
     setRuns(next: CollectedRun[]) {
       runs = next;
     },
@@ -893,14 +922,18 @@ describe('PlatformValueService', () => {
       getEntities: () => new Promise<never>(() => {}),
     }) as CatalogService;
     const service = serviceWith(store, {
+      excludedUsers: new CatalogExcludedUsers({
+        auth: mockServices.auth(),
+        catalog,
+        excludedUsers: [],
+        excludedGroups: ['group:default/platform-team'],
+      }),
       runCollector: new ScaffolderRunCollector({
         auth: mockServices.auth(),
         discovery: mockServices.discovery(),
         catalog,
         logger: mockServices.logger.mock(),
         timeZone: 'UTC',
-        excludedUsers: [],
-        excludedGroups: ['group:default/platform-team'],
         fetchFn: async () =>
           new Response(
             JSON.stringify({
@@ -1495,5 +1528,141 @@ describe('PlatformValueService', () => {
     await service.triggerCollection();
 
     expect(trigger).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PlatformValueService excluded users', () => {
+  const OWNERS_COST: ConfiguredMeasure = {
+    ...PROMETHEUS_REQUESTS,
+    id: 'business-apps-cost',
+    query:
+      'sum(cost * on(namespace) group_left kube_namespace_labels{label_platform_vtgdev_net_owner!~"$excludedOwners"})',
+  };
+
+  function withOwnersMeasure() {
+    return config({
+      sources: { prometheus: PROMETHEUS },
+      measures: [OWNERS_COST, PROMETHEUS_REQUESTS],
+      backfillDays: 3,
+      lookbackDays: 1,
+    });
+  }
+
+  it('reads the excluded users once and gives the same set to the runs and to every query that asks for them', async () => {
+    const queries: string[] = [];
+    let resolutions = 0;
+    const { service, excludedSeen } = await harness({
+      config: withOwnersMeasure(),
+      excludedUsers: {
+        resolve: async () => {
+          resolutions += 1;
+          return new Set(['user:default/f_heber', 'user:default/aiello']);
+        },
+      },
+      readDays: async (measure, days) => {
+        queries.push(measure.query);
+        return days.map(day => ({ day, reading: { status: 'ok', value: 1 } }));
+      },
+    });
+
+    await service.collect();
+
+    expect(resolutions).toBe(1);
+    expect(excludedSeen.map(users => [...users].sort())).toEqual([
+      ['user:default/aiello', 'user:default/f_heber'],
+    ]);
+    expect(queries).toEqual([
+      'sum(cost * on(namespace) group_left kube_namespace_labels{label_platform_vtgdev_net_owner!~"(?i)aiello|f_heber"})',
+      PROMETHEUS_REQUESTS.query,
+    ]);
+  });
+
+  it('fails the runs and the queries that ask for the excluded users when they cannot be read, and still reads the other queries', async () => {
+    const queries: string[] = [];
+    const { service, store } = await harness({
+      config: withOwnersMeasure(),
+      excludedUsers: fixedExclusions([], 'catalog unreachable'),
+      readDays: async (measure, days) => {
+        queries.push(measure.query);
+        return days.map(day => ({ day, reading: { status: 'ok', value: 1 } }));
+      },
+    });
+
+    await service.collect();
+
+    expect(queries).toEqual([PROMETHEUS_REQUESTS.query]);
+    expect(await store.getReadings(OWNERS_COST.id, WINDOW)).toEqual([]);
+    expect(await sourceOf(service, 'scaffolder')).toMatchObject({
+      state: 'failing',
+      lastError: 'reading the excluded users failed: catalog unreachable',
+    });
+    expect(await sourceOf(service, 'prometheus')).toMatchObject({
+      lastError: 'reading the excluded users failed: catalog unreachable',
+    });
+  });
+
+  it('keeps a completed run counted when its creator joins an excluded group later', async () => {
+    const { service, setRuns, setClock } = await harness();
+    setRuns([completedRun({ taskId: 'before-joining' })]);
+    await service.collect();
+
+    setClock(NEXT_DAY);
+    setRuns([
+      completedRun({
+        taskId: 'before-joining',
+        counting: { counted: false, reason: 'excluded-user' },
+      }),
+    ]);
+    await service.collect();
+
+    expect(
+      headlineOf(await service.getOverview(7), 'time-saved').period.reading,
+    ).toEqual({ status: 'ok', value: 45 });
+  });
+
+  it('keeps a completed run excluded when its creator leaves the excluded group later', async () => {
+    const { service, setRuns, setClock } = await harness();
+    setRuns([
+      completedRun({
+        taskId: 'while-member',
+        counting: { counted: false, reason: 'excluded-user' },
+      }),
+    ]);
+    await service.collect();
+
+    setClock(NEXT_DAY);
+    setRuns([completedRun({ taskId: 'while-member' })]);
+    await service.collect();
+
+    expect(
+      headlineOf(await service.getOverview(7), 'time-saved').period.reading,
+    ).toEqual({ status: 'ok', value: 0 });
+  });
+
+  it('decides the exclusion of a run when it is first stored as completed', async () => {
+    const { service, setRuns, setClock } = await harness();
+    setRuns([
+      completedRun({
+        taskId: 'still-running',
+        status: 'processing',
+        completedAt: undefined,
+        durationMinutes: undefined,
+        counting: { counted: false, reason: 'not-completed' },
+      }),
+    ]);
+    await service.collect();
+
+    setClock(NEXT_DAY);
+    setRuns([
+      completedRun({
+        taskId: 'still-running',
+        counting: { counted: false, reason: 'excluded-user' },
+      }),
+    ]);
+    await service.collect();
+
+    expect(
+      headlineOf(await service.getOverview(7), 'time-saved').period.reading,
+    ).toEqual({ status: 'ok', value: 0 });
   });
 });
