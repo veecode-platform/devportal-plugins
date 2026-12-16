@@ -1,3 +1,4 @@
+export { default, platformValueTranslationsModule } from './nfs';
 export { platformValuePlugin, PlatformValuePage } from './plugin';
 export { platformValueApiRef } from './api';
 export type { PlatformValueApi } from './api';

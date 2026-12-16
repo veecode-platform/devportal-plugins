@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router-dom';
@@ -26,7 +27,7 @@ function LocationProbe() {
   return <span data-testid="location">{useLocation().pathname}</span>;
 }
 
-async function renderPage() {
+async function renderPage(adoption?: ReactNode) {
   await renderInTestApp(
     <TestApiProvider
       apis={[
@@ -34,7 +35,7 @@ async function renderPage() {
         [permissionApiRef, mockApis.permission()],
       ]}
     >
-      <PlatformValuePage />
+      <PlatformValuePage adoption={adoption} />
       <LocationProbe />
     </TestApiProvider>,
   );
@@ -49,6 +50,15 @@ describe('PlatformValuePage', () => {
       'aria-selected',
       'true',
     );
+  });
+
+  it('shows the content the app provides for the Adoption tab', async () => {
+    await renderPage(<p>Page attached by the app</p>);
+
+    expect(
+      await screen.findByText('Page attached by the app'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(EMBEDDED_STUB)).not.toBeInTheDocument();
   });
 
   it('navigates to the value route and shows the Value tab', async () => {

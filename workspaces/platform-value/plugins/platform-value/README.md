@@ -208,3 +208,24 @@ yarn lint
 The backend reads its measures and sources from the `platformValue`
 configuration. Its schema is in
 [`plugins/platform-value-backend/config.d.ts`](../platform-value-backend/config.d.ts).
+
+## New frontend system (NFS)
+
+The package root has a default export with the plugin `platform-value`: the page
+(`page:platform-value`, at `/adoption-insights`) and its API client. The named export
+`platformValueTranslationsModule` carries the translations.
+
+The new frontend system has no Scalprum, so the page cannot load Red Hat's page by
+module name. Attach that page to the Adoption tab in `app-config` instead:
+
+```yaml
+app:
+  extensions:
+    - page:adoption-insights:
+        attachTo:
+          id: page:platform-value
+          input: adoption
+```
+
+Without this, both pages claim the path `/adoption-insights` when Adoption Insights is
+installed. Without Adoption Insights, the tab says that it is not available.

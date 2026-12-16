@@ -1,6 +1,16 @@
 app:
   title: Platform value plugin development
   baseUrl: http://localhost:3000
+  extensions:
+    - page:adoption-insights:
+        attachTo:
+          id: page:platform-value
+          input: adoption
+    - app/routes:
+        config:
+          redirects:
+            - from: /
+              to: /adoption-insights
 
 organization:
   name: VeeCode

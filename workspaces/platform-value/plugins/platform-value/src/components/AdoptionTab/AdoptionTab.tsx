@@ -21,7 +21,7 @@ export const ADOPTION_INSIGHTS_PAGE = {
 
 const ADOPTION_LOAD_TIMEOUT_MS = 20 * 1000;
 
-const NotAvailable = () => {
+export const AdoptionNotAvailable = () => {
   const t = useValueTranslation();
   return (
     <Page themeId="home">
@@ -48,7 +48,7 @@ const LoadingOrMissing = () => {
     const timer = setTimeout(() => setTimedOut(true), ADOPTION_LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, []);
-  return timedOut ? <NotAvailable /> : <Progress />;
+  return timedOut ? <AdoptionNotAvailable /> : <Progress />;
 };
 
 class AdoptionInsightsBoundary extends Component<
@@ -62,7 +62,7 @@ class AdoptionInsightsBoundary extends Component<
   state = { failed: false };
 
   render() {
-    return this.state.failed ? <NotAvailable /> : this.props.children;
+    return this.state.failed ? <AdoptionNotAvailable /> : this.props.children;
   }
 }
 
@@ -71,7 +71,7 @@ export const AdoptionTab = () => (
     <ScalprumComponent
       {...ADOPTION_INSIGHTS_PAGE}
       fallback={<LoadingOrMissing />}
-      ErrorComponent={<NotAvailable />}
+      ErrorComponent={<AdoptionNotAvailable />}
     />
   </AdoptionInsightsBoundary>
 );

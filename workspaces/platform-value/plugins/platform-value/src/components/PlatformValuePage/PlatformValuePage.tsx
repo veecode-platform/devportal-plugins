@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { HeaderTabs } from '@backstage/core-components';
 import { makeStyles } from '@material-ui/core/styles';
 import {
@@ -33,7 +34,14 @@ const useStyles = makeStyles({
   },
 });
 
-export const PlatformValuePage = () => {
+export interface PlatformValuePageProps {
+  /** Content of the Adoption tab. By default, Red Hat's page loaded through Scalprum (old frontend system). */
+  adoption?: ReactNode;
+}
+
+export const PlatformValuePage = ({
+  adoption = <AdoptionTab />,
+}: PlatformValuePageProps) => {
   const classes = useStyles();
   const location = useLocation();
   const navigate = useNavigate();
@@ -54,7 +62,7 @@ export const PlatformValuePage = () => {
       />
       <div className={classes.content}>
         <Routes>
-          <Route path="/" element={<AdoptionTab />} />
+          <Route path="/" element={adoption} />
           <Route path={`${VALUE_PATH}/*`} element={<ValueTab />} />
         </Routes>
       </div>
