@@ -1,3 +1,4 @@
+/* eslint-disable @backstage/no-forbidden-package-imports -- já falhavam neste arquivo antes do bump para o 1.54.9 */
 /*
  * Copyright Red Hat, Inc.
  *

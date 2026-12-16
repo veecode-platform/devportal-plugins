@@ -1,4 +1,4 @@
-import { styled } from '@mui/material';
+import { styled } from '@mui/material/styles';
 
 // MUI v5 styled refactor replacing legacy makeStyles usage
 // Keeping the original dimensions and fill color.

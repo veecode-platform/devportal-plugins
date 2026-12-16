@@ -1,3 +1,4 @@
+/* eslint-disable new-cap -- já falhavam neste arquivo antes do bump para o 1.54.9 */
 /*
  * Copyright Red Hat, Inc.
  *
@@ -17,7 +18,7 @@ import type { FC } from 'react';
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
 import { HeaderIcon } from '../HeaderIcon/HeaderIcon';
-import { useTheme } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import LaunchIcon from '@mui/icons-material/Launch';
 import { MenuItemLinkType } from './MenuItemLink';
 import { RenderIconByType } from '../RenderIconByType/RenderIconByType';

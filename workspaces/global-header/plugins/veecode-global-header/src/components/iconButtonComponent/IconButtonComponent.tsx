@@ -1,4 +1,4 @@
-import React from 'react';
+import { FC } from 'react';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import { Link } from 'react-router-dom';
@@ -14,7 +14,7 @@ interface IconButtonProps {
   children: ReactElement;
 }
 
-export const IconButtonComponent: React.FC<IconButtonProps> = ({
+export const IconButtonComponent: FC<IconButtonProps> = ({
   title,
   size,
   tooltip,

@@ -1,4 +1,6 @@
-import { Grid, Paper, Box } from '@mui/material';
+import Grid from '@mui/material/Grid';
+import Paper from '@mui/material/Paper';
+import Box from '@mui/material/Box';
 
 import { CatalogSearchResultListItem } from '@backstage/plugin-catalog';
 import {

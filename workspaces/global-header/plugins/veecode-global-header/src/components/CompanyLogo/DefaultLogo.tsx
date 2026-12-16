@@ -31,19 +31,19 @@ export const DarkLogo = () => {
 		  <filter x="0%" y="0%" width="100%" height="100%" id="211eb7c8e4">
 			<feColorMatrix
 			  values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"
-			  color-interpolation-filters="sRGB"
+			  colorInterpolationFilters="sRGB"
 			/>
 		  </filter>
 		  <filter x="0%" y="0%" width="100%" height="100%" id="6ad1c630de">
 			<feColorMatrix
 			  values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.2126 0.7152 0.0722 0 0"
-			  color-interpolation-filters="sRGB"
+			  colorInterpolationFilters="sRGB"
 			/>
 		  </filter>
 		  <clipPath id="f6f425e083">
 			<path
 			  d="M 0 20.488281 L 1350 20.488281 L 1350 429 L 0 429 Z M 0 20.488281 "
-			  clip-rule="nonzero"
+			  clipRule="nonzero"
 			/>
 		  </clipPath>
 		  <image
@@ -82,7 +82,7 @@ export const DarkLogo = () => {
 			preserveAspectRatio="xMidYMid meet"
 		  />
 		</defs>
-		<g clip-path="url(#f6f425e083)">
+		<g clipPath="url(#f6f425e083)">
 		  <g mask="url(#e0f4cfd61b)">
 			<g transform="matrix(1.11755, 0, 0, 1.116803, 0.00002445, 20.488414)">
 			  <image
