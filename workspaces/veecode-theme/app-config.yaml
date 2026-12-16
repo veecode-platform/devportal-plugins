@@ -1,3 +1,15 @@
 app:
   title: VeeCode Theme Harness
   baseUrl: http://localhost:3000
+  extensions:
+    # Os temas de fábrica saem: os deste workspace usam os mesmos ids (light e dark).
+    - theme:app/light: false
+    - theme:app/dark: false
+    - app/routes:
+        config:
+          redirects:
+            - from: /
+              to: /theme
+
+backend:
+  baseUrl: http://localhost:7007

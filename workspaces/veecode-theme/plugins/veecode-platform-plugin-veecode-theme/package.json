@@ -35,6 +35,8 @@
   },
   "dependencies": {
     "@backstage/core-plugin-api": "^1.12.9",
+    "@backstage/frontend-plugin-api": "^0.18.0",
+    "@backstage/plugin-app-react": "^0.2.6",
     "@backstage/theme": "^0.7.3"
   },
   "peerDependencies": {
