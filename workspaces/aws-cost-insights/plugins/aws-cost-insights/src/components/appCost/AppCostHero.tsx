@@ -9,6 +9,7 @@ import { AppCost, amountValue } from '../../api/CostPerAppClient';
 import {
   CostValue,
   DeltaValue,
+  CoverageNote,
   LINE_LABEL_KEYS,
   OpenMonthChip,
 } from '../costShared';
@@ -75,6 +76,7 @@ export const AppCostHero: FC<{
       {!isOpen && (
         <AppCostDelta entityRef={entityRef} month={month} total={cost.total} />
       )}
+      <CoverageNote coverage={cost.coverage} style={{ marginTop: 8 }} />
       {cost.total === null && (
         <Box mt={1}>
           <Alert severity="warning">

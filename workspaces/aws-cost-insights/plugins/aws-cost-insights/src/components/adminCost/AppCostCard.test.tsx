@@ -228,6 +228,27 @@ function appOrder(): string[] {
 }
 
 describe('AppCostCard', () => {
+  it('says how many days of the month have cluster data when some are missing', async () => {
+    await renderCard({
+      '2026-11': reply({
+        ...COMPLETE,
+        coverage: {
+          periodDays: 30,
+          clusterDays: 0,
+          databaseDays: 0,
+          filesDays: 0,
+        },
+      }),
+      '2026-10': reply(PREVIOUS),
+    });
+
+    expect(
+      await screen.findByText(
+        'Days measured out of the 30 of the period: cluster 0, database 0, files 0.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('shows the month totals in the tiles, with each share of the bill', async () => {
     await renderCard({
       '2026-11': reply(COMPLETE),

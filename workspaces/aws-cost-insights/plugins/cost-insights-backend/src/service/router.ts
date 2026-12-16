@@ -165,6 +165,13 @@ export async function createRouter(
     cacheClient = CostInsightsCache.fromConfig(config, { cache, logger });
 
     router.use((req, res, next) => {
+      // The cost per app reads days the hourly task keeps adding, so a cached
+      // answer would hide them; its source caches the Cost Explorer bill instead.
+      // Express matches routes without regard to case, so the check does too.
+      if (req.path.toLowerCase().startsWith('/v1/cost-per-app')) {
+        next();
+        return;
+      }
       // The owner's view of a URL is smaller than the full one, so the two are
       // cached apart: a full answer must never be served to an owner.
       const cacheKey =

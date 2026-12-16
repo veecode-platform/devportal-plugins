@@ -16,30 +16,41 @@ import {
   GetCostAndUsageCommand,
 } from '@aws-sdk/client-cost-explorer';
 import { mockClient } from 'aws-sdk-client-mock';
+import { DatabaseService } from '@backstage/backend-plugin-api';
+import { mockServices, TestDatabases } from '@backstage/backend-test-utils';
 import { ConfigReader } from '@backstage/config';
 import { AwsCredentialsManager } from '@backstage/integration-aws-node';
 import { readCostInsightsAwsConfig } from '../config';
-import { createCostPerAppSourceFromConfig } from './wiring';
+import { memoryCache } from './fixtures';
+import { createCostPerAppSourceFromConfig, CostPerAppServices } from './wiring';
 
 const costExplorerMock = mockClient(CostExplorerClient);
+const databases = TestDatabases.create({ ids: ['SQLITE_3'] });
+const MONTH = '2026-11';
 
-// Wires the source from config, asks for a month with every HTTP source
-// offline, and returns the filter of the bill request and the credentials
-// manager. The bill is requested alongside the other sources, so the month
-// failing does not stop it.
-async function billRequestWith(costExplorer: Record<string, string>) {
-  const config = readCostInsightsAwsConfig(
+/** The plugin config; the OpenCost and Thanos addresses are set unless a test turns one off. */
+function configWith(
+  costExplorer: Record<string, string>,
+  sources: { opencost?: boolean; thanos?: boolean } = {},
+) {
+  const { opencost = true, thanos = true } = sources;
+  return readCostInsightsAwsConfig(
     new ConfigReader({
       aws: {
         costInsights: {
           costExplorer,
-          opencost: { baseUrl: 'http://opencost.example' },
-          thanos: { baseUrl: 'http://thanos.example' },
+          ...(opencost
+            ? { opencost: { baseUrl: 'http://opencost.example' } }
+            : {}),
+          ...(thanos ? { thanos: { baseUrl: 'http://thanos.example' } } : {}),
         },
       },
     }),
   );
-  const credentialsManager = {
+}
+
+function credentialsStub() {
+  return {
     getCredentialProvider: jest.fn().mockResolvedValue({
       sdkCredentialProvider: async () => ({
         accessKeyId: 'id',
@@ -48,18 +59,49 @@ async function billRequestWith(costExplorer: Record<string, string>) {
       }),
     }),
   };
+}
+
+function servicesWith(
+  database: { getClient: () => Promise<unknown> },
+  cache = memoryCache(),
+) {
+  const scheduler = mockServices.scheduler.mock({ scheduleTask: jest.fn() });
+  const services: CostPerAppServices = {
+    database: database as unknown as DatabaseService,
+    scheduler,
+    logger: mockServices.logger.mock(),
+    cache,
+  };
+  return { services, scheduler };
+}
+
+/** The task the wiring registered, with the callback the scheduler would run. */
+function scheduledTask(scheduler: { scheduleTask: unknown }) {
+  const [task] = (scheduler.scheduleTask as jest.Mock).mock.calls[0];
+  return task as { scope?: string; fn: (signal: AbortSignal) => Promise<void> };
+}
+
+// Wires the source from config, asks for a month with every HTTP source
+// offline, and returns the filter of the bill request and the credentials
+// manager. The bill is requested alongside the other sources, so the month
+// failing does not stop it.
+async function billRequestWith(costExplorer: Record<string, string>) {
+  const knex = await databases.init('SQLITE_3');
+  const { services } = servicesWith({ getClient: async () => knex });
+  const credentials = credentialsStub();
 
   const source = await createCostPerAppSourceFromConfig(
-    config,
-    credentialsManager as unknown as AwsCredentialsManager,
+    configWith(costExplorer),
+    credentials as unknown as AwsCredentialsManager,
+    services,
   );
-  await source.getReport('2026-11').catch(() => undefined);
+  await source.getReport(MONTH).catch(() => undefined);
 
   const [call] = costExplorerMock.commandCalls(GetCostAndUsageCommand);
   const client = call.thisValue as CostExplorerClient;
   return {
     filter: call.args[0].input.Filter,
-    credentialsManager,
+    credentialsManager: credentials,
     credentials: await client.config.credentials(),
   };
 }
@@ -98,4 +140,147 @@ describe('createCostPerAppSourceFromConfig', () => {
 
     expect(filter).toBeUndefined();
   });
+
+  it('with OpenCost and Thanos configured, creates the usage table and schedules the refresh every hour', async () => {
+    const knex = await databases.init('SQLITE_3');
+    const { services, scheduler } = servicesWith({
+      getClient: async () => knex,
+    });
+
+    await createCostPerAppSourceFromConfig(
+      configWith({}),
+      credentialsStub() as unknown as AwsCredentialsManager,
+      services,
+    );
+
+    expect(await knex.schema.hasTable('cost_per_app_days')).toBe(true);
+    expect(scheduler.scheduleTask).toHaveBeenCalledTimes(1);
+    expect(scheduler.scheduleTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'cost-per-app-usage-days',
+        frequency: { hours: 1 },
+      }),
+    );
+  });
+
+  it('registers the refresh task without a local scope, so one replica runs it', async () => {
+    const knex = await databases.init('SQLITE_3');
+    const { services, scheduler } = servicesWith({
+      getClient: async () => knex,
+    });
+
+    await createCostPerAppSourceFromConfig(
+      configWith({}),
+      credentialsStub() as unknown as AwsCredentialsManager,
+      services,
+    );
+
+    expect(scheduledTask(scheduler).scope).not.toBe('local');
+  });
+
+  it('when the scheduler has already cancelled the refresh, asks no source, stores nothing, and logs it as aborted', async () => {
+    const knex = await databases.init('SQLITE_3');
+    const { services, scheduler } = servicesWith({
+      getClient: async () => knex,
+    });
+    await createCostPerAppSourceFromConfig(
+      configWith({}),
+      credentialsStub() as unknown as AwsCredentialsManager,
+      services,
+    );
+    const cancelled = new AbortController();
+    cancelled.abort();
+
+    await scheduledTask(scheduler).fn(cancelled.signal);
+
+    expect(fetch).not.toHaveBeenCalled();
+    const [{ count }] = await knex('cost_per_app_days').count({ count: '*' });
+    expect(Number(count)).toBe(0);
+    expect(services.logger.info).toHaveBeenCalledWith(
+      'cost per app: usage days refreshed',
+      expect.objectContaining({ stored: 'none', aborted: 'yes' }),
+    );
+  });
+
+  it('logs a failed refresh instead of throwing it to the scheduler, whose task status any signed-in user can read', async () => {
+    const knex = await databases.init('SQLITE_3');
+    const { services, scheduler } = servicesWith({
+      getClient: async () => knex,
+    });
+    await createCostPerAppSourceFromConfig(
+      configWith({}),
+      credentialsStub() as unknown as AwsCredentialsManager,
+      services,
+    );
+    await knex.schema.dropTable('cost_per_app_days');
+
+    await expect(
+      scheduledTask(scheduler).fn(new AbortController().signal),
+    ).resolves.toBeUndefined();
+    expect(services.logger.error).toHaveBeenCalledWith(
+      'cost per app: usage refresh failed',
+      expect.objectContaining({ error: expect.any(String) }),
+    );
+  });
+
+  it("does not serve one credentials account's cached bill to another sharing the cache", async () => {
+    const cache = memoryCache(new Map());
+    const sourceFor = async (accountId: string) => {
+      const knex = await databases.init('SQLITE_3');
+      const { services } = servicesWith({ getClient: async () => knex }, cache);
+      return createCostPerAppSourceFromConfig(
+        configWith({ accountId }),
+        credentialsStub() as unknown as AwsCredentialsManager,
+        services,
+      );
+    };
+
+    await (await sourceFor('111111111111')).getReport(MONTH);
+    await (await sourceFor('222222222222')).getReport(MONTH);
+
+    expect(costExplorerMock.commandCalls(GetCostAndUsageCommand)).toHaveLength(
+      2,
+    );
+  });
+
+  it('keeps the month bill in the cache, so a second report of the month does not ask Cost Explorer again', async () => {
+    const knex = await databases.init('SQLITE_3');
+    const { services } = servicesWith({ getClient: async () => knex });
+    const source = await createCostPerAppSourceFromConfig(
+      configWith({ accountId: '111111111111' }),
+      credentialsStub() as unknown as AwsCredentialsManager,
+      services,
+    );
+
+    await source.getReport(MONTH);
+    await source.getReport(MONTH);
+
+    expect(costExplorerMock.commandCalls(GetCostAndUsageCommand)).toHaveLength(
+      1,
+    );
+  });
+
+  it.each([
+    ['neither address', { opencost: false, thanos: false }],
+    ['only the OpenCost address', { opencost: true, thanos: false }],
+    ['only the Thanos address', { opencost: false, thanos: true }],
+  ])(
+    'with %s, touches neither the database nor the scheduler, and every cluster line is unmeasured',
+    async (_label, sources) => {
+      const getClient = jest.fn();
+      const { services, scheduler } = servicesWith({ getClient });
+
+      const source = await createCostPerAppSourceFromConfig(
+        configWith({}, sources),
+        credentialsStub() as unknown as AwsCredentialsManager,
+        services,
+      );
+      const report = await source.getReport(MONTH);
+
+      expect(getClient).not.toHaveBeenCalled();
+      expect(scheduler.scheduleTask).not.toHaveBeenCalled();
+      expect(report.coverage.clusterDays).toBe(0);
+      expect(report.rows).toEqual([]);
+    },
+  );
 });

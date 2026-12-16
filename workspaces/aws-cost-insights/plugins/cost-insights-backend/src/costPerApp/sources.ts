@@ -19,12 +19,21 @@ import {
   Granularity,
   GroupDefinitionType,
 } from '@aws-sdk/client-cost-explorer';
+import { CacheService } from '@backstage/backend-plugin-api';
 import { CostInsightsAwsConfigCostPerApp } from '../config/types';
 import { Micros, sumMicros, toMicros } from './allocate';
 import { buildCostPerApp, CostInputs } from './costPerApp';
-import { DATABASE_LOAD, databaseLoadQuery } from './databaseLoad';
 import { DatabaseServerSplit, splitDatabaseServer } from './databaseServer';
 import { CostPerAppSource, CostSourceError, CostSourceName } from './router';
+import {
+  combineDays,
+  DayUsage,
+  daysBetween,
+  HOURS_PER_DAY,
+  namespaceTotals,
+  utcDay,
+} from './usageDays';
+import { UsageStore } from './usageStore';
 
 const RDS_SERVICE = 'Amazon Relational Database Service';
 const EFS_SERVICE = 'Amazon Elastic File System';
@@ -41,9 +50,24 @@ export type CostPerAppDeps = {
   config: CostInsightsAwsConfigCostPerApp;
   costMetric: string;
   costExplorer: Pick<CostExplorerClient, 'send'>;
+  /**
+   * Keeps each month's bill, since every Cost Explorer request is charged. The
+   * report itself is not cached: the stored days change every hour.
+   */
+  billCache?: {
+    cache: Pick<CacheService, 'get' | 'set'>;
+    ttlMs: number;
+    /** A cache read slower than this counts as a miss. */
+    readTimeoutMs: number;
+    /** The account whose credentials read the bill; another account's bill is kept apart. */
+    account: string;
+  };
   /** Epoch milliseconds for "now"; a month still in progress is measured up to this hour. */
   now?: () => number;
 };
+
+/** A source that does not answer in this time fails the day; the next run asks again. */
+const SOURCE_TIMEOUT_MS = 2 * 60 * 1000;
 
 export async function getJson(
   url: string,
@@ -51,7 +75,9 @@ export async function getJson(
 ): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(url);
+    response = await fetch(url, {
+      signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
+    });
   } catch {
     throw new CostSourceError(source, `${source} inacessível`);
   }
@@ -65,7 +91,10 @@ export async function getJson(
   }
 }
 
-function requireUrl(value: string | undefined, source: CostSourceName): string {
+export function requireUrl(
+  value: string | undefined,
+  source: CostSourceName,
+): string {
   if (!value) {
     throw new CostSourceError(source, `${source} sem endereço configurado`);
   }
@@ -84,6 +113,18 @@ function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** One UTC day, from its midnight up to, not including, the next one. */
+export function dayWindow(day: string): MonthWindow {
+  const start = Date.parse(`${day}T00:00:00Z`);
+  return {
+    start: day,
+    end: isoDay(new Date(start + 86_400_000)),
+    days: 1,
+    startEpochSeconds: start / 1000,
+    endEpochSeconds: start / 1000 + 86_400,
+  };
+}
+
 /** A calendar month, from its first day up to, not including, the next month. */
 export function monthWindow(month: string): MonthWindow {
   const [yearText, monthText] = month.split('-');
@@ -97,13 +138,6 @@ export function monthWindow(month: string): MonthWindow {
     startEpochSeconds: start.getTime() / 1000,
     endEpochSeconds: end.getTime() / 1000,
   };
-}
-
-/** Whole hours of the month that have passed by now; a month that has ended is all of its hours. */
-export function hoursMeasured(window: MonthWindow, nowMs: number): number {
-  const passed =
-    Math.min(window.endEpochSeconds, nowMs / 1000) - window.startEpochSeconds;
-  return Math.max(0, Math.floor(passed / DATABASE_LOAD.hourSeconds));
 }
 
 /** The app is the part before _<environment>, as in the database naming rule. */
@@ -227,7 +261,11 @@ async function thanosQuery(
   params: Record<string, string>,
 ) {
   const body = (await getter(
-    `${baseUrl}/api/v1/${path}?${new URLSearchParams(params).toString()}`,
+    // A partial answer would be stored as the whole day, so a missing store fails instead.
+    `${baseUrl}/api/v1/${path}?${new URLSearchParams({
+      ...params,
+      partial_response: 'false',
+    }).toString()}`,
     'thanos',
   )) as ThanosBody;
   const result = body?.data?.result;
@@ -336,14 +374,14 @@ function sumLines(
 }
 
 function sumByApp(
-  samples: ThanosSample[],
-  appOf: (labels: Record<string, string>) => string | undefined,
+  byKey: Readonly<Record<string, number>>,
+  appOf: (key: string) => string | undefined,
 ): Record<string, number> {
   const totals: Record<string, number> = Object.create(null);
-  for (const sample of samples) {
-    const app = appOf(sample.labels);
+  for (const [key, value] of Object.entries(byKey)) {
+    const app = appOf(key);
     if (app) {
-      totals[app] = (totals[app] ?? 0) + sample.value;
+      totals[app] = (totals[app] ?? 0) + value;
     }
   }
   return totals;
@@ -370,70 +408,116 @@ function appTotals(
   );
 }
 
+function isBillLines(value: unknown): value is BillLine[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      line =>
+        typeof line === 'object' &&
+        line !== null &&
+        typeof line.service === 'string' &&
+        typeof line.usageType === 'string' &&
+        Number.isInteger(line.amount),
+    )
+  );
+}
+
+/** The value, or undefined when the read fails or takes longer than `ms`. */
+async function readWithin(
+  read: Promise<unknown>,
+  ms: number,
+): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>(resolve => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  try {
+    return await Promise.race([read.catch(() => undefined), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function cachedBillLines(
+  deps: CostPerAppDeps,
+  window: MonthWindow,
+  costMetric: string,
+): Promise<BillLine[]> {
+  const { linkedAccountId } = deps.config;
+  const key = [
+    'cost-per-app:bill',
+    deps.billCache?.account,
+    costMetric,
+    linkedAccountId ?? 'all',
+    window.start,
+  ].join(':');
+  const cached = deps.billCache
+    ? await readWithin(
+        deps.billCache.cache.get(key),
+        deps.billCache.readTimeoutMs,
+      )
+    : undefined;
+  if (isBillLines(cached)) {
+    return cached;
+  }
+  const lines = await billLines(
+    deps.costExplorer,
+    window,
+    costMetric,
+    linkedAccountId,
+  );
+  await deps.billCache?.cache
+    .set(key, lines, { ttl: deps.billCache.ttlMs })
+    .catch(() => undefined);
+  return lines;
+}
+
 export async function fetchCostInputs(
   deps: CostPerAppDeps,
   month: string,
-  getter: JsonGetter = getJson,
+  store: Pick<UsageStore, 'getDays'>,
 ): Promise<CostInputs> {
   const { config } = deps;
   const window = monthWindow(month);
-  const openCostUrl = requireUrl(config.opencostBaseUrl, 'opencost');
-  const thanosUrl = requireUrl(config.thanosBaseUrl, 'thanos');
-  const appAggregate = `namespace,label:${config.opencostLabelKey}`;
-  const hours = hoursMeasured(window, deps.now?.() ?? Date.now());
-  const { hourSeconds } = DATABASE_LOAD;
-  const monthStart = window.startEpochSeconds;
-  const measuredEnd = monthStart + hours * hourSeconds;
-  // One point per measured hour, whichever way Thanos treats the left edge.
-  const sizeRange = `${hours * hourSeconds - 1}s`;
-  const sizesAt = (query: string) =>
-    hours === 0
-      ? Promise.resolve<ThanosSample[]>([])
-      : thanosInstant(getter, thanosUrl, query, measuredEnd);
-  const serverSelector = config.databaseMetricSelector;
+  // A day is stored once it has closed, so an open month runs up to yesterday.
+  const today = utcDay(deps.now?.() ?? Date.now());
+  const periodEnd = window.end < today ? window.end : today;
+  const periodDays =
+    window.start < periodEnd ? daysBetween(window.start, periodEnd).length : 0;
   // The split needs dollars; a usage metric counts units, not cost.
   const billMetric =
     deps.costMetric === 'NormalizedUsageAmount'
       ? 'UnblendedCost'
       : deps.costMetric;
 
-  const [direct, withIdle, namespaces, lines, dbSize, dbLoad, volumeBytes] =
-    await Promise.all([
-      openCostTotals(getter, openCostUrl, window, appAggregate, false),
-      openCostTotals(getter, openCostUrl, window, appAggregate, true),
-      openCostTotals(getter, openCostUrl, window, 'namespace', false),
-      billLines(deps.costExplorer, window, billMetric, config.linkedAccountId),
-      sizesAt(
-        databaseSizeQuery(config.environments, serverSelector, sizeRange),
-      ),
-      hours === 0
-        ? Promise.resolve<ThanosSeries[]>([])
-        : thanosRange(
-            getter,
-            thanosUrl,
-            databaseLoadQuery(serverSelector),
-            monthStart + hourSeconds,
-            measuredEnd,
-            hourSeconds,
-          ),
-      sizesAt(volumeBytesQuery(config.volumeStorageClass, sizeRange)),
-    ]);
+  const [lines, days] = await Promise.all([
+    cachedBillLines(deps, window, billMetric),
+    periodDays > 0
+      ? store.getDays(window.start, periodEnd)
+      : Promise.resolve<DayUsage[]>([]),
+  ]);
+  const usage = combineDays(days);
 
+  const namespaces = namespaceTotals(usage.openCostDirect);
   const platformUsd = config.platformNamespaces.reduce(
     (sum, namespace) => sum + (namespaces[namespace] ?? 0),
     0,
   );
 
-  // The size of a database is its byte-hours over the hours measured.
+  // The size of a database is its byte-hours over the hours it was measured.
+  const databaseHours = usage.databaseDays * HOURS_PER_DAY;
   const sizeBytes = Object.fromEntries(
     Object.entries(
-      sumByApp(dbSize, labels =>
-        appFromDatabase(labels.datname ?? '', config.environments),
+      sumByApp(usage.databaseByteHours, datname =>
+        appFromDatabase(datname, config.environments),
       ),
-    ).map(([app, byteHours]) => [app, hours > 0 ? byteHours / hours : 0]),
+    ).map(([app, byteHours]) => [
+      app,
+      databaseHours > 0 ? byteHours / databaseHours : 0,
+    ]),
   );
-  const bytes = sumByApp(volumeBytes, labels =>
-    appFromNamespace(labels.namespace ?? '', config.environments),
+  const bytes = sumByApp(usage.volumeByteHours, namespace =>
+    appFromNamespace(namespace, config.environments),
   );
 
   const rdsTotal = sumLines(lines, line => line.service === RDS_SERVICE);
@@ -443,32 +527,25 @@ export async function fetchCostInputs(
       line.service === RDS_SERVICE && line.usageType.includes('InstanceUsage'),
   );
 
-  // The point at each hour's end covers the hour before it, so the first
-  // point of the month is the hour after its start.
-  const samples = dbLoad.flatMap(series => {
-    const datname = series.labels[DATABASE_LOAD.datnameLabel] ?? '';
-    return series.points.map(([timestamp, sessions]) => ({
-      datname,
-      hour: Math.round((timestamp - monthStart) / hourSeconds) - 1,
-      sessions,
-    }));
-  });
-
   let server: DatabaseServerSplit | null = null;
-  if (config.databaseVcpus !== undefined && dbSize.length > 0) {
+  if (config.databaseVcpus !== undefined && usage.databaseDays > 0) {
     server = splitDatabaseServer({
-      hours,
+      hours: databaseHours,
       vcpus: config.databaseVcpus,
       instanceCost: rdsInstance,
-      samples,
+      samples: usage.databaseLoad,
       appOf: datname => appFromDatabase(datname, config.environments),
     });
   }
 
   return {
     billTotal: sumMicros(lines.map(line => line.amount)),
-    clusterDirect: appTotals(direct, config.platformNamespaces),
-    clusterWithIdle: appTotals(withIdle, config.platformNamespaces),
+    clusterAvailable: usage.clusterDays > 0,
+    clusterDirect: appTotals(usage.openCostDirect, config.platformNamespaces),
+    clusterWithIdle: appTotals(
+      usage.openCostWithIdle,
+      config.platformNamespaces,
+    ),
     platformServices: toMicros(platformUsd),
     database: {
       instance: rdsInstance,
@@ -478,22 +555,28 @@ export async function fetchCostInputs(
       idleRule: config.databaseIdle,
     },
     files: {
-      available: volumeBytes.length > 0,
+      available: usage.filesDays > 0,
       total: sumLines(lines, line => line.service === EFS_SERVICE),
       weights: bytes,
     },
     sharedAws: sumLines(lines, line =>
       config.sharedServices.includes(line.service),
     ),
+    coverage: {
+      periodDays,
+      clusterDays: usage.clusterDays,
+      databaseDays: usage.databaseDays,
+      filesDays: usage.filesDays,
+    },
   };
 }
 
 export function createCostPerAppSource(
   deps: CostPerAppDeps,
-  getter: JsonGetter = getJson,
+  store: Pick<UsageStore, 'getDays'>,
 ): CostPerAppSource {
   return {
     getReport: async month =>
-      buildCostPerApp(await fetchCostInputs(deps, month, getter)),
+      buildCostPerApp(await fetchCostInputs(deps, month, store)),
   };
 }

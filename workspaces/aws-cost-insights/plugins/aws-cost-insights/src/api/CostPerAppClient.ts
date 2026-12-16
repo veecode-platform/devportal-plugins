@@ -63,6 +63,8 @@ export interface AppCost {
   app: string;
   month: string;
   currency: string;
+  /** Absent from backends before the daily store. */
+  coverage?: Coverage;
   lines: AppLine[];
   databaseAndFiles: number | null;
   total: number | null;
@@ -77,9 +79,19 @@ export interface CostPerAppRow {
   database: DatabaseDetail | null;
 }
 
+/** Days of the period each source measured; a missing day is not counted as zero. */
+export interface Coverage {
+  periodDays: number;
+  clusterDays: number;
+  databaseDays: number;
+  filesDays: number;
+}
+
 export interface CostPerAppTable {
   month: string;
   currency: string;
+  /** Absent from backends before the daily store. */
+  coverage?: Coverage;
   bill: number;
   rows: CostPerAppRow[];
   unassigned: {

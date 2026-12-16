@@ -399,7 +399,7 @@ describe('createRouter', () => {
         app: 'app-a',
         database: { server: 5, capacityShare: 0.25, avgActiveSessions: 0.5 },
       };
-      // The response cache stores under its own prefix.
+      // The response cache stores under its own prefix; a cost per app answer is not cached at all.
       const get = jest.fn(async (key: string) =>
         key === `cost-insights:${url}` ? JSON.stringify(fullBody) : undefined,
       );
@@ -410,21 +410,82 @@ describe('createRouter', () => {
           delete: jest.fn().mockResolvedValue(undefined),
         }),
       });
+      const costPerApp = fixtureSource();
 
       const app = await buildApp({
         permissions: denied(),
         userInfo: OWNER,
         cacheEnable: true,
         cache,
-        costPerApp: fixtureSource(),
+        costPerApp,
       });
 
       const response = await request(app).get(url);
 
       expect(response.status).toEqual(200);
-      expect(get).toHaveBeenCalledWith(`cost-insights:owner:${url}`);
+      expect(costPerApp.getReport).toHaveBeenCalledWith('2026-11');
+      expect(get).not.toHaveBeenCalled();
       expect(response.body.database).not.toHaveProperty('capacityShare');
       expect(response.body.database).not.toHaveProperty('avgActiveSessions');
+    });
+
+    it('does not serve a cost per app answer from the cache, while another /v1 route is still served from it', async () => {
+      const orgBody = {
+        id: 'org',
+        aggregation: [],
+        change: { ratio: 0, amount: 0 },
+      };
+      const get = jest.fn(async () => JSON.stringify(orgBody));
+      const cache = mockServices.cache.mock({
+        withOptions: jest.fn().mockReturnValue({
+          get,
+          set: jest.fn().mockResolvedValue(undefined),
+          delete: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+      const costPerApp = fixtureSource();
+      mockCostInsightsAwsService.getOrgDailyCost.mockClear();
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        cacheEnable: true,
+        cache,
+        costPerApp,
+      });
+
+      const perApp = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+      const org = await request(app).get('/v1/org/R2%2FP30D%2F2024-01-31');
+
+      expect(perApp.body.database).toMatchObject({ capacityShare: 0.25 });
+      expect(costPerApp.getReport).toHaveBeenCalledWith('2026-11');
+      expect(org.body).toEqual(orgBody);
+      expect(mockCostInsightsAwsService.getOrgDailyCost).not.toHaveBeenCalled();
+    });
+
+    it('does not serve a cost per app answer from the cache when the path is written in another case', async () => {
+      const get = jest.fn(async () => JSON.stringify({ stale: true }));
+      const cache = mockServices.cache.mock({
+        withOptions: jest.fn().mockReturnValue({
+          get,
+          set: jest.fn().mockResolvedValue(undefined),
+          delete: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        cacheEnable: true,
+        cache,
+        costPerApp,
+      });
+
+      const response = await request(app).get('/V1/Cost-Per-App?month=2026-11');
+
+      expect(response.body.stale).toBeUndefined();
+      expect(costPerApp.getReport).toHaveBeenCalledWith('2026-11');
     });
 
     it.each([

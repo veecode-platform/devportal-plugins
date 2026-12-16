@@ -40,6 +40,8 @@ export const costInsightsAwsPlugin = createBackendPlugin({
         permissionsRegistry: coreServices.permissionsRegistry,
         catalog: catalogServiceRef,
         userInfo: coreServices.userInfo,
+        database: coreServices.database,
+        scheduler: coreServices.scheduler,
       },
       async init({
         logger,
@@ -53,6 +55,8 @@ export const costInsightsAwsPlugin = createBackendPlugin({
         permissionsRegistry,
         catalog,
         userInfo,
+        database,
+        scheduler,
       }) {
         const pluginConfig = readCostInsightsAwsConfig(config);
 
@@ -61,6 +65,7 @@ export const costInsightsAwsPlugin = createBackendPlugin({
         const costPerApp = await createCostPerAppSourceFromConfig(
           pluginConfig,
           DefaultAwsCredentialsManager.fromConfig(config),
+          { database, scheduler, logger, cache },
         );
 
         httpRouter.use(

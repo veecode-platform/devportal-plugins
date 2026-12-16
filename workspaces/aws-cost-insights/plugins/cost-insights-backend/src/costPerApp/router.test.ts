@@ -420,3 +420,70 @@ describe('ownerRouteEntityRef', () => {
     ).toBeUndefined();
   });
 });
+
+describe('cost per app answers the coverage, and null for an unknown total', () => {
+  const partlyMeasured: CostPerAppSource = {
+    getReport: async () =>
+      buildCostPerApp({
+        ...fixtureInputs(),
+        coverage: {
+          periodDays: 30,
+          clusterDays: 20,
+          databaseDays: 18,
+          filesDays: 15,
+        },
+      }),
+  };
+  const withoutCluster: CostPerAppSource = {
+    getReport: async () =>
+      buildCostPerApp(
+        fixtureInputs({
+          clusterAvailable: false,
+          clusterDirect: {},
+          clusterWithIdle: {},
+        }),
+      ),
+  };
+
+  it('says how many days of the period each measured source covers, in the table and in the owner answer', async () => {
+    const table = await request(appWith(partlyMeasured)).get(
+      '/v1/cost-per-app?month=2026-11',
+    );
+    const owner = await request(appWith(partlyMeasured, CATALOG, 'owner')).get(
+      `${APP_A}?month=2026-11`,
+    );
+
+    const coverage = {
+      periodDays: 30,
+      clusterDays: 20,
+      databaseDays: 18,
+      filesDays: 15,
+    };
+    expect(table.body.coverage).toEqual(coverage);
+    expect(owner.body.coverage).toEqual(coverage);
+  });
+
+  it('answers null, not zero, for an app total and the not assigned total when they are unknown', async () => {
+    const owner = await request(appWith(withoutCluster, CATALOG, 'owner')).get(
+      `${APP_A}?month=2026-11`,
+    );
+    const table = await request(appWith(withoutCluster)).get(
+      '/v1/cost-per-app?month=2026-11',
+    );
+
+    expect(owner.body).toMatchObject({ total: null, databaseAndFiles: 7.5 });
+    expect(table.body.rows.map((row: { total: unknown }) => row.total)).toEqual(
+      [null, null],
+    );
+    expect(table.body.unassigned.total).toBeNull();
+  });
+
+  it('keeps the server share out of the top level and the database detail of the owner answer', async () => {
+    const owner = await request(appWith(fixtureSource, CATALOG, 'owner')).get(
+      `${APP_A}?month=2026-11`,
+    );
+
+    expect(owner.body).not.toHaveProperty('capacityShare');
+    expect(owner.body.database).not.toHaveProperty('capacityShare');
+  });
+});

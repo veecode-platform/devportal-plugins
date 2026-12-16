@@ -12,6 +12,7 @@ import {
   recentMonths,
 } from '../../api/CostPerAppClient';
 import {
+  CoverageNote,
   MonthSelect,
   OpenMonthChip,
   SectionError,
@@ -114,6 +115,11 @@ export const AppCostCard: FC<{ today?: Date }> = ({ today: todayOverride }) => {
                 previous.status === 'ok' ? previous.value.bill : null
               }
               previousLoading={previous.status === 'loading'}
+            />
+
+            <CoverageNote
+              coverage={table?.coverage}
+              style={{ marginBottom: 16 }}
             />
 
             {incomplete > 0 && (

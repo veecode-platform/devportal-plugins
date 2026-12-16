@@ -11,11 +11,13 @@ import { AppCostHero } from './AppCostHero';
 function costWith(
   databaseAndFiles: number | null,
   total: number | null,
+  coverage?: AppCost['coverage'],
 ): AppCost {
   return {
     app: 'app-a',
     month: '2026-11',
     currency: 'USD',
+    coverage,
     lines: [],
     databaseAndFiles,
     total,
@@ -41,6 +43,34 @@ describe('owner hero', () => {
     await renderHero(costWith(13.47, 26.55));
 
     expect(screen.getByText('50.7% of the total')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the cluster', { clusterDays: 26, databaseDays: 30, filesDays: 30 }],
+    ['the database', { clusterDays: 30, databaseDays: 15, filesDays: 30 }],
+    ['the files', { clusterDays: 30, databaseDays: 30, filesDays: 16 }],
+  ])(
+    'says how many days each source measured when only %s missed some',
+    async (_source, days) => {
+      await renderHero(costWith(13.47, 26.55, { periodDays: 30, ...days }));
+      expect(
+        screen.getByText(
+          `Days measured out of the 30 of the period: cluster ${days.clusterDays}, database ${days.databaseDays}, files ${days.filesDays}.`,
+        ),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it('shows no coverage note when every source measured every day', async () => {
+    await renderHero(
+      costWith(13.47, 26.55, {
+        periodDays: 30,
+        clusterDays: 30,
+        databaseDays: 30,
+        filesDays: 30,
+      }),
+    );
+    expect(screen.queryByText(/Days measured/)).not.toBeInTheDocument();
   });
 
   it('shows no share when the total is missing', async () => {

@@ -11,10 +11,74 @@
  * limitations under the License.
  */
 
+import { CacheService } from '@backstage/backend-plugin-api';
+import { CostInsightsAwsConfigCostPerApp } from '../config/types';
 import { toMicros } from './allocate';
 import { CostInputs } from './costPerApp';
+import { DayUsage } from './usageDays';
+import { UsageStore } from './usageStore';
 
 export const usd = toMicros;
+
+/** The cost per app config the tests share; a test overrides only what it reads. */
+export function costPerAppConfig(
+  overrides: Partial<CostInsightsAwsConfigCostPerApp> = {},
+): CostInsightsAwsConfigCostPerApp {
+  return {
+    opencostBaseUrl: 'http://opencost.example',
+    opencostLabelKey: 'app.kubernetes.io/part-of',
+    platformNamespaces: ['kong', 'keda', 'observability', 'kube-system'],
+    thanosBaseUrl: 'http://thanos.example',
+    environments: ['dev'],
+    volumeStorageClass: 'efs-apps',
+    databaseVcpus: 2,
+    databaseIdle: 'platform',
+    databaseMetricSelector: '',
+    sharedServices: ['Amazon Elastic Load Balancing'],
+    linkedAccountId: undefined,
+    ...overrides,
+  };
+}
+
+/**
+ * One closed day that OpenCost measured: app-a cost 1 dollar that day. Each
+ * test overrides the series it reads.
+ */
+export function dayUsage(
+  day: string,
+  overrides: Partial<DayUsage> = {},
+): DayUsage {
+  return {
+    day,
+    openCostDirect: { 'app-a-dev/app-a': 1 },
+    openCostWithIdle: { 'app-a-dev/app-a': 1 },
+    databaseByteHours: {},
+    databaseLoad: [],
+    volumeByteHours: {},
+    databaseMeasured: false,
+    volumesMeasured: false,
+    ...overrides,
+  };
+}
+
+/** A store in memory: getDays answers in day order, saveDay replaces the day it names. */
+export function memoryUsageStore(
+  initial: readonly DayUsage[] = [],
+): UsageStore & { saved(): DayUsage[] } {
+  const days = new Map(initial.map(usage => [usage.day, usage]));
+  const inDayOrder = (usages: Iterable<DayUsage>) =>
+    [...usages].sort((a, b) => a.day.localeCompare(b.day));
+  return {
+    getDays: async (from, toExclusive) =>
+      inDayOrder(days.values()).filter(
+        usage => usage.day >= from && usage.day < toExclusive,
+      ),
+    saveDay: async usage => {
+      days.set(usage.day, usage);
+    },
+    saved: () => inDayOrder(days.values()),
+  };
+}
 
 /**
  * Hand-computed month for two apps on a two-vCPU server that is saturated
@@ -27,6 +91,7 @@ export const usd = toMicros;
 export function fixtureInputs(overrides: Partial<CostInputs> = {}): CostInputs {
   return {
     billTotal: usd(100),
+    clusterAvailable: true,
     clusterDirect: { 'app-a': usd(10), 'app-b': usd(30) },
     clusterWithIdle: { 'app-a': usd(14), 'app-b': usd(42) },
     platformServices: usd(8),
@@ -49,6 +114,33 @@ export function fixtureInputs(overrides: Partial<CostInputs> = {}): CostInputs {
       weights: { 'app-a': 1, 'app-b': 3 },
     },
     sharedAws: usd(6),
+    coverage: {
+      periodDays: 30,
+      clusterDays: 30,
+      databaseDays: 30,
+      filesDays: 30,
+    },
     ...overrides,
   };
+}
+
+/**
+ * A CacheService that keeps its values as JSON, as the real cache does, so a
+ * value read back is a copy of the value written.
+ */
+export function memoryCache(entries = new Map<string, string>()): CacheService {
+  const cache: CacheService = {
+    get: async key => {
+      const stored = entries.get(key);
+      return stored === undefined ? undefined : JSON.parse(stored);
+    },
+    set: async (key, value) => {
+      entries.set(key, JSON.stringify(value));
+    },
+    delete: async key => {
+      entries.delete(key);
+    },
+    withOptions: () => cache,
+  };
+  return cache;
 }
