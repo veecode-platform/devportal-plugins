@@ -1,0 +1,89 @@
+# Proof 2 configuration: our two plugins plus Red Hat's Adoption Insights.
+# Adoption Insights keeps a route without a menu item, because Backstage only
+# renders its page (inside our Adoption tab) when its route is registered. The
+# one sidebar entry, Administration > Adoption Insights, comes from our plugin.
+plugins:
+  - package: ./dynamic-plugins-src/veecode-platform-backstage-plugin-platform-value-backend-dynamic
+    disabled: false
+    pluginConfig:
+      catalog:
+        locations:
+          - type: file
+            target: /opt/app-root/src/examples/entities/org.yaml
+            rules:
+              - allow: [Group, User]
+          - type: file
+            target: /opt/app-root/src/examples/templates/sandbox-environment.yaml
+            rules:
+              - allow: [Template]
+          - type: file
+            target: /opt/app-root/src/examples/templates/api-docs.yaml
+            rules:
+              - allow: [Template]
+      platformValue:
+        timeZone: America/Sao_Paulo
+        # Collect often so local runs show up within minutes; a portal in use
+        # collects once a day.
+        schedule:
+          frequency: { minutes: 2 }
+          timeout: { minutes: 5 }
+          initialDelay: { seconds: 20 }
+        timeSaved:
+          excludedGroups:
+            - group:default/platform-team
+  - package: ./dynamic-plugins-src/veecode-platform-backstage-plugin-platform-value
+    disabled: false
+    pluginConfig:
+      i18n:
+        locales: [en, pt]
+        defaultLocale: en
+      dynamicPlugins:
+        frontend:
+          veecode-platform.backstage-plugin-platform-value:
+            translationResources:
+              - importName: platformValueTranslations
+                ref: platformValueTranslationRef
+            dynamicRoutes:
+              - path: /adoption-insights
+                importName: PlatformValuePage
+                menuItem:
+                  icon: adoptionInsightsIcon
+                  text: Adoption Insights
+            menuItems:
+              adoption-insights:
+                parent: default.admin
+                icon: adoptionInsightsIcon
+  - package: oci://quay.io/veecode/red-hat-developer-hub-backstage-plugin-adoption-insights-backend!red-hat-developer-hub-backstage-plugin-adoption-insights-backend
+    disabled: false
+    pluginConfig:
+      app:
+        analytics:
+          adoptionInsights:
+            maxBufferSize: 20
+            flushInterval: 5000
+            debug: false
+            licensedUsers: 100
+  - package: oci://quay.io/veecode/red-hat-developer-hub-backstage-plugin-adoption-insights!red-hat-developer-hub-backstage-plugin-adoption-insights
+    disabled: false
+    pluginConfig:
+      dynamicPlugins:
+        frontend:
+          red-hat-developer-hub.backstage-plugin-adoption-insights:
+            translationResources:
+              - importName: adoptionInsightsTranslations
+                module: Alpha
+                ref: adoptionInsightsTranslationRef
+            appIcons:
+              - name: adoptionInsightsIcon
+                importName: AdoptionInsightsIcon
+            dynamicRoutes:
+              - path: /_embedded/adoption-insights
+                importName: AdoptionInsightsPage
+  - package: oci://quay.io/veecode/red-hat-developer-hub-backstage-plugin-analytics-module-adoption-insights!red-hat-developer-hub-backstage-plugin-analytics-module-adoption-insights
+    disabled: false
+    pluginConfig:
+      dynamicPlugins:
+        frontend:
+          red-hat-developer-hub.backstage-plugin-analytics-module-adoption-insights:
+            analyticsApiExtensions:
+              - importName: AdoptionInsightsAnalyticsApi

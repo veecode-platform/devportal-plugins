@@ -1,0 +1,59 @@
+import type { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
+import { ResponseError } from '@backstage/errors';
+import {
+  PLATFORM_VALUE_PLUGIN_ID,
+  type CollectionReport,
+  type ValueOverview,
+} from '@veecode-platform/backstage-plugin-platform-value-common';
+import type { PlatformValueApi } from './platformValueApi';
+
+export class PlatformValueClient implements PlatformValueApi {
+  private readonly discoveryApi: DiscoveryApi;
+  private readonly fetchApi: FetchApi;
+
+  constructor({
+    discoveryApi,
+    fetchApi,
+  }: {
+    discoveryApi: DiscoveryApi;
+    fetchApi: FetchApi;
+  }) {
+    this.discoveryApi = discoveryApi;
+    this.fetchApi = fetchApi;
+  }
+
+  getOverview(days: number): Promise<ValueOverview> {
+    return this.getJson<ValueOverview>(`/overview?${daysQuery(days)}`);
+  }
+
+  getCollection(): Promise<CollectionReport> {
+    return this.getJson<CollectionReport>('/collection');
+  }
+
+  async collectNow(): Promise<void> {
+    await this.send('/collect', { method: 'POST' });
+  }
+
+  private async getJson<T>(path: string): Promise<T> {
+    const response = await this.send(path);
+    // The backend answers with the shapes in the shared common package. This
+    // package declares no runtime schema library, so the body is trusted here.
+    const body: unknown = await response.json();
+    return body as T;
+  }
+
+  private async send(path: string, init?: RequestInit): Promise<Response> {
+    const baseUrl = await this.discoveryApi.getBaseUrl(
+      PLATFORM_VALUE_PLUGIN_ID,
+    );
+    const response = await this.fetchApi.fetch(`${baseUrl}${path}`, init);
+    if (!response.ok) {
+      throw await ResponseError.fromResponse(response);
+    }
+    return response;
+  }
+}
+
+function daysQuery(days: number): string {
+  return new URLSearchParams({ days: String(days) }).toString();
+}

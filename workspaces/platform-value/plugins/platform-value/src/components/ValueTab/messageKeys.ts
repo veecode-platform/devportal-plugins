@@ -1,0 +1,129 @@
+import type {
+  BuiltinMeasureId,
+  MeasureCategory,
+  MeasureDefinition,
+  PillarView,
+  SourceId,
+} from '@veecode-platform/backstage-plugin-platform-value-common';
+import type { ValueTranslate } from '../../translations';
+
+export const PILLAR_KEYS = {
+  'time-saved': {
+    title: 'pillars.timeSaved.title',
+    definition: 'pillars.timeSaved.definition',
+  },
+  'queue-avoided': {
+    title: 'pillars.queueAvoided.title',
+    definition: 'pillars.queueAvoided.definition',
+  },
+  'loss-avoided': {
+    title: 'pillars.lossAvoided.title',
+    definition: 'pillars.lossAvoided.definition',
+  },
+  adoption: {
+    title: 'pillars.adoption.title',
+    definition: 'pillars.adoption.definition',
+  },
+} as const satisfies Record<
+  MeasureCategory,
+  { title: string; definition: string }
+>;
+
+export const BUILTIN_MEASURE_KEYS = {
+  'time-saved': {
+    label: 'measures.timeSaved.label',
+    title: 'measures.timeSaved.title',
+    description: 'measures.timeSaved.description',
+  },
+  'template-runs': {
+    label: 'measures.templateRuns.label',
+    title: 'measures.templateRuns.title',
+    description: 'measures.templateRuns.description',
+  },
+  'run-duration': {
+    label: 'measures.runDuration.label',
+    title: 'measures.runDuration.title',
+    description: 'measures.runDuration.description',
+  },
+  'runs-without-estimate': {
+    label: 'measures.runsWithoutEstimate.label',
+    title: 'measures.runsWithoutEstimate.title',
+    description: 'measures.runsWithoutEstimate.description',
+  },
+  'template-users': {
+    label: 'measures.templateUsers.label',
+    title: 'measures.templateUsers.title',
+    description: 'measures.templateUsers.description',
+  },
+} as const satisfies Record<
+  BuiltinMeasureId,
+  { label: string; title: string; description: string }
+>;
+
+export const SOURCE_NAME_KEYS = {
+  scaffolder: 'sourceNames.scaffolder',
+  prometheus: 'sourceNames.prometheus',
+  loki: 'sourceNames.loki',
+} as const satisfies Record<SourceId, string>;
+
+export function measureLabel(
+  measure: MeasureDefinition,
+  t: ValueTranslate,
+): string {
+  return measure.origin === 'builtin'
+    ? t(BUILTIN_MEASURE_KEYS[measure.id].label)
+    : measure.title;
+}
+
+export function measureTitle(
+  measure: MeasureDefinition,
+  t: ValueTranslate,
+): string {
+  return measure.origin === 'builtin'
+    ? t(BUILTIN_MEASURE_KEYS[measure.id].title)
+    : measure.title;
+}
+
+export function measureDescription(
+  measure: MeasureDefinition,
+  t: ValueTranslate,
+): string | undefined {
+  if (measure.origin === 'builtin') {
+    return t(BUILTIN_MEASURE_KEYS[measure.id].description);
+  }
+  return measure.description;
+}
+
+export type NotConnectedPillar = Extract<
+  PillarView,
+  { state: 'not-connected' }
+>;
+
+export function notConnectedText(
+  pillar: NotConnectedPillar,
+  t: ValueTranslate,
+): string {
+  const unconfigured = pillar.measures.filter(
+    ({ period }) =>
+      period.reading.status === 'no-data' &&
+      period.reading.reason === 'source-not-configured',
+  );
+  const sources = [
+    ...new Set(
+      unconfigured.map(({ measure }) => t(SOURCE_NAME_KEYS[measure.source])),
+    ),
+  ];
+  if (sources.length > 0) {
+    return t('notConnected.sourceNotConfigured', {
+      sources: sources.join(' / '),
+    });
+  }
+  switch (pillar.pillar) {
+    case 'loss-avoided':
+      return t('notConnected.noMeasureLossAvoided');
+    case 'adoption':
+      return t('notConnected.noMeasureAdoption');
+    default:
+      return t('notConnected.noMeasureOther');
+  }
+}

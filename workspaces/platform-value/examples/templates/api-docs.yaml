@@ -1,0 +1,23 @@
+# Example template without an estimate: its runs are listed but add no hours.
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: publish-api-docs
+  title: Publish API docs
+  description: Example template without a time saved estimate.
+spec:
+  owner: group:default/platform-team
+  type: documentation
+  parameters:
+    - title: API
+      properties:
+        api:
+          title: API name
+          type: string
+          default: orders
+  steps:
+    - id: publish
+      name: Publish
+      action: debug:log
+      input:
+        message: Publishing the docs of ${{ parameters.api }}
