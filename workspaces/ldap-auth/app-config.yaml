@@ -1,4 +1,10 @@
 app:
+  extensions:
+    - app/routes:
+        config:
+          redirects:
+            - from: /
+              to: /catalog
   title: Scaffolded Backstage App
   baseUrl: http://localhost:3000
 

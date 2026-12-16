@@ -47,6 +47,7 @@ This plugin works in conjunction with:
     - [Basic Setup](#basic-setup)
     - [Customization Options](#customization-options)
     - [Custom Children](#custom-children)
+  - [New frontend system (NFS)](#new-frontend-system-nfs)
   - [Backend Configuration](#backend-configuration)
   - [Migration from Original Plugin](#migration-from-original-plugin)
   - [Support \& Contributing](#support--contributing)
@@ -151,6 +152,20 @@ const app = createApp({
   },
 });
 ```
+
+## New frontend system (NFS)
+
+The package root has a default export: a module of the `app` plugin that replaces the
+sign-in page of the app (`sign-in-page:app`) with the LDAP form. It uses the auth provider
+`ldap` and needs no `app-config` for the frontend.
+
+Enable a single plugin that replaces the sign-in page. Red Hat's `app-auth` plugin replaces
+the same one; with both enabled, the last one loaded wins. Do not add a second sign-in page
+under another name and turn one off: Backstage 1.54 may then open the portal without asking
+for a login.
+
+To set labels, help texts, or children, build your own `SignInPageBlueprint` extension
+with the exported `LdapAuthFrontendPage`.
 
 ## Backend Configuration
 

@@ -1,64 +1,34 @@
-/*
- * Copyright 2023 The Backstage Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
 import { defineConfig } from '@playwright/test';
-import { generateProjects } from '@backstage/e2e-test-utils/playwright';
 
-/**
- * See https://playwright.dev/docs/test-configuration.
- */
+const baseConfig = `${__dirname}/app-config.yaml`;
+
 export default defineConfig({
-  timeout: 60_000,
-
-  expect: {
-    timeout: 5_000,
-  },
-
-  // Start the app and backend unless PLAYWRIGHT_URL targets an existing portal.
+  timeout: 5 * 60 * 1000, // a primeira página espera a compilação do servidor de desenvolvimento
+  expect: { timeout: 15_000 },
   webServer: process.env.PLAYWRIGHT_URL
     ? []
-    : [
-        {
-          command: 'yarn start app',
-          port: 3000,
-          reuseExistingServer: true,
-          timeout: 60_000,
-        },
-        {
-          command: 'yarn start backend',
-          port: 7007,
-          reuseExistingServer: true,
-          timeout: 60_000,
-        },
-      ],
-
-  forbidOnly: !!process.env.CI,
-
-  retries: process.env.CI ? 2 : 0,
-
-  reporter: [['html', { open: 'never', outputFolder: 'e2e-test-report' }]],
-
+    : {
+        // só o app: o backend precisa de um servidor LDAP, e o teste simula as respostas dele
+        command: `yarn backstage-cli repo start packages/app --config ${baseConfig}`,
+        // o front-end de desenvolvimento é o último a ficar pronto; o teste espera o backend pela própria tela
+        url: 'http://localhost:3000',
+        timeout: 300_000,
+        reuseExistingServer: false,
+        cwd: __dirname,
+      },
+  retries: 0,
+  workers: 1,
+  reporter: [
+    ['list'],
+    ['html', { open: 'never', outputFolder: 'e2e-test-report' }],
+  ],
   use: {
-    actionTimeout: 0,
     baseURL: process.env.PLAYWRIGHT_URL ?? 'http://localhost:3000',
-    screenshot: 'only-on-failure',
-    trace: 'on-first-retry',
+    screenshot: 'on',
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: 1,
   },
-
   outputDir: 'node_modules/.cache/e2e-test-results',
-
-  projects: generateProjects(), // Find all packages with e2e-test folders
+  testDir: 'e2e-tests',
+  testMatch: '**/*.spec.ts',
 });
