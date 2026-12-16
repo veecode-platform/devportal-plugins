@@ -21,6 +21,8 @@ ClassNameGenerator.configure(componentName => {
     : `v5-${componentName}`;
 });
 
+export { default, veecodeGlobalHeaderTranslationsModule } from './nfs';
+
 export * from './plugin';
 
 export * from './alpha';

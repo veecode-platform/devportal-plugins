@@ -26,7 +26,7 @@ import { configApiRef, useApi } from '@backstage/core-plugin-api';
 // import DefaultLogo from './DefaultLogo';
 import DefaultLogo from './DefaultVeeCodeLogo';
 import Box from '@mui/material/Box';
-import { useThemeCurrent } from '@veecode-platform/plugin-veecode-global-header/src/hooks';
+import { useThemeCurrent } from '../../hooks/useThemeCurrent';
 
 const LogoRender = ({
   base64Logo,

@@ -64,6 +64,27 @@ There are several extension points available to customize the global header. You
 
 TODO: add example of one dynamic configuration with all custom mount points.
 
+## New frontend system (NFS)
+
+The package root has a default export with a module for the `global-header` plugin of
+`@red-hat-developer-hub/backstage-plugin-global-header`, which must be installed and draws the
+header. The module replaces the item `gh-component:global-header/company-logo` (VeeCode logo when
+`app.branding.fullLogo` is not set) and adds `gh-component:global-header/toggle-theme`. All other
+items come from the Red Hat plugin, and menu links are configured there. The mount points above
+only apply to the old frontend system.
+
+Both items accept `priority` in `app.extensions`, and can be turned off:
+
+```yaml
+app:
+  extensions:
+    - gh-component:global-header/toggle-theme:
+        config:
+          priority: 75
+```
+
+The named export `veecodeGlobalHeaderTranslationsModule` carries the translations of the theme button.
+
 ## Sending notifications
 
 You need to send notifications to the DevPortal backend in order to show them in the global header. The Backstage hosting app configured in this repository exposes the backend APIs directly with a plain text token for simplicity.
