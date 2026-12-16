@@ -299,12 +299,14 @@ describe('DatabaseStore', () => {
       completedAt: '2026-12-10T10:30:00.000Z',
       estimateHours: 45,
       estimateSource: 'template annotation',
+      excluded: false,
     });
     expect(known.get('pending')).toEqual({
       status: 'processing',
       completedAt: undefined,
       estimateHours: 2,
       estimateSource: 'snapshot owner',
+      excluded: false,
     });
     expect(
       (await store.getRuns(period)).find(r => r.taskId === 'pending'),
@@ -313,6 +315,25 @@ describe('DatabaseStore', () => {
       estimateSource: 'snapshot owner',
       counting: { counted: false, reason: 'not-completed' },
     });
+  });
+
+  it('tells the collector which stored runs were excluded', async () => {
+    const store = await createStore();
+    await store.upsertRuns(
+      [
+        run({
+          taskId: 'by-team',
+          counting: { counted: false, reason: 'excluded-user' },
+        }),
+        run({ taskId: 'by-area' }),
+      ],
+      '2026-12-15T00:00:00.000Z',
+    );
+
+    const known = await store.getKnownRuns(period);
+
+    expect(known.get('by-team')?.excluded).toBe(true);
+    expect(known.get('by-area')?.excluded).toBe(false);
   });
 
   it('keeps the reading a newer collection stored when an older collection writes its day', async () => {

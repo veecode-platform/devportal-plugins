@@ -235,6 +235,45 @@ describe('readPlatformValueConfig', () => {
     },
   );
 
+  it('accepts a measure that writes $excludedOwners as a quoted value when someone is excluded', () => {
+    const query = 'count(a{owner!~"$excludedOwners"})';
+    const config = read({
+      timeSaved: { excludedGroups: ['platform-team'] },
+      measures: [measure('business-people', { query })],
+    });
+
+    expect(config.measures[0].query).toBe(query);
+  });
+
+  it('rejects $excludedOwners outside a whole quoted value', () => {
+    expect(() =>
+      read({
+        timeSaved: { excludedGroups: ['platform-team'] },
+        measures: [
+          measure('business-people', {
+            query: 'count(a{owner!~"$excludedOwners|ana"})',
+          }),
+        ],
+      }),
+    ).toThrow(
+      'platformValue.measures[0].query must write $excludedOwners as a whole quoted value',
+    );
+  });
+
+  it('rejects $excludedOwners when no user or group is excluded', () => {
+    expect(() =>
+      read({
+        measures: [
+          measure('business-people', {
+            query: 'count(a{owner!~"$excludedOwners"})',
+          }),
+        ],
+      }),
+    ).toThrow(
+      "platformValue.measures 'business-people' uses $excludedOwners, but platformValue.timeSaved has no excludedUsers or excludedGroups",
+    );
+  });
+
   it('rejects two measures that share an id', () => {
     const duplicate = measure('dup');
     expect(() => read({ measures: [duplicate, duplicate] })).toThrow(

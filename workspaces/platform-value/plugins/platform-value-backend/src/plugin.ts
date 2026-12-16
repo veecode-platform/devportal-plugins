@@ -5,6 +5,7 @@ import {
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { platformValuePermissions } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { readPlatformValueConfig } from './config';
+import { CatalogExcludedUsers } from './collectors/ExcludedUsersResolver';
 import { HttpQueryCollector } from './collectors/HttpQueryCollector';
 import { ScaffolderRunCollector } from './collectors/ScaffolderRunCollector';
 import { createRouter } from './router';
@@ -64,13 +65,17 @@ export const platformValuePlugin = createBackendPlugin({
             catalog,
             logger,
             timeZone: config.timeZone,
-            excludedUsers: config.excludedUsers,
-            excludedGroups: config.excludedGroups,
           }),
           queryCollector: new HttpQueryCollector({
             sources: config.sources,
             timeZone: config.timeZone,
             logger,
+          }),
+          excludedUsers: new CatalogExcludedUsers({
+            auth,
+            catalog,
+            excludedUsers: config.excludedUsers,
+            excludedGroups: config.excludedGroups,
           }),
           logger,
           trigger: () => scheduler.triggerTask(COLLECT_TASK_ID),

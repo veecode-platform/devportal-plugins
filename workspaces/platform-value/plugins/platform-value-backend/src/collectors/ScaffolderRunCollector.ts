@@ -5,7 +5,7 @@ import {
   LoggerService,
 } from '@backstage/backend-plugin-api';
 import { CatalogService } from '@backstage/plugin-catalog-node';
-import { Entity, stringifyEntityRef } from '@backstage/catalog-model';
+import { Entity } from '@backstage/catalog-model';
 import {
   Period,
   TIME_SAVED_ANNOTATION,
@@ -35,7 +35,6 @@ const TEMPLATE_FIELDS = [
   'metadata.title',
   'metadata.annotations',
 ];
-const USER_FIELDS = ['kind', 'metadata.namespace', 'metadata.name'];
 
 const templateMetadataSchema = z.object({
   name: z.string().optional(),
@@ -82,10 +81,6 @@ export interface ScaffolderRunCollectorOptions {
   logger: LoggerService;
   /** IANA time zone that decides the day a run belongs to. */
   timeZone: string;
-  /** Entity refs whose runs never count. */
-  excludedUsers: string[];
-  /** Entity refs of groups; the members of these groups never count. */
-  excludedGroups: string[];
   fetchFn?: typeof fetch;
 }
 
@@ -101,6 +96,7 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
   async collect(
     period: Period,
     known: ReadonlyMap<string, KnownRun>,
+    excludedUsers: ReadonlySet<string>,
     signal: AbortSignal,
   ): Promise<CollectedRun[]> {
     const { auth, discovery, timeZone } = this.options;
@@ -110,7 +106,6 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
       targetPluginId: SCAFFOLDER_ID,
     });
     const base = await discovery.getBaseUrl(SCAFFOLDER_ID);
-    const excludedUsers = await this.excludedUserRefs(credentials, signal);
 
     const dated = (await this.listTasks(base, token, period, signal))
       .map(task => ({ task, day: dayInZone(task.createdAt, timeZone) }))
@@ -257,32 +252,6 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
       );
       return undefined;
     }
-  }
-
-  private async excludedUserRefs(
-    credentials: BackstageCredentials,
-    signal: AbortSignal,
-  ): Promise<Set<string>> {
-    const { catalog, excludedUsers, excludedGroups } = this.options;
-    const members = await Promise.all(
-      excludedGroups.map(async groupRef => {
-        const { items } = await raceRequest(
-          catalog.getEntities(
-            {
-              filter: { kind: 'User', 'relations.memberof': groupRef },
-              fields: USER_FIELDS,
-            },
-            { credentials },
-          ),
-          signal,
-        );
-        return items.map(user => stringifyEntityRef(user));
-      }),
-    );
-    signal.throwIfAborted();
-    return new Set(
-      [...excludedUsers, ...members.flat()].map(ref => ref.toLowerCase()),
-    );
   }
 
   private async fetchTemplates(

@@ -17,16 +17,17 @@ import {
   ConfiguredMeasure,
   PlatformValueConfig,
 } from '../config';
+import { ExcludedUsersResolver } from '../collectors/ExcludedUsersResolver';
 import {
   CollectedRun,
   DailyQueryCollector,
   DailyReading,
   KnownRun,
-  QueryMeasure,
   TemplateRunCollector,
 } from '../collectors/types';
 import { isExcluded } from '../domain/builtins';
 import { countRun } from '../domain/counting';
+import { usesExcludedOwners, withExcludedOwners } from '../domain/ownerFilter';
 import { daysCoveredBy, latestInterval } from '../domain/coverage';
 import {
   compare,
@@ -57,11 +58,19 @@ const SOURCE_IDS: readonly SourceId[] = ['scaffolder', 'prometheus', 'loki'];
 
 const NEVER_ABORTED = new AbortController().signal;
 
+const NOBODY: ReadonlySet<string> = new Set();
+
+/** The excluded users read once per collection, or why they could not be. */
+type Exclusions =
+  | { ok: true; users: ReadonlySet<string> }
+  | { ok: false; error: string };
+
 export interface PlatformValueServiceOptions {
   store: DatabaseStore;
   config: PlatformValueConfig;
   runCollector: TemplateRunCollector;
   queryCollector: DailyQueryCollector;
+  excludedUsers: ExcludedUsersResolver;
   logger: LoggerService;
   /** Starts a collection now, outside the schedule. */
   trigger: () => Promise<void>;
@@ -80,6 +89,7 @@ export class PlatformValueService {
   readonly #config: PlatformValueConfig;
   readonly #runCollector: TemplateRunCollector;
   readonly #queryCollector: DailyQueryCollector;
+  readonly #excludedUsers: ExcludedUsersResolver;
   readonly #logger: LoggerService;
   readonly #trigger: () => Promise<void>;
   readonly #now: () => Date;
@@ -89,6 +99,7 @@ export class PlatformValueService {
     this.#config = options.config;
     this.#runCollector = options.runCollector;
     this.#queryCollector = options.queryCollector;
+    this.#excludedUsers = options.excludedUsers;
     this.#logger = options.logger;
     this.#trigger = options.trigger;
     this.#now = options.now ?? (() => new Date());
@@ -102,8 +113,22 @@ export class PlatformValueService {
     const now = this.#now();
     const today = dayInZone(now, this.#config.timeZone);
     const at = now.toISOString();
-    await this.#collectRuns(today, at, signal);
-    await this.#collectReadings(today, at, signal);
+    const exclusions = await this.#exclusions(signal);
+    await this.#collectRuns(today, at, exclusions, signal);
+    await this.#collectReadings(today, at, exclusions, signal);
+  }
+
+  /** Reads the excluded users once, so every pillar excludes the same people. */
+  async #exclusions(signal: AbortSignal): Promise<Exclusions> {
+    try {
+      return { ok: true, users: await this.#excludedUsers.resolve(signal) };
+    } catch (error) {
+      const message = `reading the excluded users failed: ${errorMessage(
+        error,
+      )}`;
+      this.#logger.error(`Collecting: ${message}`);
+      return { ok: false, error: message };
+    }
   }
 
   async triggerCollection(): Promise<void> {
@@ -288,12 +313,26 @@ export class PlatformValueService {
   async #collectRuns(
     today: string,
     at: string,
+    exclusions: Exclusions,
     signal: AbortSignal,
   ): Promise<void> {
+    if (!exclusions.ok) {
+      await this.#record(
+        'scaffolder',
+        { ok: false, error: exclusions.error },
+        at,
+      );
+      return;
+    }
     const backfill = periodEnding(today, this.#config.backfillDays);
     try {
       const known = await this.#store.getKnownRuns(backfill);
-      const runs = await this.#runCollector.collect(backfill, known, signal);
+      const runs = await this.#runCollector.collect(
+        backfill,
+        known,
+        exclusions.users,
+        signal,
+      );
       signal.throwIfAborted();
       await this.#store.upsertRuns(
         runs.map(run => settle(run, known.get(run.taskId))),
@@ -315,6 +354,7 @@ export class PlatformValueService {
   async #collectReadings(
     today: string,
     at: string,
+    exclusions: Exclusions,
     signal: AbortSignal,
   ): Promise<void> {
     const coveredFrom = periodEnding(today, this.#config.backfillDays).from;
@@ -323,7 +363,13 @@ export class PlatformValueService {
       if (!this.#isConfigured(measure.source)) {
         continue;
       }
-      const failure = await this.#collectMeasure(measure, today, at, signal);
+      const failure = await this.#collectMeasure(
+        measure,
+        today,
+        at,
+        exclusions,
+        signal,
+      );
       if (failure !== undefined && !failures.has(measure.source)) {
         failures.set(measure.source, failure);
       }
@@ -351,12 +397,14 @@ export class PlatformValueService {
     measure: ConfiguredMeasure,
     today: string,
     at: string,
+    exclusions: Exclusions,
     signal: AbortSignal,
   ): Promise<string | undefined> {
     try {
+      const query = resolvedQuery(measure.query, exclusions);
       const { days, okDays } = await this.#daysToRead(measure.id, today);
       const readings = await this.#queryCollector.readDays(
-        toQueryMeasure(measure),
+        { id: measure.id, source: measure.source, query },
         days,
         signal,
       );
@@ -417,8 +465,10 @@ export class PlatformValueService {
 
 /**
  * A stored estimate stands once the run has one. Until then the collected
- * estimate is taken, so a run stored without one can be filled. An exclusion
- * decided by the collector stands.
+ * estimate is taken, so a run stored without one can be filled. Whether the
+ * run is excluded is decided the first time it is stored as completed, by the
+ * excluded users of that collection, and stands: a later change to the
+ * excluded groups does not rewrite runs already counted.
  */
 function settle(run: CollectedRun, known: KnownRun | undefined): CollectedRun {
   const estimate =
@@ -431,16 +481,15 @@ function settle(run: CollectedRun, known: KnownRun | undefined): CollectedRun {
           estimateHours: run.estimateHours,
           estimateSource: run.estimateSource,
         };
-  if (isExcluded(run)) {
-    return { ...run, ...estimate };
-  }
+  const excluded =
+    known?.status === 'completed' ? known.excluded : isExcluded(run);
   return {
     ...run,
     ...estimate,
     counting: countRun(
       { status: run.status, createdBy: run.createdBy },
       estimate.estimateHours,
-      new Set(),
+      excluded ? new Set([run.createdBy.toLowerCase()]) : NOBODY,
     ),
   };
 }
@@ -456,8 +505,15 @@ function measureNamed(
   return measure;
 }
 
-function toQueryMeasure(measure: ConfiguredMeasure): QueryMeasure {
-  return { id: measure.id, source: measure.source, query: measure.query };
+/** The query with the excluded owners written in, when it asks for them. */
+function resolvedQuery(query: string, exclusions: Exclusions): string {
+  if (!usesExcludedOwners(query)) {
+    return query;
+  }
+  if (!exclusions.ok) {
+    throw new Error(exclusions.error);
+  }
+  return withExcludedOwners(query, exclusions.users);
 }
 
 function firstFailure(readings: DailyReading[]): string | undefined {

@@ -52,6 +52,7 @@ const knownRunRow = z.object({
   completed_at: z.string().nullable(),
   estimate_hours: z.number().nullable(),
   estimate_source: z.string().nullable(),
+  not_counted_reason: z.string().nullable(),
 });
 
 const readingRow = z.object({
@@ -284,6 +285,7 @@ export class DatabaseStore {
             'completed_at',
             'estimate_hours',
             'estimate_source',
+            'not_counted_reason',
           )
           .whereBetween('day', [period.from, period.to]),
       );
@@ -295,6 +297,7 @@ export class DatabaseStore {
           completedAt: row.completed_at ?? undefined,
           estimateHours: row.estimate_hours ?? undefined,
           estimateSource: row.estimate_source ?? undefined,
+          excluded: row.not_counted_reason === 'excluded-user',
         },
       ]),
     );

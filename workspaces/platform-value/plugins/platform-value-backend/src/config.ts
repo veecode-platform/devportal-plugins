@@ -10,6 +10,11 @@ import {
 } from '@backstage/catalog-model';
 import { InputError } from '@backstage/errors';
 import {
+  EXCLUDED_OWNERS,
+  quotesExcludedOwners,
+  usesExcludedOwners,
+} from './domain/ownerFilter';
+import {
   BUILTIN_MEASURE_IDS,
   BuiltinMeasureDefinition,
   ConfiguredMeasureDefinition,
@@ -95,22 +100,34 @@ export function readPlatformValueConfig(
   };
   const measures = readMeasures(root);
   const schedule = readSchedule(root);
+  const excludedUsers = readEntityRefs(
+    root,
+    'platformValue.timeSaved.excludedUsers',
+    'user',
+  );
+  const excludedGroups = readEntityRefs(
+    root,
+    'platformValue.timeSaved.excludedGroups',
+    'group',
+  );
+  const asking = measures.find(measure => usesExcludedOwners(measure.query));
+  if (
+    asking !== undefined &&
+    excludedUsers.length === 0 &&
+    excludedGroups.length === 0
+  ) {
+    throw new InputError(
+      `platformValue.measures '${asking.id}' uses ${EXCLUDED_OWNERS}, but platformValue.timeSaved has no excludedUsers or excludedGroups`,
+    );
+  }
 
   return {
     timeZone,
     lookbackDays: readPositiveInteger(root, 'platformValue.lookbackDays', 7),
     backfillDays: readPositiveInteger(root, 'platformValue.backfillDays', 90),
     schedule,
-    excludedUsers: readEntityRefs(
-      root,
-      'platformValue.timeSaved.excludedUsers',
-      'user',
-    ),
-    excludedGroups: readEntityRefs(
-      root,
-      'platformValue.timeSaved.excludedGroups',
-      'group',
-    ),
+    excludedUsers,
+    excludedGroups,
     sources,
     measures,
     pillars: readPillars(root, measures),
@@ -255,6 +272,12 @@ function readMeasures(root: RootConfigService): ConfiguredMeasure[] {
       throw new InputError(`${at}.id '${id}' is used by more than one measure`);
     }
     seen.add(id);
+    const query = entry.getString('query');
+    if (!quotesExcludedOwners(query)) {
+      throw new InputError(
+        `${at}.query must write ${EXCLUDED_OWNERS} as a whole quoted value, such as owner!~"${EXCLUDED_OWNERS}"`,
+      );
+    }
 
     return {
       origin: 'configured',
@@ -278,7 +301,7 @@ function readMeasures(root: RootConfigService): ConfiguredMeasure[] {
         CONFIGURABLE_AGGREGATIONS,
         `${at}.aggregation`,
       ),
-      query: entry.getString('query'),
+      query,
     };
   });
 }

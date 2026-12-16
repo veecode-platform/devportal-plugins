@@ -27,13 +27,19 @@ export interface KnownRun {
   /** The estimate stored with the run; a later annotation change does not rewrite it. */
   estimateHours?: number;
   estimateSource?: string;
+  /** Whether the run was stored as started by an excluded user. */
+  excluded: boolean;
 }
 
 export interface TemplateRunCollector {
-  /** Runs created on the days of `period`. Throws once `signal` aborts. */
+  /**
+   * Runs created on the days of `period`; runs started by `excludedUsers`
+   * (lowercase entity refs) do not count. Throws once `signal` aborts.
+   */
   collect(
     period: Period,
     known: ReadonlyMap<string, KnownRun>,
+    excludedUsers: ReadonlySet<string>,
     signal: AbortSignal,
   ): Promise<CollectedRun[]>;
 }

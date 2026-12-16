@@ -9,7 +9,7 @@ The scheduled task `platform-value:collect` runs once an hour by default, and th
 - **Template runs** come from the scaffolder. Each collection reads the last `backfillDays` days. Each run keeps its creator, status, duration, and the estimate that its template declares.
 - **Query measures** come from a Prometheus-compatible API or from Loki. Each measure is one query that returns one number, evaluated at the end of each day. Each collection recomputes the last `lookbackDays` days, and also reads each day of the backfill window that has no data yet or whose last read failed. A re-read that fails or finds no data keeps the ok reading already stored for its day.
 
-A run adds time saved when it completed, its creator is not excluded, and its template has a valid estimate. The first collection stores the estimate of a run, or the lack of one, whether or not the run counts yet. A later change to the template does not change a stored estimate. A run stored without one takes the template's current estimate on the first later collection in which the template has one, and its source then ends with `(preenchida depois, pela estimativa atual do template)`.
+A run adds time saved when it completed, its creator is not excluded, and its template has a valid estimate. Whether a run is excluded is decided the first time it is stored as completed and stays, so a later change to the excluded groups does not rewrite runs already counted. The first collection stores the estimate of a run, or the lack of one, whether or not the run counts yet. A later change to the template does not change a stored estimate. A run stored without one takes the template's current estimate on the first later collection in which the template has one, and its source then ends with `(preenchida depois, pela estimativa atual do template)`.
 
 A value that could not be collected is reported as `no-data` or `error`. It is never reported as zero.
 
@@ -63,6 +63,16 @@ An `id` must not be blank. It must be unique among the configured measures, and 
 A measure whose `source` is not configured reports `no-data` with the reason code `source-not-configured`.
 
 Excluded refs are stored in full. A short ref takes the kind and the namespace `default`: `alice` in `excludedUsers` is `user:default/alice`. A ref of the wrong kind, such as `component:x` in `excludedGroups`, stops the plugin from starting.
+
+Each collection reads the members of `excludedGroups` from the catalog once and gives the same set to the template runs and to the query measures. A group without members fails the collection, so a renamed group cannot stop excluding anyone without a sign. When the catalog cannot be read, the scaffolder source and every query measure that uses `$excludedOwners` record the error for that collection; the other measures are still read.
+
+A query measure excludes the same people by writing `"$excludedOwners"` as a quoted value of a label matcher:
+
+```yaml
+query: sum(kube_namespace_labels{label_platform_vtgdev_net_owner!~"$excludedOwners"})
+```
+
+The plugin replaces it with `(?i)` followed by the names of the excluded users joined by `|`. The name is the part of the entity ref after the last slash, so `user:default/f_heber` matches the owner `F_Heber`. Startup fails when the placeholder is not a whole quoted value, or when a measure uses it and nobody is excluded. The past is not re-read when the groups change: like any query change, the new set applies to the days the next collections read, which are the last `lookbackDays` days and the days still without data.
 
 Header values are marked secret in the config schema, so Backstage redacts them.
 

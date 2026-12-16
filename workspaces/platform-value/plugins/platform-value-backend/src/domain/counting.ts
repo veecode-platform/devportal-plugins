@@ -9,7 +9,7 @@ export const TERMINAL_RUN_STATUSES: readonly string[] = [
 
 /**
  * A run adds time saved only when it completed, someone outside the excluded
- * set started it, and its template carries an estimate.
+ * set (lowercase entity refs) started it, and its template carries an estimate.
  */
 export function countRun(
   run: { status: string; createdBy: string },
@@ -19,7 +19,7 @@ export function countRun(
   if (run.status !== 'completed') {
     return { counted: false, reason: 'not-completed' };
   }
-  if (excludedUsers.has(run.createdBy)) {
+  if (excludedUsers.has(run.createdBy.toLowerCase())) {
     return { counted: false, reason: 'excluded-user' };
   }
   if (estimateHours === undefined) {
