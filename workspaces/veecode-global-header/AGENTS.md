@@ -2,7 +2,7 @@
 
 ## Commands
 
-Run commands from `workspaces/global-header/`.
+Run commands from `workspaces/veecode-global-header/`.
 
 - `yarn install`, `yarn start`, `yarn tsc:full`, `yarn build:all`, `yarn test:all`, `yarn test:e2e`, `yarn lint:all`, and `yarn prettier:check` are the workspace gates.
 - Product package commands are available under `plugins/veecode-global-header`.
