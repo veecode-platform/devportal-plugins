@@ -204,3 +204,10 @@ object of a step, which is why the field uses the browser's own form validation.
 ## License
 
 Apache-2.0
+
+## New frontend system (NFS)
+
+The package root has a default export with the plugin `scaffolder-field-catalog-prefill`.
+It registers the field `CatalogEntityPrefill` in the scaffolder; templates do not change.
+The named export `catalogEntityPrefillTranslationsModule` carries the translations. No
+`app-config` is needed.

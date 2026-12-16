@@ -1,4 +1,7 @@
-import { AnyApiFactory, createApiFactory } from '@backstage/core-plugin-api';
+import {
+  ApiBlueprint,
+  createFrontendModule,
+} from '@backstage/frontend-plugin-api';
 import { stringifyEntityRef } from '@backstage/catalog-model';
 import { InMemoryCatalogClient } from '@backstage/catalog-client/testUtils';
 import {
@@ -50,28 +53,48 @@ class FixtureScaffolderApi {
   }
 }
 
-export const apis: AnyApiFactory[] = [
-  createApiFactory({
-    api: catalogApiRef,
-    deps: {},
-    factory: () =>
-      new FixtureCatalogClient({
-        entities: [...skillEntities, templateEntity],
-      }),
-  }),
-  createApiFactory({
-    api: entityPresentationApiRef,
-    deps: {},
-    factory: () => ({
-      forEntity: (entityOrRef, context) => {
-        const snapshot = defaultEntityPresentation(entityOrRef, context);
-        return { snapshot, promise: Promise.resolve(snapshot) };
-      },
+// Cada módulo substitui a API do plugin dono dela, com o mesmo nome de extensão.
+export const catalogFixturesModule = createFrontendModule({
+  pluginId: 'catalog',
+  extensions: [
+    ApiBlueprint.make({
+      params: defineParams =>
+        defineParams({
+          api: catalogApiRef,
+          deps: {},
+          factory: () =>
+            new FixtureCatalogClient({
+              entities: [...skillEntities, templateEntity],
+            }),
+        }),
     }),
-  }),
-  createApiFactory({
-    api: scaffolderApiRef,
-    deps: {},
-    factory: () => new FixtureScaffolderApi() as unknown as ScaffolderApi,
-  }),
-];
+    ApiBlueprint.make({
+      name: 'entity-presentation',
+      params: defineParams =>
+        defineParams({
+          api: entityPresentationApiRef,
+          deps: {},
+          factory: () => ({
+            forEntity: (entityOrRef, context) => {
+              const snapshot = defaultEntityPresentation(entityOrRef, context);
+              return { snapshot, promise: Promise.resolve(snapshot) };
+            },
+          }),
+        }),
+    }),
+  ],
+});
+
+export const scaffolderFixturesModule = createFrontendModule({
+  pluginId: 'scaffolder',
+  extensions: [
+    ApiBlueprint.make({
+      params: defineParams =>
+        defineParams({
+          api: scaffolderApiRef,
+          deps: {},
+          factory: () => new FixtureScaffolderApi() as unknown as ScaffolderApi,
+        }),
+    }),
+  ],
+});

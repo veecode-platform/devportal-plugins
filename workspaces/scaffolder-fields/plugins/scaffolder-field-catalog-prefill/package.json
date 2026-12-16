@@ -30,6 +30,8 @@
   "dependencies": {
     "@backstage/catalog-model": "^1.10.0",
     "@backstage/core-plugin-api": "^1.12.9",
+    "@backstage/frontend-plugin-api": "^0.18.0",
+    "@backstage/plugin-app-react": "^0.2.6",
     "@backstage/plugin-catalog-react": "^3.2.2",
     "@backstage/plugin-scaffolder": "^1.38.2",
     "@backstage/plugin-scaffolder-react": "^2.0.3"

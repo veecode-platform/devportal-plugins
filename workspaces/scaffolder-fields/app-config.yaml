@@ -1,6 +1,15 @@
 app:
   title: ScaffolderFields plugin development
   baseUrl: http://localhost:3000
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, pt-BR]
+    - app/routes:
+        config:
+          redirects:
+            - from: /
+              to: /create
 
 organization:
   name: VeeCode

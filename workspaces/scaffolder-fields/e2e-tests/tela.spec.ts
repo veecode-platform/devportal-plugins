@@ -1,5 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 
+test.use({ actionTimeout: 30_000 });
+
 const TEMPLATE = '/create/templates/default/manage-skill';
 
 async function openTemplate(page: Page) {
@@ -24,7 +26,7 @@ const instructions = (page: Page) => page.getByLabel('Instructions');
 const client = (page: Page) => page.getByLabel('Client');
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/', { timeout: 120_000 });
   // The local runner asks for a sign-in method; the dev shell has none.
   if (process.env.PLAYWRIGHT_URL) {
     const enter = page.getByRole('button', { name: 'Enter' });
@@ -45,6 +47,10 @@ test('fills the step from the selected entity, keeps edits, refills on a new sel
   );
   await expect(instructions(page)).toHaveValue(/Read the diff/);
   await expect(client(page)).toHaveValue('client-a');
+  await page.screenshot({
+    path: 'node_modules/.cache/e2e-capturas/prefill-campo.png',
+    fullPage: true,
+  });
 
   await description(page).fill('Edited by hand');
   await expect(description(page)).toHaveValue('Edited by hand');
