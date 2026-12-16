@@ -93,12 +93,16 @@ export type DatabaseInputs = {
   idleRule: DatabaseIdleRule;
 };
 
-/** How many days of the period the cluster side covers. */
+/** How many days of the period each measured source covers. */
 export type Coverage = {
-  /** Days with stored cluster data. */
-  measuredDays: number;
   /** Days of the period: the whole month once it has closed, up to yesterday while it is open. */
   periodDays: number;
+  /** Days with OpenCost data, behind the cluster, idle, platform and shared AWS lines. */
+  clusterDays: number;
+  /** Days, among the cluster days, with database sizes, behind the database line. */
+  databaseDays: number;
+  /** Days, among the cluster days, with volume sizes, behind the files line. */
+  filesDays: number;
 };
 
 export type CostInputs = {
@@ -315,10 +319,11 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
               assignedTo(rows, 'database') -
               assignedTo(rows, 'files')) as Micros)
           : null,
-      total: allTotalsKnown
-        ? ((inputs.billTotal -
-            sumMicros(rows.map(row => row.total as Micros))) as Micros)
-        : null,
+      total:
+        cluster && allTotalsKnown
+          ? ((inputs.billTotal -
+              sumMicros(rows.map(row => row.total as Micros))) as Micros)
+          : null,
     },
   };
 }

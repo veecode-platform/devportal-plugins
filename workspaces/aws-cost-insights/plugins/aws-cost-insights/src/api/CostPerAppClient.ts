@@ -79,10 +79,12 @@ export interface CostPerAppRow {
   database: DatabaseDetail | null;
 }
 
-/** Days of the period with cluster data; a missing day is not counted as zero. */
+/** Days of the period each source measured; a missing day is not counted as zero. */
 export interface Coverage {
-  measuredDays: number;
   periodDays: number;
+  clusterDays: number;
+  databaseDays: number;
+  filesDays: number;
 }
 
 export interface CostPerAppTable {

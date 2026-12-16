@@ -131,4 +131,50 @@ describe('refreshUsageDays', () => {
       expect.anything(),
     );
   });
+
+  it('reads and saves nothing when the run is cancelled before its first day', async () => {
+    const store = memoryUsageStore();
+    const controller = new AbortController();
+    controller.abort();
+    const fetchDay = jest.fn(async (day: string) => dayUsage(day));
+
+    const result = await refreshUsageDays({
+      store,
+      fetchDay,
+      now: NOON_ON_16,
+      logger: mockServices.logger.mock(),
+      signal: controller.signal,
+    });
+
+    expect(result).toEqual({ stored: [], empty: [], aborted: true });
+    expect(fetchDay).not.toHaveBeenCalled();
+    expect(store.saved()).toEqual([]);
+  });
+
+  it('does not save the day it was reading when the run is cancelled during that read', async () => {
+    const store = memoryUsageStore();
+    const controller = new AbortController();
+    const fetchDay = jest.fn(async (day: string) => {
+      if (day === '2026-12-10') {
+        controller.abort();
+      }
+      return dayUsage(day);
+    });
+
+    const result = await refreshUsageDays({
+      store,
+      fetchDay,
+      now: NOON_ON_16,
+      logger: mockServices.logger.mock(),
+      signal: controller.signal,
+    });
+
+    expect(result.aborted).toBe(true);
+    expect(result.failed).toBeUndefined();
+    expect(result.stored).toEqual(daysBetween('2026-11-18', '2026-12-10'));
+    expect(store.saved().map(usage => usage.day)).toEqual(result.stored);
+    expect(fetchDay.mock.calls.map(([day]) => day)).toEqual(
+      daysBetween('2026-11-18', '2026-12-11'),
+    );
+  });
 });

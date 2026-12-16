@@ -41,7 +41,7 @@ export const sharedMessages = {
       'This line had no measurement for the month, so it is left out instead of counted as zero.',
     incomplete: 'Incomplete: {{lines}} not measured',
     coverage:
-      'Cluster, database and file use measured on {{measured}} of the {{period}} days of the period.',
+      'Days measured out of the {{period}} of the period: cluster {{cluster}}, database {{database}}, files {{files}}.',
     sourceError: 'Could not read {{source}} for this month.',
     loadError: 'Could not load this section.',
     retry: 'Try again',

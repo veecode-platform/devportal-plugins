@@ -26,6 +26,8 @@ export type RefreshResult = {
   empty: string[];
   /** The day that failed, which ends the run; later days wait for the next run. */
   failed?: string;
+  /** True when the scheduler cancelled the run, as after its timeout; later days wait for the next run. */
+  aborted?: boolean;
 };
 
 /**
@@ -38,8 +40,9 @@ export async function refreshUsageDays(options: {
   fetchDay: (day: string) => Promise<DayUsage>;
   now: number;
   logger: LoggerService;
+  signal?: AbortSignal;
 }): Promise<RefreshResult> {
-  const { store, fetchDay, now, logger } = options;
+  const { store, fetchDay, now, logger, signal } = options;
   // The first day that has not settled; every day before it can be read.
   const settledEnd = utcDay(now - SETTLE_MS);
   const first = utcDay(
@@ -51,6 +54,11 @@ export async function refreshUsageDays(options: {
   const result: RefreshResult = { stored: [], empty: [] };
 
   for (const day of daysBetween(first, settledEnd)) {
+    // A run the scheduler gave up on must not keep writing next to its retry.
+    if (signal?.aborted) {
+      result.aborted = true;
+      return result;
+    }
     if (stored.has(day)) {
       continue;
     }
@@ -65,6 +73,10 @@ export async function refreshUsageDays(options: {
         },
       );
       result.failed = day;
+      return result;
+    }
+    if (signal?.aborted) {
+      result.aborted = true;
       return result;
     }
     if (!isMeasured(usage)) {

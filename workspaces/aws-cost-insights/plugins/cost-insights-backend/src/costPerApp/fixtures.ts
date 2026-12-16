@@ -11,6 +11,7 @@
  * limitations under the License.
  */
 
+import { CacheService } from '@backstage/backend-plugin-api';
 import { CostInsightsAwsConfigCostPerApp } from '../config/types';
 import { toMicros } from './allocate';
 import { CostInputs } from './costPerApp';
@@ -113,7 +114,33 @@ export function fixtureInputs(overrides: Partial<CostInputs> = {}): CostInputs {
       weights: { 'app-a': 1, 'app-b': 3 },
     },
     sharedAws: usd(6),
-    coverage: { measuredDays: 30, periodDays: 30 },
+    coverage: {
+      periodDays: 30,
+      clusterDays: 30,
+      databaseDays: 30,
+      filesDays: 30,
+    },
     ...overrides,
   };
+}
+
+/**
+ * A CacheService that keeps its values as JSON, as the real cache does, so a
+ * value read back is a copy of the value written.
+ */
+export function memoryCache(entries = new Map<string, string>()): CacheService {
+  const cache: CacheService = {
+    get: async key => {
+      const stored = entries.get(key);
+      return stored === undefined ? undefined : JSON.parse(stored);
+    },
+    set: async (key, value) => {
+      entries.set(key, JSON.stringify(value));
+    },
+    delete: async key => {
+      entries.delete(key);
+    },
+    withOptions: () => cache,
+  };
+  return cache;
 }

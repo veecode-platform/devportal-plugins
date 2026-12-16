@@ -21,6 +21,7 @@ import { mockServices, TestDatabases } from '@backstage/backend-test-utils';
 import { ConfigReader } from '@backstage/config';
 import { AwsCredentialsManager } from '@backstage/integration-aws-node';
 import { readCostInsightsAwsConfig } from '../config';
+import { memoryCache } from './fixtures';
 import { createCostPerAppSourceFromConfig, CostPerAppServices } from './wiring';
 
 const costExplorerMock = mockClient(CostExplorerClient);
@@ -60,14 +61,24 @@ function credentialsStub() {
   };
 }
 
-function servicesWith(database: { getClient: () => Promise<unknown> }) {
+function servicesWith(
+  database: { getClient: () => Promise<unknown> },
+  cache = memoryCache(),
+) {
   const scheduler = mockServices.scheduler.mock({ scheduleTask: jest.fn() });
   const services: CostPerAppServices = {
     database: database as unknown as DatabaseService,
     scheduler,
     logger: mockServices.logger.mock(),
+    cache,
   };
   return { services, scheduler };
+}
+
+/** The task the wiring registered, with the callback the scheduler would run. */
+function scheduledTask(scheduler: { scheduleTask: unknown }) {
+  const [task] = (scheduler.scheduleTask as jest.Mock).mock.calls[0];
+  return task as { scope?: string; fn: (signal: AbortSignal) => Promise<void> };
 }
 
 // Wires the source from config, asks for a month with every HTTP source
@@ -152,6 +163,62 @@ describe('createCostPerAppSourceFromConfig', () => {
     );
   });
 
+  it('registers the refresh task without a local scope, so one replica runs it', async () => {
+    const knex = await databases.init('SQLITE_3');
+    const { services, scheduler } = servicesWith({
+      getClient: async () => knex,
+    });
+
+    await createCostPerAppSourceFromConfig(
+      configWith({}),
+      credentialsStub() as unknown as AwsCredentialsManager,
+      services,
+    );
+
+    expect(scheduledTask(scheduler).scope).not.toBe('local');
+  });
+
+  it('when the scheduler has already cancelled the refresh, reads nothing, stores nothing, and logs it as aborted', async () => {
+    const knex = await databases.init('SQLITE_3');
+    const { services, scheduler } = servicesWith({
+      getClient: async () => knex,
+    });
+    await createCostPerAppSourceFromConfig(
+      configWith({}),
+      credentialsStub() as unknown as AwsCredentialsManager,
+      services,
+    );
+    const cancelled = new AbortController();
+    cancelled.abort();
+
+    await scheduledTask(scheduler).fn(cancelled.signal);
+
+    expect(fetch).not.toHaveBeenCalled();
+    const [{ count }] = await knex('cost_per_app_days').count({ count: '*' });
+    expect(Number(count)).toBe(0);
+    expect(services.logger.info).toHaveBeenCalledWith(
+      'cost per app: usage days refreshed',
+      expect.objectContaining({ stored: 'none', aborted: 'yes' }),
+    );
+  });
+
+  it('keeps the month bill in the cache, so a second report of the month does not ask Cost Explorer again', async () => {
+    const knex = await databases.init('SQLITE_3');
+    const { services } = servicesWith({ getClient: async () => knex });
+    const source = await createCostPerAppSourceFromConfig(
+      configWith({ accountId: '111111111111' }),
+      credentialsStub() as unknown as AwsCredentialsManager,
+      services,
+    );
+
+    await source.getReport(MONTH);
+    await source.getReport(MONTH);
+
+    expect(costExplorerMock.commandCalls(GetCostAndUsageCommand)).toHaveLength(
+      1,
+    );
+  });
+
   it.each([
     ['neither address', { opencost: false, thanos: false }],
     ['only the OpenCost address', { opencost: true, thanos: false }],
@@ -171,7 +238,7 @@ describe('createCostPerAppSourceFromConfig', () => {
 
       expect(getClient).not.toHaveBeenCalled();
       expect(scheduler.scheduleTask).not.toHaveBeenCalled();
-      expect(report.coverage.measuredDays).toBe(0);
+      expect(report.coverage.clusterDays).toBe(0);
       expect(report.rows).toEqual([]);
     },
   );

@@ -65,7 +65,7 @@ export const costInsightsAwsPlugin = createBackendPlugin({
         const costPerApp = await createCostPerAppSourceFromConfig(
           pluginConfig,
           DefaultAwsCredentialsManager.fromConfig(config),
-          { database, scheduler, logger },
+          { database, scheduler, logger, cache },
         );
 
         httpRouter.use(

@@ -18,13 +18,14 @@ import { DAY_USAGE_VERSION } from './usageDays';
 import { KnexUsageStore } from './usageStore';
 
 const databases = TestDatabases.create({ ids: ['SQLITE_3'] });
+const SOURCE = 'source-of-this-install';
 
-async function storeOn() {
+async function storeOn(source = SOURCE) {
   const knex = await databases.init('SQLITE_3');
   const database = {
     getClient: async () => knex,
   } as unknown as DatabaseService;
-  const store = await KnexUsageStore.create(database);
+  const store = await KnexUsageStore.create(database, source);
   return { knex, store };
 }
 
@@ -47,10 +48,13 @@ describe('KnexUsageStore', () => {
   it('leaves the schema alone when the database service skips migrations', async () => {
     const knex = await databases.init('SQLITE_3');
 
-    await KnexUsageStore.create({
-      getClient: async () => knex,
-      migrations: { skip: true },
-    } as unknown as DatabaseService);
+    await KnexUsageStore.create(
+      {
+        getClient: async () => knex,
+        migrations: { skip: true },
+      } as unknown as DatabaseService,
+      SOURCE,
+    );
 
     expect(await knex.schema.hasTable('cost_per_app_days')).toBe(false);
   });
@@ -91,11 +95,13 @@ describe('KnexUsageStore', () => {
       {
         day: '2026-11-29',
         version: DAY_USAGE_VERSION - 1,
+        source: SOURCE,
         usage: usage('2026-11-29'),
       },
       {
         day: '2026-11-30',
         version: DAY_USAGE_VERSION,
+        source: SOURCE,
         usage: usage('2026-11-30'),
       },
     ]);
@@ -108,10 +114,16 @@ describe('KnexUsageStore', () => {
   it('skips a current-version row whose stored usage is not a day', async () => {
     const { knex, store } = await storeOn();
     await knex('cost_per_app_days').insert([
-      { day: '2026-11-29', version: DAY_USAGE_VERSION, usage: 'not json' },
+      {
+        day: '2026-11-29',
+        version: DAY_USAGE_VERSION,
+        source: SOURCE,
+        usage: 'not json',
+      },
       {
         day: '2026-11-30',
         version: DAY_USAGE_VERSION,
+        source: SOURCE,
         usage: JSON.stringify(dayUsage('2026-11-30')),
       },
     ]);
@@ -119,5 +131,29 @@ describe('KnexUsageStore', () => {
     const days = await store.getDays('2026-11-29', '2026-12-01');
 
     expect(days.map(day => day.day)).toEqual(['2026-11-30']);
+  });
+
+  it('neither reads nor overwrites a day another source stored for the same day', async () => {
+    const { knex, store } = await storeOn();
+    const otherSource = await KnexUsageStore.create(
+      { getClient: async () => knex } as unknown as DatabaseService,
+      'source-of-another-install',
+    );
+    const mine = dayUsage('2026-11-30', {
+      openCostDirect: { 'app-a-dev/app-a': 1 },
+    });
+    const theirs = dayUsage('2026-11-30', {
+      openCostDirect: { 'app-a-dev/app-a': 7 },
+    });
+
+    await otherSource.saveDay(theirs);
+    await store.saveDay(mine);
+
+    expect(await store.getDays('2026-11-30', '2026-12-01')).toEqual([mine]);
+    expect(await otherSource.getDays('2026-11-30', '2026-12-01')).toEqual([
+      theirs,
+    ]);
+    const [{ count }] = await knex('cost_per_app_days').count({ count: '*' });
+    expect(Number(count)).toBe(2);
   });
 });

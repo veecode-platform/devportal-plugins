@@ -34,26 +34,29 @@ export type DayUsage = {
   databaseLoad: Array<{ datname: string; hour: number; sessions: number }>;
   /** Byte-hours per namespace on the apps' volumes, over the day. */
   volumeByteHours: Record<string, number>;
-  /** Whether Thanos had the database series that day. */
+  /** Whether Thanos had a database size that day. */
   databaseMeasured: boolean;
-  /** Whether Thanos had the volume series that day. */
+  /** Whether Thanos had a volume size that day. */
   volumesMeasured: boolean;
 };
 
-/** The cluster side of a period, from the days stored for it. */
+/**
+ * The cluster side of a period, from the days stored for it. Each source
+ * counts only the days it measured; the others do not count as zero.
+ */
 export type PeriodUsage = {
-  /** Days with OpenCost data; the others do not count as zero. */
-  measuredDays: number;
-  /** Hours of the measured days. */
-  hours: number;
+  /** Days with OpenCost data. */
+  clusterDays: number;
+  /** Days, among those, with a database size. */
+  databaseDays: number;
+  /** Days, among those, with a volume size. */
+  filesDays: number;
   openCostDirect: Record<string, number>;
   openCostWithIdle: Record<string, number>;
   databaseByteHours: Record<string, number>;
-  /** Hours count from the first measured day, measured days only, so a missing day leaves no gap. */
+  /** Hours count over the database days only, so a day without database data leaves no gap. */
   databaseLoad: Array<{ datname: string; hour: number; sessions: number }>;
   volumeByteHours: Record<string, number>;
-  databaseMeasured: boolean;
-  volumesMeasured: boolean;
 };
 
 function addInto(
@@ -65,9 +68,12 @@ function addInto(
   }
 }
 
-/** A day counts when OpenCost had allocations for it. */
+/** A day counts when OpenCost had allocations for it, with and without shared idle. */
 export function isMeasured(day: DayUsage): boolean {
-  return Object.keys(day.openCostDirect).length > 0;
+  return (
+    Object.keys(day.openCostDirect).length > 0 &&
+    Object.keys(day.openCostWithIdle).length > 0
+  );
 }
 
 /** Adds up the measured days, in day order. */
@@ -76,30 +82,33 @@ export function combineDays(days: readonly DayUsage[]): PeriodUsage {
     .filter(isMeasured)
     .sort((a, b) => a.day.localeCompare(b.day));
   const period: PeriodUsage = {
-    measuredDays: measured.length,
-    hours: measured.length * HOURS_PER_DAY,
+    clusterDays: measured.length,
+    databaseDays: 0,
+    filesDays: 0,
     openCostDirect: Object.create(null),
     openCostWithIdle: Object.create(null),
     databaseByteHours: Object.create(null),
     databaseLoad: [],
     volumeByteHours: Object.create(null),
-    databaseMeasured: false,
-    volumesMeasured: false,
   };
-  measured.forEach((day, index) => {
+  for (const day of measured) {
     addInto(period.openCostDirect, day.openCostDirect);
     addInto(period.openCostWithIdle, day.openCostWithIdle);
-    addInto(period.databaseByteHours, day.databaseByteHours);
-    addInto(period.volumeByteHours, day.volumeByteHours);
-    for (const sample of day.databaseLoad) {
-      period.databaseLoad.push({
-        ...sample,
-        hour: index * HOURS_PER_DAY + sample.hour,
-      });
+    if (day.databaseMeasured) {
+      addInto(period.databaseByteHours, day.databaseByteHours);
+      for (const sample of day.databaseLoad) {
+        period.databaseLoad.push({
+          ...sample,
+          hour: period.databaseDays * HOURS_PER_DAY + sample.hour,
+        });
+      }
+      period.databaseDays += 1;
     }
-    period.databaseMeasured ||= day.databaseMeasured;
-    period.volumesMeasured ||= day.volumesMeasured;
-  });
+    if (day.volumesMeasured) {
+      addInto(period.volumeByteHours, day.volumeByteHours);
+      period.filesDays += 1;
+    }
+  }
   return period;
 }
 

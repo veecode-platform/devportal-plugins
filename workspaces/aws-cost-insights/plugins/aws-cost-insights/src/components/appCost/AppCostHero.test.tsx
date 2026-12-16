@@ -45,22 +45,32 @@ describe('owner hero', () => {
     expect(screen.getByText('50.7% of the total')).toBeInTheDocument();
   });
 
-  it('says how many days have cluster data when some are missing, and nothing when all do', async () => {
+  it('says how many days each source measured when one missed some, even with every cluster day', async () => {
     await renderHero(
-      costWith(13.47, 26.55, { measuredDays: 26, periodDays: 30 }),
+      costWith(13.47, 26.55, {
+        periodDays: 30,
+        clusterDays: 30,
+        databaseDays: 15,
+        filesDays: 16,
+      }),
     );
     expect(
       screen.getByText(
-        'Cluster, database and file use measured on 26 of the 30 days of the period.',
+        'Days measured out of the 30 of the period: cluster 30, database 15, files 16.',
       ),
     ).toBeInTheDocument();
   });
 
-  it('shows no coverage note when every day has cluster data', async () => {
+  it('shows no coverage note when every source measured every day', async () => {
     await renderHero(
-      costWith(13.47, 26.55, { measuredDays: 30, periodDays: 30 }),
+      costWith(13.47, 26.55, {
+        periodDays: 30,
+        clusterDays: 30,
+        databaseDays: 30,
+        filesDays: 30,
+      }),
     );
-    expect(screen.queryByText(/measured on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Days measured/)).not.toBeInTheDocument();
   });
 
   it('shows no share when the total is missing', async () => {

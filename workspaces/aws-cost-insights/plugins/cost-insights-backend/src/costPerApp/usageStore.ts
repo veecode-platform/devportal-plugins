@@ -20,13 +20,13 @@ type Knex = Awaited<ReturnType<DatabaseService['getClient']>>;
 const TABLE = 'cost_per_app_days';
 
 export type UsageStore = {
-  /** The current-version days from `from` up to, not including, `toExclusive`. */
+  /** The days from `from` up to, not including, `toExclusive`, read with the current version and settings. */
   getDays(from: string, toExclusive: string): Promise<DayUsage[]>;
   /** Writes a day, replacing what was stored for it. */
   saveDay(usage: DayUsage): Promise<void>;
 };
 
-type Row = { day: string; version: number; usage: string };
+type Row = { day: string; usage: string };
 
 /** For an install without the cluster sources: nothing is stored, so every cluster line is unmeasured. */
 export const EMPTY_USAGE_STORE: UsageStore = {
@@ -35,9 +35,16 @@ export const EMPTY_USAGE_STORE: UsageStore = {
 };
 
 export class KnexUsageStore implements UsageStore {
-  private constructor(private readonly db: Knex) {}
+  private constructor(
+    private readonly db: Knex,
+    private readonly source: string,
+  ) {}
 
-  static async create(database: DatabaseService): Promise<KnexUsageStore> {
+  /** `source` names the settings the days are read with, from usageSourceKey. */
+  static async create(
+    database: DatabaseService,
+    source: string,
+  ): Promise<KnexUsageStore> {
     const db = await database.getClient();
     if (!database.migrations?.skip) {
       await db.migrate.latest({
@@ -47,15 +54,16 @@ export class KnexUsageStore implements UsageStore {
         directory: path.resolve(__dirname, '..', '..', 'migrations'),
       });
     }
-    return new KnexUsageStore(db);
+    return new KnexUsageStore(db, source);
   }
 
   async getDays(from: string, toExclusive: string): Promise<DayUsage[]> {
     const rows: Row[] = await this.db(TABLE)
-      .select('day', 'version', 'usage')
+      .select('day', 'usage')
       .where('day', '>=', from)
       .andWhere('day', '<', toExclusive)
       .andWhere('version', DAY_USAGE_VERSION)
+      .andWhere('source', this.source)
       .orderBy('day');
     return rows.flatMap(row => parseDayUsage(row.day, row.usage) ?? []);
   }
@@ -65,10 +73,11 @@ export class KnexUsageStore implements UsageStore {
       .insert({
         day: usage.day,
         version: DAY_USAGE_VERSION,
+        source: this.source,
         usage: JSON.stringify(usage),
         computed_at: this.db.fn.now(),
       })
-      .onConflict('day')
+      .onConflict(['day', 'version', 'source'])
       .merge();
   }
 }

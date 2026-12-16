@@ -11,6 +11,7 @@
  * limitations under the License.
  */
 
+import { createHash } from 'crypto';
 import { CostInsightsAwsConfigCostPerApp } from '../config/types';
 import { DATABASE_LOAD, databaseLoadQuery } from './databaseLoad';
 import {
@@ -40,6 +41,25 @@ function sumBy(
     totals[key] = (totals[key] ?? 0) + sample.value;
   }
   return totals;
+}
+
+/**
+ * Names the settings that shape a stored day. A day read under other settings
+ * is not mixed into a report; it is read again while Thanos still has it.
+ */
+export function usageSourceKey(
+  config: CostInsightsAwsConfigCostPerApp,
+): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        config.opencostLabelKey,
+        config.environments,
+        config.databaseMetricSelector,
+        config.volumeStorageClass,
+      ]),
+    )
+    .digest('hex');
 }
 
 /**
@@ -96,11 +116,14 @@ export async function fetchDayUsage(
     window.endEpochSeconds,
   );
 
+  const databaseByteHours = sumBy(sizes, 'datname');
+  const volumeByteHours = sumBy(volumes, 'namespace');
+
   return {
     day,
     openCostDirect,
     openCostWithIdle,
-    databaseByteHours: sumBy(sizes, 'datname'),
+    databaseByteHours,
     // The point at each hour's end covers the hour before it.
     databaseLoad: load.flatMap(series =>
       series.points
@@ -113,8 +136,8 @@ export async function fetchDayUsage(
           sessions,
         })),
     ),
-    volumeByteHours: sumBy(volumes, 'namespace'),
-    databaseMeasured: sizes.length > 0,
-    volumesMeasured: volumes.length > 0,
+    volumeByteHours,
+    databaseMeasured: Object.keys(databaseByteHours).length > 0,
+    volumesMeasured: Object.keys(volumeByteHours).length > 0,
   };
 }

@@ -13,6 +13,7 @@
 
 import { CostExplorerClient } from '@aws-sdk/client-cost-explorer';
 import {
+  CacheService,
   DatabaseService,
   LoggerService,
   SchedulerService,
@@ -21,7 +22,7 @@ import { AwsCredentialsManager } from '@backstage/integration-aws-node';
 import { AWS_SDK_CUSTOM_USER_AGENT } from '@aws/aws-core-plugin-for-backstage-common';
 import { CostInsightsAwsConfig } from '../config';
 import { CostPerAppSource } from './router';
-import { fetchDayUsage } from './dayFetch';
+import { fetchDayUsage, usageSourceKey } from './dayFetch';
 import { refreshUsageDays } from './refresh';
 import { createCostPerAppSource } from './sources';
 import { EMPTY_USAGE_STORE, KnexUsageStore, UsageStore } from './usageStore';
@@ -30,6 +31,7 @@ export type CostPerAppServices = {
   database: DatabaseService;
   scheduler: SchedulerService;
   logger: LoggerService;
+  cache: CacheService;
 };
 
 /**
@@ -44,23 +46,25 @@ async function usageStoreFor(
   if (!config.opencostBaseUrl || !config.thanosBaseUrl) {
     return EMPTY_USAGE_STORE;
   }
-  const store = await KnexUsageStore.create(database);
+  const store = await KnexUsageStore.create(database, usageSourceKey(config));
   await scheduler.scheduleTask({
     id: 'cost-per-app-usage-days',
     frequency: { hours: 1 },
     timeout: { minutes: 30 },
     initialDelay: { minutes: 1 },
-    fn: async () => {
+    fn: async signal => {
       const result = await refreshUsageDays({
         store,
         fetchDay: day => fetchDayUsage(config, day),
         now: Date.now(),
         logger,
+        signal,
       });
       logger.info('cost per app: usage days refreshed', {
         stored: result.stored.join(',') || 'none',
         empty: result.empty.join(',') || 'none',
         failed: result.failed ?? 'none',
+        aborted: result.aborted ? 'yes' : 'no',
       });
     },
   });
@@ -91,7 +95,14 @@ export async function createCostPerAppSourceFromConfig(
   });
 
   return createCostPerAppSource(
-    { config: config.costPerApp, costMetric, costExplorer },
+    {
+      config: config.costPerApp,
+      costMetric,
+      costExplorer,
+      billCache: config.cache.enable
+        ? { cache: services.cache, ttlMs: config.cache.defaultTtl }
+        : undefined,
+    },
     await usageStoreFor(config.costPerApp, services),
   );
 }

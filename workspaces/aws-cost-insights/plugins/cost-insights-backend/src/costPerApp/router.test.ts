@@ -426,7 +426,12 @@ describe('cost per app answers the coverage, and null for an unknown total', () 
     getReport: async () =>
       buildCostPerApp({
         ...fixtureInputs(),
-        coverage: { measuredDays: 20, periodDays: 30 },
+        coverage: {
+          periodDays: 30,
+          clusterDays: 20,
+          databaseDays: 18,
+          filesDays: 15,
+        },
       }),
   };
   const withoutCluster: CostPerAppSource = {
@@ -440,7 +445,7 @@ describe('cost per app answers the coverage, and null for an unknown total', () 
       ),
   };
 
-  it('says how many days of the period the cluster side covers, in the table and in the owner answer', async () => {
+  it('says how many days of the period each measured source covers, in the table and in the owner answer', async () => {
     const table = await request(appWith(partlyMeasured)).get(
       '/v1/cost-per-app?month=2026-11',
     );
@@ -448,8 +453,14 @@ describe('cost per app answers the coverage, and null for an unknown total', () 
       `${APP_A}?month=2026-11`,
     );
 
-    expect(table.body.coverage).toEqual({ measuredDays: 20, periodDays: 30 });
-    expect(owner.body.coverage).toEqual({ measuredDays: 20, periodDays: 30 });
+    const coverage = {
+      periodDays: 30,
+      clusterDays: 20,
+      databaseDays: 18,
+      filesDays: 15,
+    };
+    expect(table.body.coverage).toEqual(coverage);
+    expect(owner.body.coverage).toEqual(coverage);
   });
 
   it('answers null, not zero, for an app total and the not assigned total when they are unknown', async () => {

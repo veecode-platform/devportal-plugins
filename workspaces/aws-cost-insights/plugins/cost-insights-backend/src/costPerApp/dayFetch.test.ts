@@ -13,7 +13,7 @@
 
 import { costPerAppConfig } from './fixtures';
 import { databaseLoadQuery } from './databaseLoad';
-import { fetchDayUsage } from './dayFetch';
+import { fetchDayUsage, usageSourceKey } from './dayFetch';
 import { CostSourceError } from './router';
 import { databaseSizeQuery, JsonGetter, volumeBytesQuery } from './sources';
 
@@ -235,6 +235,22 @@ describe('fetchDayUsage', () => {
     });
   });
 
+  it('does not mark a day measured by a series whose every value is not a number', async () => {
+    const { getter } = dayGetter({
+      sizes: [{ metric: { datname: 'app-a_dev' }, value: [0, 'NaN'] }],
+      volumes: [{ metric: { namespace: 'app-a-dev' }, value: [0, 'NaN'] }],
+    });
+
+    const usage = await fetchDayUsage(costPerAppConfig(), DAY, getter);
+
+    expect(usage).toMatchObject({
+      databaseMeasured: false,
+      databaseByteHours: {},
+      volumesMeasured: false,
+      volumeByteHours: {},
+    });
+  });
+
   it('fails the day when a Thanos read fails, so no part of a day is stored', async () => {
     const answer = dayGetter().getter;
     const getter: JsonGetter = async (url, source) =>
@@ -264,4 +280,24 @@ describe('fetchDayUsage', () => {
       await expect(failure).rejects.toMatchObject({ source });
     },
   );
+});
+
+describe('usageSourceKey', () => {
+  it('is a sha256 hex, and the same for the same settings', () => {
+    const key = usageSourceKey(costPerAppConfig());
+
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(usageSourceKey(costPerAppConfig())).toBe(key);
+  });
+
+  it.each([
+    ['the OpenCost label key', { opencostLabelKey: 'team' }],
+    ['the environments', { environments: ['prod'] }],
+    ['the database metric selector', { databaseMetricSelector: 'job="pg"' }],
+    ['the volume storage class', { volumeStorageClass: 'efs-other' }],
+  ])('changes when %s changes', (_label, change) => {
+    expect(usageSourceKey(costPerAppConfig(change))).not.toBe(
+      usageSourceKey(costPerAppConfig()),
+    );
+  });
 });

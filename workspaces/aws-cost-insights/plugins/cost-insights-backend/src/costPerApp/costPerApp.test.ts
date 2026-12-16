@@ -320,6 +320,22 @@ describe('sortRows', () => {
 });
 
 describe('buildCostPerApp without cluster data', () => {
+  it('leaves the not assigned total unknown without cluster data, even when no app has a line', () => {
+    const base = fixtureInputs();
+    const report = buildCostPerApp(
+      fixtureInputs({
+        clusterAvailable: false,
+        clusterDirect: {},
+        clusterWithIdle: {},
+        database: { ...base.database, server: null, sizeBytes: {} },
+        files: { available: false, total: usd(0), weights: {} },
+      }),
+    );
+
+    expect(report.rows).toEqual([]);
+    expect(report.unassigned.total).toBeNull();
+  });
+
   it("leaves an app's cluster lines unavailable, never zero, and keeps its database and files lines", () => {
     const report = buildCostPerApp(
       fixtureInputs({

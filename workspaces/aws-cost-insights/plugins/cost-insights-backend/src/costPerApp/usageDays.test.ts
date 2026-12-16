@@ -26,31 +26,74 @@ describe('combineDays', () => {
         openCostDirect: { 'app-a-dev/app-a': 2 },
         openCostWithIdle: { 'app-a-dev/app-a': 3 },
         databaseByteHours: { 'app-a_dev': 5 },
-        volumeByteHours: { 'app-a-dev': 7 },
         databaseMeasured: true,
+        volumeByteHours: { 'app-a-dev': 7 },
+        volumesMeasured: true,
       }),
       dayUsage('2026-12-01', {
         openCostDirect: { 'app-a-dev/app-a': 1, 'observability/thanos': 4 },
         openCostWithIdle: { 'app-a-dev/app-a': 1, 'observability/thanos': 4 },
         databaseByteHours: { 'app-a_dev': 3 },
-        volumesMeasured: true,
+        databaseMeasured: true,
       }),
       dayUsage('2026-12-03', {
         openCostDirect: {},
+        openCostWithIdle: {},
         databaseByteHours: { 'app-a_dev': 100 },
         databaseMeasured: true,
+        volumeByteHours: { 'app-a-dev': 100 },
+        volumesMeasured: true,
       }),
     ]);
 
     expect(period).toMatchObject({
-      measuredDays: 2,
-      hours: 48,
+      clusterDays: 2,
+      databaseDays: 2,
+      filesDays: 1,
       openCostDirect: { 'app-a-dev/app-a': 3, 'observability/thanos': 4 },
       openCostWithIdle: { 'app-a-dev/app-a': 4, 'observability/thanos': 4 },
       databaseByteHours: { 'app-a_dev': 8 },
       volumeByteHours: { 'app-a-dev': 7 },
-      databaseMeasured: true,
-      volumesMeasured: true,
+    });
+  });
+
+  it('counts a day for the cluster only when OpenCost answered both without and with shared idle', () => {
+    const period = combineDays([
+      dayUsage('2026-12-01', {
+        openCostDirect: { 'app-a-dev/app-a': 5 },
+        openCostWithIdle: {},
+      }),
+    ]);
+
+    expect(period).toMatchObject({
+      clusterDays: 0,
+      openCostDirect: {},
+      openCostWithIdle: {},
+    });
+  });
+
+  it('counts a day for the database and the files only when Thanos had a size for it', () => {
+    const period = combineDays([
+      dayUsage('2026-12-01', {
+        databaseMeasured: true,
+        databaseByteHours: { 'app-a_dev': 4 },
+        volumesMeasured: false,
+        volumeByteHours: { 'app-a-dev': 9 },
+      }),
+      dayUsage('2026-12-02', {
+        databaseMeasured: false,
+        databaseByteHours: {},
+        volumesMeasured: true,
+        volumeByteHours: { 'app-a-dev': 6 },
+      }),
+    ]);
+
+    expect(period).toMatchObject({
+      clusterDays: 2,
+      databaseDays: 1,
+      filesDays: 1,
+      databaseByteHours: { 'app-a_dev': 4 },
+      volumeByteHours: { 'app-a-dev': 6 },
     });
   });
 
@@ -62,13 +105,15 @@ describe('combineDays', () => {
     });
     const period = combineDays([
       dayUsage('2026-12-03', {
+        databaseMeasured: true,
         databaseLoad: [load(5, 2)],
       }),
       dayUsage('2026-12-02', {
-        openCostDirect: {},
+        databaseMeasured: false,
         databaseLoad: [load(7, 9)],
       }),
       dayUsage('2026-12-01', {
+        databaseMeasured: true,
         databaseLoad: [load(5, 1)],
       }),
     ]);
@@ -76,21 +121,25 @@ describe('combineDays', () => {
     expect(period.databaseLoad).toEqual([load(5, 1), load(29, 2)]);
   });
 
-  it('measures no hours when no day has OpenCost data, and a day without it does not flag its database', () => {
+  it('counts no day when no day has OpenCost data, even with database and volume series', () => {
     const period = combineDays([
       dayUsage('2026-12-01', {
         openCostDirect: {},
+        openCostWithIdle: {},
         databaseMeasured: true,
+        databaseLoad: [{ datname: 'app-a_dev', hour: 3, sessions: 1 }],
         volumesMeasured: true,
+        volumeByteHours: { 'app-a-dev': 5 },
       }),
     ]);
 
     expect(period).toMatchObject({
-      measuredDays: 0,
-      hours: 0,
+      clusterDays: 0,
+      databaseDays: 0,
+      filesDays: 0,
       databaseLoad: [],
-      databaseMeasured: false,
-      volumesMeasured: false,
+      databaseByteHours: {},
+      volumeByteHours: {},
     });
   });
 });

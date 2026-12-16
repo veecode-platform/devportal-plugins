@@ -19,6 +19,7 @@ import {
   Granularity,
   GroupDefinitionType,
 } from '@aws-sdk/client-cost-explorer';
+import { CacheService } from '@backstage/backend-plugin-api';
 import { CostInsightsAwsConfigCostPerApp } from '../config/types';
 import { Micros, sumMicros, toMicros } from './allocate';
 import { buildCostPerApp, CostInputs } from './costPerApp';
@@ -28,6 +29,7 @@ import {
   combineDays,
   DayUsage,
   daysBetween,
+  HOURS_PER_DAY,
   namespaceTotals,
   utcDay,
 } from './usageDays';
@@ -48,9 +50,17 @@ export type CostPerAppDeps = {
   config: CostInsightsAwsConfigCostPerApp;
   costMetric: string;
   costExplorer: Pick<CostExplorerClient, 'send'>;
+  /**
+   * Keeps each month's bill, since every Cost Explorer request is charged. The
+   * report itself is not cached: the stored days change every hour.
+   */
+  billCache?: { cache: Pick<CacheService, 'get' | 'set'>; ttlMs: number };
   /** Epoch milliseconds for "now"; a month still in progress is measured up to this hour. */
   now?: () => number;
 };
+
+/** A source that does not answer in this time fails the day; the next run asks again. */
+const SOURCE_TIMEOUT_MS = 2 * 60 * 1000;
 
 export async function getJson(
   url: string,
@@ -58,7 +68,9 @@ export async function getJson(
 ): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(url);
+    response = await fetch(url, {
+      signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
+    });
   } catch {
     throw new CostSourceError(source, `${source} inacessível`);
   }
@@ -389,6 +401,45 @@ function appTotals(
   );
 }
 
+function isBillLines(value: unknown): value is BillLine[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      line =>
+        typeof line === 'object' &&
+        line !== null &&
+        typeof line.service === 'string' &&
+        typeof line.usageType === 'string' &&
+        Number.isInteger(line.amount),
+    )
+  );
+}
+
+async function cachedBillLines(
+  deps: CostPerAppDeps,
+  window: MonthWindow,
+  costMetric: string,
+): Promise<BillLine[]> {
+  const { linkedAccountId } = deps.config;
+  const key = `cost-per-app:bill:${costMetric}:${linkedAccountId ?? 'all'}:${
+    window.start
+  }`;
+  const cached = await deps.billCache?.cache.get(key).catch(() => undefined);
+  if (isBillLines(cached)) {
+    return cached;
+  }
+  const lines = await billLines(
+    deps.costExplorer,
+    window,
+    costMetric,
+    linkedAccountId,
+  );
+  await deps.billCache?.cache
+    .set(key, lines, { ttl: deps.billCache.ttlMs })
+    .catch(() => undefined);
+  return lines;
+}
+
 export async function fetchCostInputs(
   deps: CostPerAppDeps,
   month: string,
@@ -408,7 +459,7 @@ export async function fetchCostInputs(
       : deps.costMetric;
 
   const [lines, days] = await Promise.all([
-    billLines(deps.costExplorer, window, billMetric, config.linkedAccountId),
+    cachedBillLines(deps, window, billMetric),
     periodDays > 0
       ? store.getDays(window.start, periodEnd)
       : Promise.resolve<DayUsage[]>([]),
@@ -421,7 +472,8 @@ export async function fetchCostInputs(
     0,
   );
 
-  // The size of a database is its byte-hours over the hours measured.
+  // The size of a database is its byte-hours over the hours it was measured.
+  const databaseHours = usage.databaseDays * HOURS_PER_DAY;
   const sizeBytes = Object.fromEntries(
     Object.entries(
       sumByApp(usage.databaseByteHours, datname =>
@@ -429,7 +481,7 @@ export async function fetchCostInputs(
       ),
     ).map(([app, byteHours]) => [
       app,
-      usage.hours > 0 ? byteHours / usage.hours : 0,
+      databaseHours > 0 ? byteHours / databaseHours : 0,
     ]),
   );
   const bytes = sumByApp(usage.volumeByteHours, namespace =>
@@ -444,9 +496,9 @@ export async function fetchCostInputs(
   );
 
   let server: DatabaseServerSplit | null = null;
-  if (config.databaseVcpus !== undefined && usage.databaseMeasured) {
+  if (config.databaseVcpus !== undefined && usage.databaseDays > 0) {
     server = splitDatabaseServer({
-      hours: usage.hours,
+      hours: databaseHours,
       vcpus: config.databaseVcpus,
       instanceCost: rdsInstance,
       samples: usage.databaseLoad,
@@ -456,7 +508,7 @@ export async function fetchCostInputs(
 
   return {
     billTotal: sumMicros(lines.map(line => line.amount)),
-    clusterAvailable: usage.measuredDays > 0,
+    clusterAvailable: usage.clusterDays > 0,
     clusterDirect: appTotals(usage.openCostDirect, config.platformNamespaces),
     clusterWithIdle: appTotals(
       usage.openCostWithIdle,
@@ -471,14 +523,19 @@ export async function fetchCostInputs(
       idleRule: config.databaseIdle,
     },
     files: {
-      available: usage.volumesMeasured,
+      available: usage.filesDays > 0,
       total: sumLines(lines, line => line.service === EFS_SERVICE),
       weights: bytes,
     },
     sharedAws: sumLines(lines, line =>
       config.sharedServices.includes(line.service),
     ),
-    coverage: { measuredDays: usage.measuredDays, periodDays },
+    coverage: {
+      periodDays,
+      clusterDays: usage.clusterDays,
+      databaseDays: usage.databaseDays,
+      filesDays: usage.filesDays,
+    },
   };
 }
 

@@ -232,14 +232,19 @@ describe('AppCostCard', () => {
     await renderCard({
       '2026-11': reply({
         ...COMPLETE,
-        coverage: { measuredDays: 0, periodDays: 30 },
+        coverage: {
+          periodDays: 30,
+          clusterDays: 0,
+          databaseDays: 0,
+          filesDays: 0,
+        },
       }),
       '2026-10': reply(PREVIOUS),
     });
 
     expect(
       await screen.findByText(
-        'Cluster, database and file use measured on 0 of the 30 days of the period.',
+        'Days measured out of the 30 of the period: cluster 0, database 0, files 0.',
       ),
     ).toBeInTheDocument();
   });

@@ -15,7 +15,12 @@ import { CostExplorerClient } from '@aws-sdk/client-cost-explorer';
 import { CostInsightsAwsConfigCostPerApp } from '../config/types';
 import { toMicros } from './allocate';
 import { databaseLoadQuery } from './databaseLoad';
-import { costPerAppConfig, dayUsage, memoryUsageStore } from './fixtures';
+import {
+  costPerAppConfig,
+  dayUsage,
+  memoryCache,
+  memoryUsageStore,
+} from './fixtures';
 import {
   appFromDatabase,
   appFromNamespace,
@@ -275,8 +280,40 @@ describe('fetchCostInputs', () => {
       memoryUsageStore(days),
     );
 
-    expect(inputs.coverage).toEqual({ measuredDays: 20, periodDays: 30 });
+    expect(inputs.coverage).toEqual({
+      periodDays: 30,
+      clusterDays: 20,
+      databaseDays: 20,
+      filesDays: 20,
+    });
     expect(inputs.clusterAvailable).toBe(true);
+  });
+
+  it('counts the database and the files by the days each one was measured, and sizes the database over its own hours', async () => {
+    const days = Array.from({ length: 30 }, (_, index) =>
+      measuredDay(index, {
+        databaseMeasured: index < 10,
+        databaseByteHours: index < 10 ? { 'app-a_dev': 24e9 } : {},
+        databaseLoad: index < 10 ? hourlyLoad() : [],
+        volumesMeasured: index < 5,
+        volumeByteHours: index < 5 ? { 'app-a-dev': 24 } : {},
+      }),
+    );
+
+    const inputs = await fetchCostInputs(
+      depsWith(jest.fn().mockResolvedValue(bill)),
+      MONTH,
+      memoryUsageStore(days),
+    );
+
+    expect(inputs.coverage).toEqual({
+      periodDays: 30,
+      clusterDays: 30,
+      databaseDays: 10,
+      filesDays: 5,
+    });
+    expect(inputs.database.sizeBytes).toEqual({ 'app-a': 1e9 });
+    expect(inputs.files.available).toBe(true);
   });
 
   it('reads an open month only up to yesterday, and counts only those days as its period', async () => {
@@ -292,7 +329,12 @@ describe('fetchCostInputs', () => {
     );
 
     expect(getDays).toHaveBeenCalledWith('2026-11-01', '2026-11-10');
-    expect(inputs.coverage).toEqual({ measuredDays: 9, periodDays: 9 });
+    expect(inputs.coverage).toEqual({
+      periodDays: 9,
+      clusterDays: 9,
+      databaseDays: 9,
+      filesDays: 9,
+    });
   });
 
   it('has no cluster data when no day of the month is stored, or none has OpenCost data', async () => {
@@ -315,7 +357,12 @@ describe('fetchCostInputs', () => {
       expect(inputs).toMatchObject({
         clusterAvailable: false,
         clusterDirect: {},
-        coverage: { measuredDays: 0, periodDays: 30 },
+        coverage: {
+          periodDays: 30,
+          clusterDays: 0,
+          databaseDays: 0,
+          filesDays: 0,
+        },
         database: { server: null },
         files: { available: false },
       });
@@ -350,6 +397,13 @@ describe('createCostPerAppSource', () => {
       0,
     );
     expect(platform).toBe(toMicros(22.5));
+    expect(report.rows.every(row => row.total !== null)).toBe(true);
+    const appTotals = report.rows.reduce(
+      (sum, row) => sum + (row.total ?? 0),
+      0,
+    );
+    expect(report.unassigned.total).not.toBeNull();
+    expect(appTotals + (report.unassigned.total ?? 0)).toBe(report.bill);
   });
 
   it('reads every page of the bill, for the whole month', async () => {
@@ -530,6 +584,63 @@ describe('createCostPerAppSource', () => {
       expect(send.mock.calls[0][0].input.Filter).toEqual(filter);
     },
   );
+
+  it('reads the month bill from the cache on a second report of the month', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+    const cache = memoryCache(new Map());
+    const source = createCostPerAppSource(
+      { ...depsWith(send), billCache: { cache, ttlMs: 60_000 } },
+      memoryUsageStore(fullMonth()),
+    );
+
+    const first = await source.getReport(MONTH);
+    const second = await source.getReport(MONTH);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(first.bill).toBe(toMicros(100));
+    expect(second.bill).toBe(toMicros(100));
+  });
+
+  it('ignores a cached value that is not bill lines, and reads the bill again', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+    const entries = new Map<string, string>();
+    const source = createCostPerAppSource(
+      {
+        ...depsWith(send),
+        billCache: { cache: memoryCache(entries), ttlMs: 60_000 },
+      },
+      memoryUsageStore(fullMonth()),
+    );
+    await source.getReport(MONTH);
+    for (const key of entries.keys()) {
+      entries.set(key, JSON.stringify({ unexpected: true }));
+    }
+
+    const report = await source.getReport(MONTH);
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(report.bill).toBe(toMicros(100));
+  });
+
+  it('still answers the report when the cache fails to read or to write', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+    const broken = {
+      get: async () => {
+        throw new Error('cache down');
+      },
+      set: async () => {
+        throw new Error('cache down');
+      },
+    };
+
+    const report = await createCostPerAppSource(
+      { ...depsWith(send), billCache: { cache: broken, ttlMs: 60_000 } },
+      memoryUsageStore(fullMonth()),
+    ).getReport(MONTH);
+
+    expect(report.bill).toBe(toMicros(100));
+    expect(report.rows.map(row => row.app)).toEqual(['app-a', 'app-b']);
+  });
 
   it('answers with the source that failed when the bill cannot be read', async () => {
     const send = jest.fn().mockRejectedValue(new Error('throttled'));
