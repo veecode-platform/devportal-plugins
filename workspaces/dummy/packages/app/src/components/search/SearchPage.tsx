@@ -1,4 +1,7 @@
-import { makeStyles, Theme, Grid, Paper } from '@material-ui/core';
+import { makeStyles } from '@material-ui/core/styles';
+import { Theme } from '@material-ui/core/styles';
+import Grid from '@material-ui/core/Grid';
+import Paper from '@material-ui/core/Paper';
 
 import { CatalogSearchResultListItem } from '@backstage/plugin-catalog';
 import {
