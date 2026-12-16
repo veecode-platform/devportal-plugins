@@ -1,4 +1,5 @@
-import { MenuItem, Select } from '@material-ui/core';
+import MenuItem from '@material-ui/core/MenuItem';
+import Select from '@material-ui/core/Select';
 import { makeStyles } from '@material-ui/core/styles';
 import { useValueTranslation } from '../../translations';
 import { PERIOD_OPTIONS, type PeriodDays, isPeriodDays } from './period';

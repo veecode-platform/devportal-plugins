@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Button, LinearProgress, Typography } from '@material-ui/core';
+import Button from '@material-ui/core/Button';
+import LinearProgress from '@material-ui/core/LinearProgress';
+import Typography from '@material-ui/core/Typography';
 import { makeStyles } from '@material-ui/core/styles';
 import { Alert } from '@material-ui/lab';
 import { Progress, ResponseErrorPanel } from '@backstage/core-components';

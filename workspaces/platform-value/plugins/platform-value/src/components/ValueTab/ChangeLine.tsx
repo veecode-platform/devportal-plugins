@@ -1,4 +1,5 @@
-import { Tooltip, Typography } from '@material-ui/core';
+import Tooltip from '@material-ui/core/Tooltip';
+import Typography from '@material-ui/core/Typography';
 import type {
   Comparison,
   MeasureUnit,

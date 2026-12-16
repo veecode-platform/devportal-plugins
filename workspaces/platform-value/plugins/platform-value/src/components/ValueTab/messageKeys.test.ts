@@ -7,7 +7,11 @@ import type {
 import { platformValueTranslationRef } from '../../translations';
 import { notConnectedText, type NotConnectedPillar } from './messageKeys';
 
-const t = mockApis.translation().getTranslation(platformValueTranslationRef).t;
+const snapshot = mockApis
+  .translation()
+  .getTranslation(platformValueTranslationRef);
+if (!snapshot.ready) throw new Error('translation not ready');
+const { t } = snapshot;
 
 const prometheusLoss: MeasureDefinition = {
   origin: 'configured',

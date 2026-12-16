@@ -17,7 +17,11 @@ type Language = 'en' | 'pt';
 
 function translatorFor(language: Language): ValueTranslate {
   if (language === 'en') {
-    return mockApis.translation().getTranslation(platformValueTranslationRef).t;
+    const snapshot = mockApis
+      .translation()
+      .getTranslation(platformValueTranslationRef);
+    if (!snapshot.ready) throw new Error('translation not ready');
+    return snapshot.t;
   }
   // The app's translation API is not exported to plugins, so the Portuguese
   // messages are read directly and their placeholders filled in here.

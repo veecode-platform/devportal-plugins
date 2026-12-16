@@ -1,4 +1,4 @@
-import { Chip } from '@material-ui/core';
+import Chip from '@material-ui/core/Chip';
 import { makeStyles } from '@material-ui/core/styles';
 import type { SourceState } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { useValueTranslation } from '../../translations';
