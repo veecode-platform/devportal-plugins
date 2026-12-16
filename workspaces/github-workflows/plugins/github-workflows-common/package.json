@@ -21,9 +21,12 @@
     "postpack": "backstage-cli package postpack"
   },
   "devDependencies": {
-    "@backstage/cli": "^0.36.3"
+    "@backstage/cli": "^0.36.5"
   },
   "files": [
     "dist"
-  ]
+  ],
+  "dependencies": {
+    "@backstage/core-plugin-api": "^1.12.9"
+  }
 }

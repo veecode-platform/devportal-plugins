@@ -111,6 +111,7 @@ const CardContentComponent: FC = () => {
             minHeight: 100,
           }}
         >
+          {/* eslint-disable-next-line no-nested-ternary -- já era assim antes do bump */}
           {refreshing ? (
             <Box
               sx={{

@@ -6,7 +6,7 @@
     "node": "20 || 22"
   },
   "scripts": {
-    "start": "backstage-cli repo start",
+    "start": "backstage-cli repo start packages/app packages/backend",
     "start:local": "backstage-cli repo start",
     "build:backend": "yarn workspace backend build",
     "build:all": "backstage-cli repo build --all",
@@ -32,7 +32,7 @@
     ]
   },
   "devDependencies": {
-    "@backstage/cli": "^0.36.3",
+    "@backstage/cli": "^0.36.5",
     "@backstage/e2e-test-utils": "^0.1.2",
     "@changesets/cli": "^2.27.1",
     "@jest/environment-jsdom-abstract": "^30",
@@ -42,7 +42,7 @@
     "jsdom": "^27",
     "node-gyp": "^10.0.0",
     "prettier": "^2.3.2",
-    "typescript": "~5.8.0"
+    "typescript": "~5.9.3"
   },
   "resolutions": {
     "@types/react": "^18",

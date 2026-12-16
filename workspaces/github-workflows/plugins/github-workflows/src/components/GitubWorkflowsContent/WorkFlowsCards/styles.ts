@@ -1,5 +1,5 @@
 import { makeStyles } from "@mui/styles";
-import { Theme } from "@mui/material";
+import { Theme } from '@mui/material/styles';
 
 export const useWorkflowCardStyles = makeStyles((theme: Theme) => ({
     title: {
