@@ -28,11 +28,11 @@
     "export-dynamic": "npx @red-hat-developer-hub/cli@1.11.2 plugin export"
   },
   "dependencies": {
-    "@backstage/catalog-model": "^1.9.0",
-    "@backstage/core-plugin-api": "^1.12.7",
-    "@backstage/plugin-catalog-react": "^3.1.0",
-    "@backstage/plugin-scaffolder": "^1.38.0",
-    "@backstage/plugin-scaffolder-react": "^2.0.1"
+    "@backstage/catalog-model": "^1.10.0",
+    "@backstage/core-plugin-api": "^1.12.9",
+    "@backstage/plugin-catalog-react": "^3.2.2",
+    "@backstage/plugin-scaffolder": "^1.38.2",
+    "@backstage/plugin-scaffolder-react": "^2.0.3"
   },
   "peerDependencies": {
     "react": "^16.13.1 || ^17.0.0 || ^18.0.0",
@@ -40,9 +40,9 @@
     "react-router-dom": "^6.0.0"
   },
   "devDependencies": {
-    "@backstage/cli": "^0.36.3",
-    "@backstage/core-app-api": "^1.20.2",
-    "@backstage/test-utils": "^1.7.19",
+    "@backstage/cli": "^0.36.5",
+    "@backstage/core-app-api": "^1.20.4",
+    "@backstage/test-utils": "^1.7.21",
     "@rjsf/core": "^5.24.13",
     "@rjsf/validator-ajv8": "^5.24.13",
     "@testing-library/jest-dom": "^6.0.0",
