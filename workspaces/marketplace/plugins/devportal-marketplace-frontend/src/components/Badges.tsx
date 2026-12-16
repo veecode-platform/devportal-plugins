@@ -49,11 +49,11 @@ const getBadgeOptions = (
       isBadge: true,
       color: colors.certified,
       label: t('badges.certified'),
-      tooltip: t('badges.certifiedBy' as any, {
+      tooltip: (t as any)('badges.certifiedBy', {
         provider:
           entity.metadata.annotations[ExtensionsAnnotation.CERTIFIED_BY],
       }),
-      statusTooltip: t('badges.stableAndSecured' as any, {
+      statusTooltip: (t as any)('badges.stableAndSecured', {
         provider:
           entity.metadata.annotations[ExtensionsAnnotation.CERTIFIED_BY],
       }),
@@ -65,10 +65,10 @@ const getBadgeOptions = (
       color: colors.generallyAvailable,
       label: t('badges.generallyAvailable'),
       tooltip: supportProvider
-        ? t('badges.gaAndSupportedBy' as any, { provider: supportProvider })
+        ? (t as any)('badges.gaAndSupportedBy', { provider: supportProvider })
         : t('badges.gaAndSupported'),
       statusTooltip: supportProvider
-        ? t('badges.productionReadyBy' as any, { provider: supportProvider })
+        ? (t as any)('badges.productionReadyBy', { provider: supportProvider })
         : t('badges.productionReady'),
     };
   }

@@ -59,7 +59,7 @@ export const ExtensionsPluginsTable = () => {
 
   const title =
     !plugins.isLoading && plugins.data
-      ? t('table.pluginsCount' as any, {
+      ? (t as any)('table.pluginsCount', {
           count: plugins.data?.totalItems?.toString(),
         })
       : t('table.plugins');

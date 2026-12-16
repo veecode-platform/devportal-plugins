@@ -22,7 +22,7 @@ import {
   ErrorBoundary,
 } from '@backstage/core-components';
 import Box from '@mui/material/Box';
-import { useTheme } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 
 import { themeId } from '../consts';
 import { pluginInstallRouteRef, pluginRouteRef } from '../routes';
@@ -41,9 +41,9 @@ const PluginInstallHeader = () => {
   const displayName = plugin.data?.metadata?.title ?? params.name;
   const getTitle = () => {
     if (isPluginInstalled(plugin.data?.spec?.installStatus)) {
-      return t('actions.editTitle' as any, { displayName });
+      return (t as any)('actions.editTitle', { displayName });
     }
-    return t('actions.installTitle' as any, { displayName });
+    return (t as any)('actions.installTitle', { displayName });
   };
 
   const pluginLink = useRouteRef(pluginRouteRef)({

@@ -1,62 +1,30 @@
-import { Navigate, Route } from 'react-router-dom';
-import {
-  AlertDisplay,
-  Content,
-  Header,
-  Page,
-  Sidebar,
-  SidebarGroup,
-  SidebarItem,
-  SidebarPage,
-} from '@backstage/core-components';
-import { createApp } from '@backstage/app-defaults';
-import { AppRouter, FlatRoutes } from '@backstage/core-app-api';
-import HomeIcon from '@mui/icons-material/Home';
-import {
-  ExtensionsTabbedPageRouter,
-  PluginsIcon,
-} from 'devportal-marketplace-frontend';
-import { PendingChangesButton } from 'devportal-pending-changes';
+import { createApp } from '@backstage/frontend-defaults';
+import catalogPlugin from '@backstage/plugin-catalog/alpha';
+import searchPlugin from '@backstage/plugin-search/alpha';
+import globalHeaderPlugin, {
+  globalHeaderModule,
+} from '@red-hat-developer-hub/backstage-plugin-global-header';
+import marketplacePlugin, {
+  extensionsTranslationsModule,
+} from 'devportal-marketplace-frontend/alpha';
+import pendingChangesPlugin from 'devportal-pending-changes';
+import { guestSignInModule } from './signIn';
+import '@backstage/ui/css/styles.css';
 
-const app = createApp();
+// App do front-end novo (NFS): o Marketplace entra pela entrada ./alpha e o pending-changes pelo default export da raiz do
+// pacote, pendurado no cabeçalho global da Red Hat (3.2.1, a versão da linha 2.1).
+const app = createApp({
+  features: [
+    catalogPlugin,
+    // a busca do cabeçalho global usa o searchApiRef; na RHDH o plugin de busca já vem no app
+    searchPlugin,
+    globalHeaderPlugin,
+    globalHeaderModule,
+    marketplacePlugin,
+    extensionsTranslationsModule,
+    pendingChangesPlugin,
+    guestSignInModule,
+  ],
+});
 
-const Root = ({ children }: { children: React.ReactNode }) => (
-  <SidebarPage>
-    <Sidebar>
-      <SidebarGroup label="Menu" icon={<HomeIcon />}>
-        <SidebarItem icon={HomeIcon} to="marketplace" text="Marketplace" />
-        <PendingChangesButton />
-      </SidebarGroup>
-    </Sidebar>
-    {children}
-  </SidebarPage>
-);
-
-const routes = (
-  <FlatRoutes>
-    <Route path="/" element={<Navigate to="/marketplace/catalog" replace />} />
-    <Route path="/marketplace/*" element={<ExtensionsTabbedPageRouter />} />
-    <Route
-      path="/harness"
-      element={
-        <Page themeId="home">
-          <Header title="Marketplace harness" />
-          <Content>Marketplace frontend and pending changes are wired.</Content>
-        </Page>
-      }
-    />
-  </FlatRoutes>
-);
-
-// Keep the plugin icon in the app bundle so the same import is available to
-// the dynamic configuration used by the devportal-local proof.
-void PluginsIcon;
-
-export default app.createRoot(
-  <>
-    <AlertDisplay />
-    <AppRouter>
-      <Root>{routes}</Root>
-    </AppRouter>
-  </>,
-);
+export default app.createRoot();

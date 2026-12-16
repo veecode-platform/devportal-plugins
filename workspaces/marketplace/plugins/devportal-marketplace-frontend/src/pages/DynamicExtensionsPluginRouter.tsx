@@ -88,7 +88,7 @@ const ExtensionsPage = () => {
   const installedPackages = useInstalledPackagesCount();
   const installedPluginsTitle = installedPackages?.isLoading
     ? t('header.installedPackages')
-    : t('header.installedPackagesWithCount' as any, {
+    : (t as any)('header.installedPackagesWithCount', {
         count: (installedPackages?.data ?? 0).toString(),
       });
 

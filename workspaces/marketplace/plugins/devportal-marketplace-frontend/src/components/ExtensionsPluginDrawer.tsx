@@ -24,7 +24,7 @@ import Box from '@mui/material/Box';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import CloseIcon from '@mui/icons-material/Close';
-import { useTheme } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 
 import { pluginsRouteRef } from '../routes';
 

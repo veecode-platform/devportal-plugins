@@ -48,7 +48,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Alert from '@mui/material/Alert';
 import CircularProgress from '@mui/material/CircularProgress';
 import AlertTitle from '@mui/material/AlertTitle';
-import { useTheme } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 
 import { pluginInstallRouteRef, pluginRouteRef } from '../routes';
 import { usePlugin } from '../hooks/usePlugin';
@@ -210,7 +210,7 @@ export const ExtensionsPluginInstallContent = ({
     const syntaxError = getYamlSyntaxError(editorYaml);
     if (syntaxError) {
       setYamlSyntaxError(
-        t('install.errors.invalidYaml' as any, {
+        (t as any)('install.errors.invalidYaml', {
           line: String(syntaxError.line),
           column: String(syntaxError.column),
           reason: syntaxError.reason,

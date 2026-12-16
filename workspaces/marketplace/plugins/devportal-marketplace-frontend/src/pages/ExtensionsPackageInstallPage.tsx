@@ -23,7 +23,7 @@ import {
   ErrorBoundary,
 } from '@backstage/core-components';
 import Box from '@mui/material/Box';
-import { useTheme } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 
 import { themeId } from '../consts';
 import { packageInstallRouteRef } from '../routes';

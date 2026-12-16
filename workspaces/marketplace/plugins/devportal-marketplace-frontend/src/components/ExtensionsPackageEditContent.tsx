@@ -42,7 +42,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import { useQueryClient } from '@tanstack/react-query';
 import AlertTitle from '@mui/material/AlertTitle';
 import Tooltip from '@mui/material/Tooltip';
-import { useTheme } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 
 import { packageInstallRouteRef } from '../routes';
 

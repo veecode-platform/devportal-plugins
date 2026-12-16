@@ -17,7 +17,7 @@
 import { useEffect } from 'react';
 
 import { MarkdownContent } from '@backstage/core-components';
-import { useTheme } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import Box from '@mui/material/Box';
 
 export interface MarkdownProps {

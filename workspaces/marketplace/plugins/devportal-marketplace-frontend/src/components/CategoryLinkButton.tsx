@@ -19,7 +19,7 @@ import type { MouseEvent } from 'react';
 import { LinkButton } from '@backstage/core-components';
 
 import Tooltip from '@mui/material/Tooltip';
-import { makeStyles } from '@material-ui/core';
+import { makeStyles } from '@material-ui/core/styles';
 
 import { getCategoryTagDisplayInfo } from '../utils';
 

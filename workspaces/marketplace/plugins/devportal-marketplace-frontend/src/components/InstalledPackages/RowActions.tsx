@@ -199,7 +199,7 @@ export const EditPackage = ({
   if (pkg.missingDynamicArtifact) {
     return (
       <Tooltip
-        title={t('tooltips.missingDynamicArtifact' as any, { type: 'package' })}
+        title={(t as any)('tooltips.missingDynamicArtifact', { type: 'package' })}
       >
         {viewIcon}
       </Tooltip>
@@ -264,7 +264,7 @@ export const TogglePackage = ({
   if (pkg.missingDynamicArtifact) {
     return (
       <Tooltip
-        title={t('tooltips.missingDynamicArtifact' as any, { type: 'package' })}
+        title={(t as any)('tooltips.missingDynamicArtifact', { type: 'package' })}
       >
         {disabledIcon}
       </Tooltip>
@@ -336,7 +336,7 @@ export const UninstallPackage = ({ pkg }: { pkg: InstalledPackageRow }) => {
         title={
           !pkg.hasEntity
             ? t('installedPackages.table.tooltips.enableActions')
-            : t('tooltips.missingDynamicArtifact' as any, { type: 'package' })
+            : (t as any)('tooltips.missingDynamicArtifact', { type: 'package' })
         }
       >
         <IconButton

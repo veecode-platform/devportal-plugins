@@ -137,7 +137,7 @@ export const useFilteredSupportTypes = () => {
         count: certifiedPlugins.length,
         isBadge: true,
         badgeColor: colors.certified,
-        helperText: t('badges.stableAndSecured' as any, {
+        helperText: (t as any)('badges.stableAndSecured', {
           provider: certifiedProviders,
         }),
         displayOrder: 2,

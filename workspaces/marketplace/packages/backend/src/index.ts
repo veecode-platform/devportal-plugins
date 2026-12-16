@@ -1,4 +1,5 @@
 import { createBackend } from '@backstage/backend-defaults';
+import { dynamicPluginsFeatureLoader } from '@backstage/backend-dynamic-feature-service';
 
 const backend = createBackend();
 
@@ -11,7 +12,9 @@ backend.add(import('@backstage/plugin-auth-backend-module-guest-provider'));
 backend.add(import('@backstage/plugin-catalog-backend'));
 backend.add(import('@backstage/plugin-catalog-backend-module-logs'));
 
-backend.add(import('@backstage/backend-dynamic-feature-service'));
+// O pacote não tem saída padrão; o backend-defaults do 1.54 recusa a feature vazia
+// ("Invalid backend feature at features[6].$$type").
+backend.add(dynamicPluginsFeatureLoader);
 backend.add(import('devportal-marketplace-backend'));
 
 backend.add(import('@backstage/plugin-permission-backend'));
