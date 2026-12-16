@@ -54,3 +54,19 @@ yarn export-dynamic   # rhdh-cli plugin export → dist-dynamic/
 Do **not** use `backstage-cli package build` for the dynamic artifact — it breaks on the CSS
 imports (self-hosted fonts + the v4-layer fixes imported in `src/index.ts`). Only
 `rhdh-cli plugin export` bundles that CSS into the runtime artifact.
+
+## New frontend system (NFS)
+
+The package root has a default export: a module of the `app` plugin with two theme extensions,
+`theme:app/vertigo-light` and `theme:app/vertigo-dark`. They keep the theme ids `light` and `dark`, so the built-in themes must
+be turned off in `app-config`; otherwise the built-in ones are picked:
+
+```yaml
+app:
+  extensions:
+    - theme:app/light: false
+    - theme:app/dark: false
+```
+
+Only one theme plugin that uses these ids should be enabled at a time. The `themes:` block above is read only by the old
+frontend system.

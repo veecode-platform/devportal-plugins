@@ -1,76 +1,30 @@
-import { Navigate, Route } from 'react-router-dom';
+import { createApp } from '@backstage/frontend-defaults';
 import {
-  AlertDisplay,
-  Content,
-  Header,
-  Page,
-  Sidebar,
-  SidebarGroup,
-  SidebarItem,
-  SidebarPage,
-} from '@backstage/core-components';
-import { createApp } from '@backstage/app-defaults';
-import { AppRouter, FlatRoutes } from '@backstage/core-app-api';
-import Typography from '@mui/material/Typography';
-import HomeIcon from '@mui/icons-material/Home';
-import {
-  VertigoDarkThemeProvider,
-  VertigoLightThemeProvider,
-} from 'vertigo-platform-plugin-vertigo-theme';
+  PageBlueprint,
+  createFrontendPlugin,
+} from '@backstage/frontend-plugin-api';
+import vertigoTheme from 'vertigo-platform-plugin-vertigo-theme';
+import { localSignInModule } from './signIn';
+import '@backstage/ui/css/styles.css';
 
-const app = createApp({
-  themes: [
-    {
-      id: 'vertigo-light',
-      title: 'Vertigo Light',
-      variant: 'light',
-      Provider: VertigoLightThemeProvider,
-    },
-    {
-      id: 'vertigo-dark',
-      title: 'Vertigo Dark',
-      variant: 'dark',
-      Provider: VertigoDarkThemeProvider,
-    },
+// Página de demonstração: componentes que leem o tema (cabeçalho e link do Backstage, botões do MUI 5 e da @backstage/ui).
+const demoPlugin = createFrontendPlugin({
+  pluginId: 'theme-demo',
+  extensions: [
+    PageBlueprint.make({
+      params: {
+        path: '/theme',
+        title: 'Vertigo theme',
+        noHeader: true,
+        loader: () => import('./extra').then(m => <m.ThemeDemoPage />),
+      },
+    }),
   ],
 });
 
-const Root = ({ children }: { children: React.ReactNode }) => (
-  <SidebarPage>
-    <Sidebar>
-      <SidebarGroup label="Menu" icon={<HomeIcon />}>
-        <SidebarItem icon={HomeIcon} to="theme" text="Theme" />
-      </SidebarGroup>
-    </Sidebar>
-    {children}
-  </SidebarPage>
-);
+// App do front-end novo (NFS): o tema entra pelo default export da raiz do pacote.
+const app = createApp({
+  features: [vertigoTheme, demoPlugin, localSignInModule],
+});
 
-const routes = (
-  <FlatRoutes>
-    <Route path="/" element={<Navigate to="/theme" replace />} />
-    <Route
-      path="/theme"
-      element={
-        <Page themeId="home">
-          <Header title="Vertigo theme harness" />
-          <Content>
-            <Typography component="p">
-              The workspace app loads the Vertigo light and dark theme
-              providers.
-            </Typography>
-          </Content>
-        </Page>
-      }
-    />
-  </FlatRoutes>
-);
-
-export default app.createRoot(
-  <>
-    <AlertDisplay />
-    <AppRouter>
-      <Root>{routes}</Root>
-    </AppRouter>
-  </>,
-);
+export default app.createRoot();
