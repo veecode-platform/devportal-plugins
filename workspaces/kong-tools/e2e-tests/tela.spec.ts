@@ -37,3 +37,43 @@ test('Kong: aba Kong numa entidade anotada', async ({ page }) => {
   await page.screenshot({ path: shot('aba-kong') });
   expect(erros).toEqual([]);
 });
+
+test('Kong: campo KongInstancePicker num template', async ({ page }) => {
+  const erros: string[] = [];
+  page.on('pageerror', e => erros.push(String(e)));
+  // Template de teste com o campo só; as instâncias vêm do backend do workspace (kong.instances no app-config.yaml).
+  await page.route('**/api/scaffolder/v2/templates/**/parameter-schema', route =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        title: 'Template de teste',
+        steps: [
+          {
+            title: 'Kong',
+            schema: {
+              required: ['kongInstance'],
+              properties: {
+                kongInstance: {
+                  title: 'Kong Instance',
+                  type: 'string',
+                  description: 'Select the Kong gateway instance to deploy to',
+                  'ui:field': 'KongInstancePicker',
+                },
+              },
+            },
+          },
+        ],
+      }),
+    }),
+  );
+  await entrar(page, '/create/templates/default/kong-gateway-from-openapi');
+  const campo = page.getByRole('combobox', { name: 'Kong Instance' });
+  await expect(campo).toBeVisible({ timeout: 60_000 });
+  await campo.click();
+  await expect(page.getByRole('option', { name: /^default/ })).toBeVisible();
+  await page.screenshot({ path: shot('campo') });
+  await page.getByRole('option', { name: /^another/ }).click();
+  await page.getByRole('button', { name: 'Review' }).click();
+  await expect(page.getByText('another', { exact: true })).toBeVisible();
+  expect(erros).toEqual([]);
+});

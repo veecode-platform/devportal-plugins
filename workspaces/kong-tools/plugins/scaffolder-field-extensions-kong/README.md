@@ -87,6 +87,12 @@ spec:
 | `KongInstancePickerExtension` | Scaffolder field extension component     |
 | `KongInstancePickerSchema`    | JSON Schema for the field's return value |
 
+## New frontend system (NFS)
+
+The package root has a default export with the plugin `scaffolder-field-extensions-kong`. It
+registers the field `KongInstancePicker` in the scaffolder; templates do not change and no
+`app-config` is needed.
+
 ## License
 
 Apache-2.0
