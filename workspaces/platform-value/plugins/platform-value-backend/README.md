@@ -9,7 +9,7 @@ The scheduled task `platform-value:collect` runs once an hour by default, and th
 - **Template runs** come from the scaffolder. Each collection reads the last `backfillDays` days. Each run keeps its creator, status, duration, and the estimate that its template declares.
 - **Query measures** come from a Prometheus-compatible API or from Loki. Each measure is one query that returns one number, evaluated at the end of each day. Each collection recomputes the last `lookbackDays` days, and also reads each day of the backfill window that has no data yet or whose last read failed. A re-read that fails or finds no data keeps the ok reading already stored for its day.
 
-A run adds time saved when it completed, its creator is not excluded, and its template has a valid estimate. The first collection stores the estimate of a run, or the lack of one, whether or not the run counts yet. A later change to the template does not change that run, even when the template gains an estimate.
+A run adds time saved when it completed, its creator is not excluded, and its template has a valid estimate. The first collection stores the estimate of a run, or the lack of one, whether or not the run counts yet. A later change to the template does not change a stored estimate. A run stored without one takes the template's current estimate on the first later collection in which the template has one, and its source then ends with `(preenchida depois, pela estimativa atual do template)`.
 
 A value that could not be collected is reported as `no-data` or `error`. It is never reported as zero.
 
@@ -69,7 +69,7 @@ Header values are marked secret in the config schema, so Backstage redacts them.
 ## Template annotations
 
 - `veecode.io/time-saved` holds the estimated time one run saves, as an ISO 8601 duration. For example, `PT45H` means 45 hours. A value that is not a positive duration adds no time saved.
-- `veecode.io/time-saved-source` names where the estimate came from and who owns it. The run stores it as written.
+- `veecode.io/time-saved-source` names where the estimate came from and who owns it. The run stores it as written. A run filled later stores the marker after it, or the marker alone when the template names no source.
 
 The plugin does not read `backstage.io/time-saved`, so Adoption Insights does not show a second, differently counted figure.
 

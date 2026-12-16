@@ -492,7 +492,7 @@ describe('PlatformValueService', () => {
     ]);
   });
 
-  it('keeps a run collected without an estimate without one when a later collection reads one', async () => {
+  it('counts a run collected without an estimate once a later collection reads one', async () => {
     const { service, setRuns, setClock } = await harness();
     setRuns([
       completedRun({
@@ -511,14 +511,49 @@ describe('PlatformValueService', () => {
     const overview = await service.getOverview(7);
 
     expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
-      status: 'no-data',
-      reason: 'no-estimate',
+      status: 'ok',
+      value: 45,
     });
-    expect(overview.templates).toHaveLength(1);
-    expect(overview.templates[0].estimateHours).toBeUndefined();
-    expect(overview.templates[0].values).toMatchObject({
-      'template-runs': { status: 'ok', value: 1 },
-      'runs-without-estimate': { status: 'ok', value: 1, outOf: 1 },
+    expect(overview.templates).toEqual([
+      expect.objectContaining({
+        estimateHours: 45,
+        estimateSource: 'annotation v1',
+        values: expect.objectContaining({
+          'time-saved': { status: 'ok', value: 45 },
+          'runs-without-estimate': { status: 'ok', value: 0, outOf: 1 },
+        }),
+      }),
+    ]);
+  });
+
+  it('keeps a run by an excluded user out of the count when a later collection reads an estimate', async () => {
+    const { service, setRuns, setClock } = await harness();
+    setRuns([
+      completedRun({
+        taskId: 'admin-late',
+        createdBy: 'user:default/platform-admin',
+        counting: { counted: false, reason: 'excluded-user' },
+        estimateHours: undefined,
+        estimateSource: undefined,
+      }),
+    ]);
+    await service.collect();
+
+    setClock(NEXT_DAY);
+    setRuns([
+      completedRun({
+        taskId: 'admin-late',
+        createdBy: 'user:default/platform-admin',
+        counting: { counted: false, reason: 'excluded-user' },
+      }),
+    ]);
+    await service.collect();
+
+    const overview = await service.getOverview(7);
+
+    expect(headlineOf(overview, 'time-saved').period.reading).toEqual({
+      status: 'ok',
+      value: 0,
     });
   });
 

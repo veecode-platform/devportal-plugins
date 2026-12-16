@@ -416,12 +416,13 @@ export class PlatformValueService {
 }
 
 /**
- * A run that is already stored keeps the estimate it was stored with, even
- * when that estimate is none. An exclusion decided by the collector stands.
+ * A stored estimate stands once the run has one. Until then the collected
+ * estimate is taken, so a run stored without one can be filled. An exclusion
+ * decided by the collector stands.
  */
 function settle(run: CollectedRun, known: KnownRun | undefined): CollectedRun {
-  const frozen =
-    known !== undefined
+  const estimate =
+    known?.estimateHours !== undefined
       ? {
           estimateHours: known.estimateHours,
           estimateSource: known.estimateSource,
@@ -431,14 +432,14 @@ function settle(run: CollectedRun, known: KnownRun | undefined): CollectedRun {
           estimateSource: run.estimateSource,
         };
   if (isExcluded(run)) {
-    return { ...run, ...frozen };
+    return { ...run, ...estimate };
   }
   return {
     ...run,
-    ...frozen,
+    ...estimate,
     counting: countRun(
       { status: run.status, createdBy: run.createdBy },
-      frozen.estimateHours,
+      estimate.estimateHours,
       new Set(),
     ),
   };

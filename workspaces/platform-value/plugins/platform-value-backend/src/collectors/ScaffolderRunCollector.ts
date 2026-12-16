@@ -13,7 +13,7 @@ import {
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { z } from 'zod/v3';
 import { countRun, TERMINAL_RUN_STATUSES } from '../domain/counting';
-import { parseEstimateHours } from '../domain/estimate';
+import { markFilledLater, parseEstimateHours } from '../domain/estimate';
 import { dayInZone } from '../domain/time';
 import { raceRequest, requestSignal } from './request';
 import {
@@ -313,25 +313,31 @@ export class ScaffolderRunCollector implements TemplateRunCollector {
 }
 
 /**
- * A run that is already stored keeps its estimate, including none. A new run
- * takes the estimate from the template it started with, and only a run without
- * that copy reads the current template.
+ * A stored run keeps the estimate it has. A new run takes the estimate from the
+ * template it started with, and only a run without that copy reads the current
+ * template. A stored run without an estimate takes the current template's, and
+ * its source is marked as filled later.
  */
 function estimateOf(
   task: TaskRecord,
   frozen: KnownRun | undefined,
   template: Entity | undefined,
 ): Estimate | undefined {
-  if (frozen !== undefined) {
-    return frozen.estimateHours === undefined
-      ? undefined
-      : { hours: frozen.estimateHours, source: frozen.estimateSource };
+  if (frozen?.estimateHours !== undefined) {
+    return { hours: frozen.estimateHours, source: frozen.estimateSource };
   }
-  const snapshot = task.spec.templateInfo?.entity?.metadata;
-  if (snapshot !== undefined) {
-    return estimateFromAnnotations(snapshot.annotations);
+  if (frozen === undefined) {
+    const snapshot = task.spec.templateInfo?.entity?.metadata;
+    if (snapshot !== undefined) {
+      return estimateFromAnnotations(snapshot.annotations);
+    }
+    return estimateFromAnnotations(template?.metadata.annotations);
   }
-  return estimateFromAnnotations(template?.metadata.annotations);
+  const current = estimateFromAnnotations(template?.metadata.annotations);
+  if (current === undefined) {
+    return undefined;
+  }
+  return { hours: current.hours, source: markFilledLater(current.source) };
 }
 
 function estimateFromAnnotations(

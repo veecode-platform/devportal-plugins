@@ -8,13 +8,14 @@ import {
   TIME_SAVED_SOURCE_ANNOTATION,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { ScaffolderRunCollector } from './ScaffolderRunCollector';
-import { KnownRun } from './types';
+import { CollectedRun, KnownRun } from './types';
 
 const BASE = 'http://localhost:0/api/scaffolder';
 const PAGE_SIZE = 100;
 const PERIOD: Period = { from: '2026-12-14', to: '2026-12-14' };
 const SHIP = 'template:default/ship-service';
 const SIGNAL = new AbortController().signal;
+const FILLED_LATER = '(preenchida depois, pela estimativa atual do template)';
 
 type Reply = { status?: number; body: unknown };
 
@@ -538,6 +539,58 @@ describe('ScaffolderRunCollector', () => {
   });
 
   describe('estimate', () => {
+    const LATER_EVENTS = {
+      'run-later': [{ type: 'completion', createdAt: '2026-12-14T10:30:00Z' }],
+    };
+
+    async function collectWithoutEstimate(): Promise<CollectedRun> {
+      const { collector } = setup(
+        {
+          pages: pageOf(
+            task('run-later', { snapshot: { title: 'Ship a service' } }),
+          ),
+          events: LATER_EVENTS,
+        },
+        {
+          catalogEntities: [
+            template('ship-service', { title: 'Ship a service' }),
+          ],
+        },
+      );
+      const [run] = await collector.collect(PERIOD, new Map(), SIGNAL);
+      return run;
+    }
+
+    /**
+     * Reads a stored run again without its snapshot, so the catalog template is
+     * the only place an estimate can come from.
+     */
+    async function readAgain(
+      known: Map<string, KnownRun>,
+      catalogEntities: Entity[],
+    ): Promise<CollectedRun> {
+      const { collector } = setup(
+        { pages: pageOf(task('run-later')), events: LATER_EVENTS },
+        { catalogEntities },
+      );
+      const [run] = await collector.collect(PERIOD, known, SIGNAL);
+      return run;
+    }
+
+    function storedRun(run: CollectedRun): Map<string, KnownRun> {
+      return new Map<string, KnownRun>([
+        [
+          run.taskId,
+          {
+            status: run.status,
+            completedAt: run.completedAt,
+            estimateHours: run.estimateHours,
+            estimateSource: run.estimateSource,
+          },
+        ],
+      ]);
+    }
+
     it('keeps the estimate frozen at first collection over the current ones', async () => {
       const { collector } = setup({
         pages: pageOf(
@@ -665,58 +718,66 @@ describe('ScaffolderRunCollector', () => {
       expect(run.estimateHours).toBeUndefined();
     });
 
-    it('keeps a stored run without an estimate when its template gains one later', async () => {
-      const fixture: ScaffolderFixture = {
-        pages: [
-          [
-            {
-              id: 'run-later',
-              createdAt: '2026-12-14T10:00:00Z',
-              snapshot: { title: 'Ship a service' },
-            },
-          ],
-        ],
-        events: {
-          'run-later': [
-            { type: 'completion', createdAt: '2026-12-14T10:30:00Z' },
-          ],
-        },
-      };
-      const before = setup(fixture, {
-        catalogEntities: [
-          template('ship-service', { title: 'Ship a service' }),
-        ],
-      });
-      const [stored] = await before.collector.collect(
-        PERIOD,
-        new Map(),
-        SIGNAL,
-      );
+    it('fills a stored run without an estimate from its template once the template gains one', async () => {
+      const stored = await collectWithoutEstimate();
       expect(stored.estimateHours).toBeUndefined();
 
-      // The run is read again without its snapshot, so only the stored estimate can keep it without one.
-      const after = setup(
-        {
-          pages: [[{ id: 'run-later', createdAt: '2026-12-14T10:00:00Z' }]],
-          events: fixture.events,
-        },
-        { catalogEntities: [shipService] },
-      );
-      const known = new Map<string, KnownRun>([
-        [
-          stored.taskId,
-          {
-            status: stored.status,
-            completedAt: stored.completedAt,
-            estimateHours: stored.estimateHours,
-            estimateSource: stored.estimateSource,
-          },
-        ],
+      const again = await readAgain(storedRun(stored), [shipService]);
+
+      expect(again).toMatchObject({
+        counting: { counted: true, estimateHours: 45 },
+        estimateHours: 45,
+        estimateSource: `platform-team ${FILLED_LATER}`,
+      });
+    });
+
+    it('sets the marker alone as the source of a filled run when its template names no source', async () => {
+      const stored = await collectWithoutEstimate();
+      const sourceless = template('ship-service', {
+        title: 'Ship a service',
+        annotations: { [TIME_SAVED_ANNOTATION]: 'PT20H' },
+      });
+
+      const again = await readAgain(storedRun(stored), [sourceless]);
+
+      expect(again).toMatchObject({
+        counting: { counted: true, estimateHours: 20 },
+        estimateHours: 20,
+        estimateSource: FILLED_LATER,
+      });
+    });
+
+    it('keeps a stored run without an estimate when its template still has none', async () => {
+      const stored = await collectWithoutEstimate();
+
+      const again = await readAgain(storedRun(stored), [
+        template('ship-service', { title: 'Ship a service' }),
       ]);
-      const [again] = await after.collector.collect(PERIOD, known, SIGNAL);
 
       expect(again.counting).toEqual({ counted: false, reason: 'no-estimate' });
       expect(again.estimateHours).toBeUndefined();
+      expect(again.estimateSource).toBeUndefined();
+    });
+
+    it('keeps the estimate and the marked source of a filled run on a later collection', async () => {
+      const stored = await collectWithoutEstimate();
+      const filled = await readAgain(storedRun(stored), [shipService]);
+
+      const later = await readAgain(storedRun(filled), [
+        template('ship-service', {
+          title: 'Ship a service',
+          annotations: {
+            [TIME_SAVED_ANNOTATION]: 'PT60H',
+            [TIME_SAVED_SOURCE_ANNOTATION]: 'new-owner',
+          },
+        }),
+      ]);
+
+      expect(later).toMatchObject({
+        counting: { counted: true, estimateHours: 45 },
+        estimateHours: 45,
+        estimateSource: `platform-team ${FILLED_LATER}`,
+      });
     });
 
     it('reports no-estimate for a template that carries no time-saved annotation', async () => {
