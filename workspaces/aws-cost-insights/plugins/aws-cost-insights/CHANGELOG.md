@@ -1,5 +1,11 @@
 # @veecode-platform/plugin-aws-cost-insights
 
+## 0.5.1
+
+### Patch Changes
+
+- 7f01348: The cost per app table and the app's Costs tab say how many days of the period had cluster, database and file data when any source missed a day, from the new `coverage` field of the backend's response.
+
 ## 0.5.0
 
 ### Minor Changes

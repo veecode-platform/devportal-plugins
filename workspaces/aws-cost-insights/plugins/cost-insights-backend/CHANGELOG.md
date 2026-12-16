@@ -1,5 +1,17 @@
 # Change Log
 
+## 0.13.0
+
+### Minor Changes
+
+- 7f01348: The cost per app no longer reads a whole month from OpenCost and Thanos when a report is asked for. With `opencost.baseUrl` and `thanos.baseUrl` set, the plugin keeps one row per closed UTC day in its own database (table `cost_per_app_days`, created by a migration in `migrations/`), and a scheduled task, `cost-per-app-usage-days`, reads each missing day of the last 28 every hour, one day and one call at a time. A month is the sum of its stored days plus the bill, so the report answers in about the time of the database read and the Cost Explorer call. A day keeps its numbers after Thanos drops the raw data.
+
+  A day is stored only when OpenCost answers both without and with shared idle. A row records the version and the settings it was read with (label key, environments, database selector, storage class); after a settings change, the days still in Thanos are read again and older ones drop out of the report instead of mixing. A call that does not answer in 2 minutes fails the day, and a run the scheduler cancels stops before the next day.
+
+  An open month covers the days up to yesterday. The report and both routes carry `coverage`: the days of the period, and the days with cluster, database and file data. Without any cluster day, an app's cluster, idle, platform services and shared AWS lines, and the unassigned total, are unavailable instead of zero. The database size and server split use the days with database data, and the file split the days with volume data. Thanos queries ask for `partial_response=false`.
+
+  The `/v1/cost-per-app` routes are no longer kept in the response cache, so a new day shows up within the hour; the month's Cost Explorer bill is cached instead, with the same `cache` settings. `createCostPerAppSourceFromConfig` now takes the `database`, `scheduler`, `logger` and `cache` services. Without the OpenCost and Thanos URLs, the plugin opens no database and schedules nothing.
+
 ## 0.12.0
 
 ### Minor Changes
@@ -16,136 +28,77 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 **Note:** Version bump only for package @aws/cost-insights-plugin-for-backstage-backend
 
-
-
-
-
 # [0.7.0](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.6.1...@aws/cost-insights-plugin-for-backstage-backend@0.7.0) (2025-11-14)
-
 
 ### Bug Fixes
 
-* **deps:** update dependency @backstage-community/plugin-cost-insights-common to ^0.9.0 ([#464](https://github.com/awslabs/backstage-plugins-for-aws/issues/464)) ([19fc71b](https://github.com/awslabs/backstage-plugins-for-aws/commit/19fc71b9a52b30bbc2e210476c9e1a13c3970c1c))
-* use nullish coalescing for cache enable config ([#490](https://github.com/awslabs/backstage-plugins-for-aws/issues/490)) ([edbfe6f](https://github.com/awslabs/backstage-plugins-for-aws/commit/edbfe6fc921b257a7c9807b5971cffb592d4fdad))
-
+- **deps:** update dependency @backstage-community/plugin-cost-insights-common to ^0.9.0 ([#464](https://github.com/awslabs/backstage-plugins-for-aws/issues/464)) ([19fc71b](https://github.com/awslabs/backstage-plugins-for-aws/commit/19fc71b9a52b30bbc2e210476c9e1a13c3970c1c))
+- use nullish coalescing for cache enable config ([#490](https://github.com/awslabs/backstage-plugins-for-aws/issues/490)) ([edbfe6f](https://github.com/awslabs/backstage-plugins-for-aws/commit/edbfe6fc921b257a7c9807b5971cffb592d4fdad))
 
 ### Features
 
-* Actions registry integration to ECS, CodePipeline and Cost Insights ([#491](https://github.com/awslabs/backstage-plugins-for-aws/issues/491)) ([692b0f0](https://github.com/awslabs/backstage-plugins-for-aws/commit/692b0f024d66d1bdaecb59f4c68951874db0b81a))
-
-
-
-
+- Actions registry integration to ECS, CodePipeline and Cost Insights ([#491](https://github.com/awslabs/backstage-plugins-for-aws/issues/491)) ([692b0f0](https://github.com/awslabs/backstage-plugins-for-aws/commit/692b0f024d66d1bdaecb59f4c68951874db0b81a))
 
 ## [0.6.1](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.6.0...@aws/cost-insights-plugin-for-backstage-backend@0.6.1) (2025-11-07)
 
 **Note:** Version bump only for package @aws/cost-insights-plugin-for-backstage-backend
 
-
-
-
-
 # [0.6.0](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.5.0...@aws/cost-insights-plugin-for-backstage-backend@0.6.0) (2025-09-19)
-
 
 ### Bug Fixes
 
-* **deps:** update dependency @backstage-community/plugin-cost-insights-common to ^0.6.0 ([#379](https://github.com/awslabs/backstage-plugins-for-aws/issues/379)) ([061c19d](https://github.com/awslabs/backstage-plugins-for-aws/commit/061c19dbf6e782a75a33dbf682ecfc280b99bb3d))
-
+- **deps:** update dependency @backstage-community/plugin-cost-insights-common to ^0.6.0 ([#379](https://github.com/awslabs/backstage-plugins-for-aws/issues/379)) ([061c19d](https://github.com/awslabs/backstage-plugins-for-aws/commit/061c19dbf6e782a75a33dbf682ecfc280b99bb3d))
 
 ### Features
 
-* Bump Backstage framework version to 1.43.1 ([#436](https://github.com/awslabs/backstage-plugins-for-aws/issues/436)) ([328c3ee](https://github.com/awslabs/backstage-plugins-for-aws/commit/328c3ee74d67b78432d51ba29e6aef16e94bec25))
-
-
-
-
+- Bump Backstage framework version to 1.43.1 ([#436](https://github.com/awslabs/backstage-plugins-for-aws/issues/436)) ([328c3ee](https://github.com/awslabs/backstage-plugins-for-aws/commit/328c3ee74d67b78432d51ba29e6aef16e94bec25))
 
 # [0.5.0](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.4.0...@aws/cost-insights-plugin-for-backstage-backend@0.5.0) (2025-05-28)
 
-
 ### Features
 
-* **cost-insights:** Allow setting the cost metric in config ([#338](https://github.com/awslabs/backstage-plugins-for-aws/issues/338)) ([07c2844](https://github.com/awslabs/backstage-plugins-for-aws/commit/07c28441c5903085d15fa8a8728cce5329ea7ac5))
-
-
-
-
+- **cost-insights:** Allow setting the cost metric in config ([#338](https://github.com/awslabs/backstage-plugins-for-aws/issues/338)) ([07c2844](https://github.com/awslabs/backstage-plugins-for-aws/commit/07c28441c5903085d15fa8a8728cce5329ea7ac5))
 
 # [0.4.0](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.3.1...@aws/cost-insights-plugin-for-backstage-backend@0.4.0) (2025-03-06)
 
-
 ### Features
 
-* **cost-insights:** Allow more flexible cost category selection ([#336](https://github.com/awslabs/backstage-plugins-for-aws/issues/336)) ([49e26a3](https://github.com/awslabs/backstage-plugins-for-aws/commit/49e26a3187f02e6927823ad3cde51dff642df7d1))
-
-
-
-
+- **cost-insights:** Allow more flexible cost category selection ([#336](https://github.com/awslabs/backstage-plugins-for-aws/issues/336)) ([49e26a3](https://github.com/awslabs/backstage-plugins-for-aws/commit/49e26a3187f02e6927823ad3cde51dff642df7d1))
 
 ## [0.3.1](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.3.0...@aws/cost-insights-plugin-for-backstage-backend@0.3.1) (2025-02-07)
 
-
 ### Bug Fixes
 
-* Use correct date format for costs ([#329](https://github.com/awslabs/backstage-plugins-for-aws/issues/329)) ([8857663](https://github.com/awslabs/backstage-plugins-for-aws/commit/8857663f418075886f9356aed652d4f987c1b79c))
-
-
-
-
+- Use correct date format for costs ([#329](https://github.com/awslabs/backstage-plugins-for-aws/issues/329)) ([8857663](https://github.com/awslabs/backstage-plugins-for-aws/commit/8857663f418075886f9356aed652d4f987c1b79c))
 
 # [0.3.0](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.2.0...@aws/cost-insights-plugin-for-backstage-backend@0.3.0) (2024-11-29)
 
-
 ### Features
 
-* Upgrade to Backstage 1.33 ([#285](https://github.com/awslabs/backstage-plugins-for-aws/issues/285)) ([441593f](https://github.com/awslabs/backstage-plugins-for-aws/commit/441593f59486af9e2330b935b1e92dc80a509555))
-
-
-
-
+- Upgrade to Backstage 1.33 ([#285](https://github.com/awslabs/backstage-plugins-for-aws/issues/285)) ([441593f](https://github.com/awslabs/backstage-plugins-for-aws/commit/441593f59486af9e2330b935b1e92dc80a509555))
 
 # [0.2.0](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.1.3...@aws/cost-insights-plugin-for-backstage-backend@0.2.0) (2024-09-19)
 
-
 ### Features
 
-* Use serviceRefs for backend services ([#241](https://github.com/awslabs/backstage-plugins-for-aws/issues/241)) ([339b2ed](https://github.com/awslabs/backstage-plugins-for-aws/commit/339b2ed95309aa4641e85763e830902b15ba1413))
-
-
-
-
+- Use serviceRefs for backend services ([#241](https://github.com/awslabs/backstage-plugins-for-aws/issues/241)) ([339b2ed](https://github.com/awslabs/backstage-plugins-for-aws/commit/339b2ed95309aa4641e85763e830902b15ba1413))
 
 ## [0.1.3](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.1.2...@aws/cost-insights-plugin-for-backstage-backend@0.1.3) (2024-08-29)
 
 **Note:** Version bump only for package @aws/cost-insights-plugin-for-backstage-backend
 
-
-
-
-
 ## [0.1.2](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.1.1...@aws/cost-insights-plugin-for-backstage-backend@0.1.2) (2024-08-29)
-
 
 ### Bug Fixes
 
-* Added package metadata for publishing ([c674b9f](https://github.com/awslabs/backstage-plugins-for-aws/commit/c674b9fee77bd91567615f8adc4c1688da93ee3f))
-
-
-
-
+- Added package metadata for publishing ([c674b9f](https://github.com/awslabs/backstage-plugins-for-aws/commit/c674b9fee77bd91567615f8adc4c1688da93ee3f))
 
 ## [0.1.1](https://github.com/awslabs/backstage-plugins-for-aws/compare/@aws/cost-insights-plugin-for-backstage-backend@0.1.0...@aws/cost-insights-plugin-for-backstage-backend@0.1.1) (2024-08-29)
 
 **Note:** Version bump only for package @aws/cost-insights-plugin-for-backstage-backend
 
-
-
-
-
 # 0.1.0 (2024-08-01)
-
 
 ### Features
 
-* Cost Insights implementation with Cost Explorer API ([#188](https://github.com/awslabs/backstage-plugins-for-aws/issues/188)) ([ec9b3a4](https://github.com/awslabs/backstage-plugins-for-aws/commit/ec9b3a474d157d3307054a1badeb8e60dc141de4))
+- Cost Insights implementation with Cost Explorer API ([#188](https://github.com/awslabs/backstage-plugins-for-aws/issues/188)) ([ec9b3a4](https://github.com/awslabs/backstage-plugins-for-aws/commit/ec9b3a474d157d3307054a1badeb8e60dc141de4))
