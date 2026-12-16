@@ -64,7 +64,7 @@ function renderCardWithAllocations(allocations: Record<string, unknown>) {
 }
 
 describe('EntityClusterCostCard', () => {
-  it('asks for the selector label over 7 days and shows the row with a 30/7 projection', async () => {
+  it('asks for the selector label over 7 days and shows only the 7-day figures', async () => {
     mockCurrentEntity = entityWith({
       [SELECTOR]: 'app.kubernetes.io/part-of=sample-app',
     });
@@ -77,9 +77,10 @@ describe('EntityClusterCostCard', () => {
       },
     });
 
-    expect(await screen.findByText('$30.00')).toBeInTheDocument();
-    expect(screen.getByText('$7.00')).toBeInTheDocument();
+    expect(await screen.findByText('$7.00')).toBeInTheDocument();
     expect(screen.getByText('CPU Cost (7 days)')).toBeInTheDocument();
+    expect(screen.queryByText('$30.00')).toBeNull();
+    expect(screen.queryByText('Monthly Projection')).toBeNull();
     expect(fetchApi.fetch).toHaveBeenCalledWith(
       `${COMPUTE_URL}?window=7d&aggregate=label%3Aapp.kubernetes.io%2Fpart-of&accumulate=true`,
     );
@@ -98,10 +99,31 @@ describe('EntityClusterCostCard', () => {
       },
     });
 
-    expect(await screen.findByText('$8.57')).toBeInTheDocument();
+    expect(await screen.findByText('$2.00')).toBeInTheDocument();
     expect(fetchApi.fetch).toHaveBeenCalledWith(
       `${COMPUTE_URL}?window=7d&aggregate=namespace&accumulate=true`,
     );
+  });
+
+  it('shows a dash with its reason, never a zero, for a figure the cluster did not report', async () => {
+    mockCurrentEntity = entityWith({
+      [SELECTOR]: 'app.kubernetes.io/part-of=sample-app',
+    });
+    renderCardWithAllocations({
+      'sample-app': {
+        name: 'sample-app',
+        totalCost: 7,
+      },
+    });
+
+    expect(await screen.findByText('$7.00')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: 'The cluster did not report efficiency for this app in the last 7 days.',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('$0.00')).toBeNull();
+    expect(screen.queryByText('0.0%')).toBeNull();
   });
 
   it('shows the no-workload message when the selector value is missing, even if the namespace has data', async () => {

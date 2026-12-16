@@ -1,4 +1,6 @@
 plugins:
+  - package: ./dynamic-plugins/dist/aws-cost-insights-plugin-for-backstage-backend-dynamic
+    disabled: false
   - package: ./dynamic-plugins/dist/veecode-platform-plugin-aws-cost-insights-dynamic
     disabled: false
     pluginConfig:

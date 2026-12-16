@@ -15,6 +15,26 @@ export type CostInsightsAwsConfig = {
   cache: CostInsightsAwsConfigCache;
   entityGroups: CostInsightsAwsConfigEntityGroup[];
   costExplorer: CostInsightsAwsConfigCostExplorer;
+  costPerApp: CostInsightsAwsConfigCostPerApp;
+};
+
+/** What happens to the database server's unused capacity. */
+export type DatabaseIdleRule = 'share' | 'platform';
+
+export type CostInsightsAwsConfigCostPerApp = {
+  opencostBaseUrl: string | undefined;
+  opencostLabelKey: string;
+  platformNamespaces: string[];
+  thanosBaseUrl: string | undefined;
+  environments: string[];
+  volumeStorageClass: string;
+  databaseVcpus: number | undefined;
+  databaseIdle: DatabaseIdleRule;
+  /** Label matchers that name one server's database metrics, such as job="...". Empty for every server. */
+  databaseMetricSelector: string;
+  sharedServices: string[];
+  /** The linked account whose bill is split among apps. Unset reads the whole bill the credentials can see. */
+  linkedAccountId: string | undefined;
 };
 
 export type CostInsightsAwsConfigCache = {

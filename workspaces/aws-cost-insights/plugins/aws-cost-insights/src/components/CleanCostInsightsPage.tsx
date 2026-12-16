@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { Page, Header, Content } from '@backstage/core-components';
 import {
-  Page,
-  Header,
-  Content,
-} from '@backstage/core-components';
-import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Card,
   CardContent,
   Typography,
@@ -18,6 +17,8 @@ import {
   Select,
   MenuItem,
 } from '@material-ui/core';
+import { useTheme } from '@material-ui/core/styles';
+import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
 import Alert from '@material-ui/lab/Alert';
 import {
   ResponsiveContainer,
@@ -43,6 +44,14 @@ import {
 import { costInsightsTranslationRef } from '../translations';
 import { RichPeriodSelect } from './RichPeriodSelect';
 import { GlobalClusterCostCard } from './GlobalClusterCostCard';
+import { AppCostCard } from './adminCost/AppCostCard';
+import {
+  ServiceBreakdownTooltip,
+  ServiceLegend,
+  serviceColorOf,
+  serviceTotals,
+  useServiceColors,
+} from './costShared';
 
 // getOrgDailyCost isn't part of the upstream CostInsightsApi contract (a
 // plain extra method on CostExplorerClient — see CostExplorerClient.ts).
@@ -58,6 +67,7 @@ export const CleanCostInsightsPage: React.FC = () => {
   const identityApi = useApi(identityApiRef);
   const catalogApi = useApi(catalogApiRef);
   const { t } = useTranslationRef(costInsightsTranslationRef);
+  const { palette } = useTheme();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -156,8 +166,8 @@ export const CleanCostInsightsPage: React.FC = () => {
           selectedProject === 'org'
             ? await client.getOrgDailyCost(intervals)
             : selectedProject !== 'all'
-              ? await client.getProjectDailyCost(selectedProject, intervals)
-              : await client.getGroupDailyCost(selectedGroup, intervals);
+            ? await client.getProjectDailyCost(selectedProject, intervals)
+            : await client.getGroupDailyCost(selectedGroup, intervals);
         if (mounted) {
           setCostData(data);
         }
@@ -200,7 +210,9 @@ export const CleanCostInsightsPage: React.FC = () => {
       return dates.map(date => {
         const point: Record<string, any> = { date };
         (costData.groupedCosts!.service as any[]).forEach(svc => {
-          const match = (svc.aggregation || []).find((a: any) => a.date === date);
+          const match = (svc.aggregation || []).find(
+            (a: any) => a.date === date,
+          );
           point[svc.id] = match ? Number(match.amount.toFixed(2)) : 0;
         });
         return point;
@@ -217,16 +229,12 @@ export const CleanCostInsightsPage: React.FC = () => {
     return [];
   }, [costData]);
 
-  const serviceColors = [
-    '#1976d2',
-    '#388e3c',
-    '#f57c00',
-    '#d32f2f',
-    '#7b1fa2',
-    '#0288d1',
-    '#00796b',
-    '#c2185b',
-  ];
+  const seriesColors = useServiceColors();
+  const colorOf = serviceColorOf(serviceList, seriesColors);
+  const periodTotals = useMemo(
+    () => serviceTotals(chartData, serviceList),
+    [chartData, serviceList],
+  );
 
   return (
     <Page themeId="tool">
@@ -235,244 +243,330 @@ export const CleanCostInsightsPage: React.FC = () => {
         subtitle={t('globalPage.subtitle')}
       />
       <Content>
-        <Box mb={4}>
-          <Card variant="outlined">
-            <CardContent>
-              <Box
-                display="flex"
-                justifyContent="space-between"
-                alignItems="center"
-                flexWrap="wrap"
-                mb={2}
-                style={{ gap: 16 }}
-              >
-                <Box display="flex" alignItems="center" flexWrap="wrap" style={{ gap: 16 }}>
-                  {userGroups.length > 1 && (
-                    <FormControl variant="outlined" size="small" style={{ minWidth: 200 }}>
-                      <InputLabel id="cost-group-select-label">{t('globalPage.teamGroupLabel')}</InputLabel>
-                      <Select
-                        labelId="cost-group-select-label"
-                        value={selectedGroup}
-                        onChange={e => setSelectedGroup(e.target.value as string)}
-                        label={t('globalPage.teamGroupLabel')}
-                      >
-                        {userGroups.map(g => (
-                          <MenuItem key={g.id} value={g.id}>
-                            {g.name || g.id}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                  )}
+        <AppCostCard />
 
-                  {selectedGroup && projects.length > 0 && (
-                    <FormControl variant="outlined" size="small" style={{ minWidth: 200 }}>
-                      <InputLabel id="cost-account-select-label">{t('globalPage.accountLabel')}</InputLabel>
-                      <Select
-                        labelId="cost-account-select-label"
-                        value={selectedProject}
-                        onChange={e => setSelectedProject(e.target.value as string)}
-                        label={t('globalPage.accountLabel')}
-                      >
-                        <MenuItem value="all">{t('globalPage.allAccounts')}</MenuItem>
-                        <MenuItem value="org">{t('globalPage.orgAccounts')}</MenuItem>
-                        {projects.map(p => (
-                          <MenuItem key={p.id} value={p.id}>
-                            {p.name ? `${p.name} (${p.id})` : p.id}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                  )}
-
-                  {selectedGroup && (
+        <Box mt={4}>
+          <Accordion>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+              <Box>
+                <Typography variant="h6">
+                  {t('globalPage.diagnostics.title')}
+                </Typography>
+                <Typography variant="body2" color="textSecondary">
+                  {t('globalPage.diagnostics.subtitle')}
+                </Typography>
+              </Box>
+            </AccordionSummary>
+            <AccordionDetails style={{ display: 'block' }}>
+              <Box mb={4}>
+                <Card variant="outlined">
+                  <CardContent>
                     <Box
                       display="flex"
-                      alignItems="baseline"
-                      p={1}
-                      bgcolor="action.hover"
-                      borderRadius={6}
+                      justifyContent="space-between"
+                      alignItems="center"
+                      flexWrap="wrap"
+                      mb={2}
                       style={{ gap: 16 }}
                     >
-                      <div>
-                        <Typography
-                          variant="caption"
-                          color="textSecondary"
-                          style={{ textTransform: 'uppercase' }}
-                        >
-                          {t('globalPage.totalPeriodLabel' as any, {
-                            period: periodLabel,
-                          })}
-                        </Typography>
-                        <Typography
-                          variant="h5"
-                          style={{ fontWeight: 700, color: '#1976d2' }}
-                        >
-                          ${totalPeriodCost.toFixed(2)}
-                        </Typography>
-                      </div>
-                      <Divider orientation="vertical" flexItem />
-                      <div>
-                        <Typography
-                          variant="caption"
-                          color="textSecondary"
-                          style={{ textTransform: 'uppercase' }}
-                        >
-                          {t('globalPage.dailyAverageLabel')}
-                        </Typography>
-                        <Typography variant="subtitle2" color="textSecondary">
-                          {t('globalPage.dailyAvgFormat' as any, {
-                            avg: dailyAverageCost.toFixed(2),
-                          })}
-                        </Typography>
-                      </div>
-                    </Box>
-                  )}
-                </Box>
+                      <Box
+                        display="flex"
+                        alignItems="center"
+                        flexWrap="wrap"
+                        style={{ gap: 16 }}
+                      >
+                        {userGroups.length > 1 && (
+                          <FormControl
+                            variant="outlined"
+                            size="small"
+                            style={{ minWidth: 200 }}
+                          >
+                            <InputLabel id="cost-group-select-label">
+                              {t('globalPage.teamGroupLabel')}
+                            </InputLabel>
+                            <Select
+                              labelId="cost-group-select-label"
+                              value={selectedGroup}
+                              onChange={e =>
+                                setSelectedGroup(e.target.value as string)
+                              }
+                              label={t('globalPage.teamGroupLabel')}
+                            >
+                              {userGroups.map(g => (
+                                <MenuItem key={g.id} value={g.id}>
+                                  {g.name || g.id}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          </FormControl>
+                        )}
 
-                <RichPeriodSelect
-                  initialPreset="P90D"
-                  onPeriodChange={(newIntervals, newLabel) => {
-                    setIntervals(newIntervals);
-                    setPeriodLabel(newLabel);
-                  }}
-                />
-              </Box>
+                        {selectedGroup && projects.length > 0 && (
+                          <FormControl
+                            variant="outlined"
+                            size="small"
+                            style={{ minWidth: 200 }}
+                          >
+                            <InputLabel id="cost-account-select-label">
+                              {t('globalPage.accountLabel')}
+                            </InputLabel>
+                            <Select
+                              labelId="cost-account-select-label"
+                              value={selectedProject}
+                              onChange={e =>
+                                setSelectedProject(e.target.value as string)
+                              }
+                              label={t('globalPage.accountLabel')}
+                            >
+                              <MenuItem value="all">
+                                {t('globalPage.allAccounts')}
+                              </MenuItem>
+                              <MenuItem value="org">
+                                {t('globalPage.orgAccounts')}
+                              </MenuItem>
+                              {projects.map(p => (
+                                <MenuItem key={p.id} value={p.id}>
+                                  {p.name ? `${p.name} (${p.id})` : p.id}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          </FormControl>
+                        )}
 
-              {error && (
-                <Box mb={2}>
-                  <Alert severity="error">
-                    {t('globalPage.fetchError' as any, { error })}
-                  </Alert>
-                </Box>
-              )}
+                        {selectedGroup && (
+                          <Box
+                            display="flex"
+                            alignItems="baseline"
+                            p={1}
+                            bgcolor="action.hover"
+                            borderRadius={6}
+                            style={{ gap: 16 }}
+                          >
+                            <div>
+                              <Typography
+                                variant="caption"
+                                color="textSecondary"
+                                style={{ textTransform: 'uppercase' }}
+                              >
+                                {t('globalPage.totalPeriodLabel' as any, {
+                                  period: periodLabel,
+                                })}
+                              </Typography>
+                              <Typography
+                                variant="h5"
+                                color="primary"
+                                style={{ fontWeight: 700 }}
+                              >
+                                ${totalPeriodCost.toFixed(2)}
+                              </Typography>
+                            </div>
+                            <Divider orientation="vertical" flexItem />
+                            <div>
+                              <Typography
+                                variant="caption"
+                                color="textSecondary"
+                                style={{ textTransform: 'uppercase' }}
+                              >
+                                {t('globalPage.dailyAverageLabel')}
+                              </Typography>
+                              <Typography
+                                variant="subtitle2"
+                                color="textSecondary"
+                              >
+                                {t('globalPage.dailyAvgFormat' as any, {
+                                  avg: dailyAverageCost.toFixed(2),
+                                })}
+                              </Typography>
+                            </div>
+                          </Box>
+                        )}
+                      </Box>
 
-              {!loading && userGroups.length === 0 && (
-                <Box mb={2}>
-                  <Alert severity="info">
-                    {t('globalPage.noGroups')}
-                  </Alert>
-                </Box>
-              )}
-
-              {selectedGroup && (
-                <Box mb={2}>
-                  <Tabs
-                    value={tabIndex}
-                    indicatorColor="primary"
-                    textColor="primary"
-                    onChange={(_, val) => setTabIndex(val)}
-                  >
-                    <Tab label={t('globalPage.totalCostTab')} />
-                    {serviceList.length > 1 && (
-                      <Tab label={t('globalPage.breakdownTab')} />
-                    )}
-                  </Tabs>
-                </Box>
-              )}
-
-              {loading ? (
-                <Box
-                  display="flex"
-                  justifyContent="center"
-                  alignItems="center"
-                  height={380}
-                >
-                  <CircularProgress />
-                </Box>
-              ) : chartData.length === 0 ? (
-                <Box
-                  display="flex"
-                  justifyContent="center"
-                  alignItems="center"
-                  height={380}
-                >
-                  <Typography color="textSecondary">
-                    {t('globalPage.noData')}
-                  </Typography>
-                </Box>
-              ) : (
-                <Box width="100%" height={400}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart
-                      data={chartData}
-                      margin={{ top: 10, right: 30, left: 10, bottom: 20 }}
-                    >
-                      <defs>
-                        <linearGradient
-                          id="colorCost"
-                          x1="0"
-                          y1="0"
-                          x2="0"
-                          y2="1"
-                        >
-                          <stop
-                            offset="5%"
-                            stopColor="#1976d2"
-                            stopOpacity={0.6}
-                          />
-                          <stop
-                            offset="95%"
-                            stopColor="#1976d2"
-                            stopOpacity={0.05}
-                          />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                      <XAxis
-                        dataKey="date"
-                        tickLine={false}
-                        tick={{ fill: '#888', fontSize: 12 }}
-                      />
-                      <YAxis
-                        tickLine={false}
-                        tick={{ fill: '#888', fontSize: 12 }}
-                        tickFormatter={val => `$${Number(val).toFixed(2)}`}
-                      />
-                      <Tooltip
-                        formatter={(val: any, name: any) => [
-                          `$${Number(val).toFixed(2)}`,
-                          `${name || t('globalPage.dailyCostTooltip')}`,
-                        ]}
-                        labelFormatter={label => `${t('globalPage.dateAxisLabel')}: ${label}`}
-                        contentStyle={{
-                          backgroundColor: '#222',
-                          borderRadius: 6,
-                          color: '#fff',
+                      <RichPeriodSelect
+                        initialPreset="P90D"
+                        onPeriodChange={(newIntervals, newLabel) => {
+                          setIntervals(newIntervals);
+                          setPeriodLabel(newLabel);
                         }}
                       />
-                      {tabIndex === 0 ? (
-                        <Area
-                          type="monotone"
-                          dataKey="cost"
-                          name={t('globalPage.totalCostLabel')}
-                          stroke="#1976d2"
-                          strokeWidth={2}
-                          fillOpacity={1}
-                          fill="url(#colorCost)"
-                        />
-                      ) : (
-                        serviceList.map((svc, idx) => (
-                          <Area
-                            key={svc}
-                            type="monotone"
-                            dataKey={svc}
-                            name={svc}
-                            stroke={serviceColors[idx % serviceColors.length]}
-                            fill={serviceColors[idx % serviceColors.length]}
-                            fillOpacity={0.2}
-                          />
-                        ))
-                      )}
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </Box>
-              )}
-            </CardContent>
-          </Card>
-        </Box>
+                    </Box>
 
-        <GlobalClusterCostCard />
+                    {error && (
+                      <Box mb={2}>
+                        <Alert severity="error">
+                          {t('globalPage.fetchError' as any, { error })}
+                        </Alert>
+                      </Box>
+                    )}
+
+                    {!loading && userGroups.length === 0 && (
+                      <Box mb={2}>
+                        <Alert severity="info">
+                          {t('globalPage.noGroups')}
+                        </Alert>
+                      </Box>
+                    )}
+
+                    {selectedGroup && (
+                      <Box mb={2}>
+                        <Tabs
+                          value={tabIndex}
+                          indicatorColor="primary"
+                          textColor="primary"
+                          onChange={(_, val) => setTabIndex(val)}
+                        >
+                          <Tab label={t('globalPage.totalCostTab')} />
+                          {serviceList.length > 1 && (
+                            <Tab label={t('globalPage.breakdownTab')} />
+                          )}
+                        </Tabs>
+                      </Box>
+                    )}
+
+                    {loading ? (
+                      <Box
+                        display="flex"
+                        justifyContent="center"
+                        alignItems="center"
+                        height={380}
+                      >
+                        <CircularProgress />
+                      </Box>
+                    ) : chartData.length === 0 ? (
+                      <Box
+                        display="flex"
+                        justifyContent="center"
+                        alignItems="center"
+                        height={380}
+                      >
+                        <Typography color="textSecondary">
+                          {t('globalPage.noData')}
+                        </Typography>
+                      </Box>
+                    ) : (
+                      <Box width="100%" height={400}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <AreaChart
+                            data={chartData}
+                            margin={{
+                              top: 10,
+                              right: 30,
+                              left: 10,
+                              bottom: 20,
+                            }}
+                          >
+                            <defs>
+                              <linearGradient
+                                id="colorCost"
+                                x1="0"
+                                y1="0"
+                                x2="0"
+                                y2="1"
+                              >
+                                <stop
+                                  offset="5%"
+                                  stopColor={palette.primary.main}
+                                  stopOpacity={0.6}
+                                />
+                                <stop
+                                  offset="95%"
+                                  stopColor={palette.primary.main}
+                                  stopOpacity={0.05}
+                                />
+                              </linearGradient>
+                            </defs>
+                            <CartesianGrid
+                              strokeDasharray="3 3"
+                              opacity={0.3}
+                            />
+                            <XAxis
+                              dataKey="date"
+                              tickLine={false}
+                              tick={{
+                                fill: palette.text.secondary,
+                                fontSize: 12,
+                              }}
+                            />
+                            <YAxis
+                              tickLine={false}
+                              tick={{
+                                fill: palette.text.secondary,
+                                fontSize: 12,
+                              }}
+                              tickFormatter={val =>
+                                `$${Number(val).toFixed(2)}`
+                              }
+                            />
+                            {tabIndex === 0 ? (
+                              <Tooltip
+                                formatter={(val: any, name: any) => [
+                                  `$${Number(val).toFixed(2)}`,
+                                  `${name || t('globalPage.dailyCostTooltip')}`,
+                                ]}
+                                labelFormatter={label =>
+                                  `${t('globalPage.dateAxisLabel')}: ${label}`
+                                }
+                                contentStyle={{
+                                  backgroundColor: palette.grey[800],
+                                  borderRadius: 6,
+                                  color: palette.common.white,
+                                }}
+                              />
+                            ) : (
+                              <Tooltip
+                                allowEscapeViewBox={{ x: false, y: false }}
+                                wrapperStyle={{
+                                  zIndex: 10,
+                                  pointerEvents: 'none',
+                                }}
+                                content={
+                                  <ServiceBreakdownTooltip colorOf={colorOf} />
+                                }
+                              />
+                            )}
+                            {tabIndex === 0 ? (
+                              <Area
+                                type="monotone"
+                                dataKey="cost"
+                                name={t('globalPage.totalCostLabel')}
+                                stroke={palette.primary.main}
+                                strokeWidth={2}
+                                fillOpacity={1}
+                                fill="url(#colorCost)"
+                              />
+                            ) : (
+                              serviceList.map((svc, idx) => (
+                                <Area
+                                  key={svc}
+                                  type="monotone"
+                                  dataKey={svc}
+                                  name={svc}
+                                  stroke={
+                                    seriesColors[idx % seriesColors.length]
+                                  }
+                                  fill={seriesColors[idx % seriesColors.length]}
+                                  fillOpacity={0.2}
+                                />
+                              ))
+                            )}
+                          </AreaChart>
+                        </ResponsiveContainer>
+                      </Box>
+                    )}
+                    {!loading && chartData.length > 0 && tabIndex !== 0 && (
+                      <ServiceLegend
+                        services={periodTotals}
+                        colorOf={colorOf}
+                      />
+                    )}
+                  </CardContent>
+                </Card>
+              </Box>
+
+              <GlobalClusterCostCard />
+            </AccordionDetails>
+          </Accordion>
+        </Box>
       </Content>
     </Page>
   );

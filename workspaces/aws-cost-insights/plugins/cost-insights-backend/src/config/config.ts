@@ -16,8 +16,10 @@ import {
   CostInsightsAwsConfig,
   CostInsightsAwsConfigCache,
   CostInsightsAwsConfigCostExplorer,
+  CostInsightsAwsConfigCostPerApp,
   CostInsightsAwsConfigEntityGroup,
   CostInsightsAwsConfigCostExplorerMetricEnum,
+  DatabaseIdleRule,
 } from './types';
 
 export function readCostInsightsAwsConfig(
@@ -28,6 +30,134 @@ export function readCostInsightsAwsConfig(
     costExplorer: readCostInsightsAwsConfigCostExplorer(root),
     entityGroups: readCostInsightsAwsConfigEntityGroups(root),
     cache: readCostInsightsAwsConfigCache(root),
+    costPerApp: readCostInsightsAwsConfigCostPerApp(root),
+  };
+}
+
+// Provisional defaults: the rules a platform team can change in the portal config.
+const DEFAULT_PLATFORM_NAMESPACES = [
+  'kong',
+  'observability',
+  'kube-system',
+  'platform',
+  'platform-db',
+  'karpenter',
+  'reloader',
+  'keda',
+  'cnpg-system',
+  'external-secrets',
+  'opentelemetry-operator-system',
+];
+const DEFAULT_SHARED_SERVICES = [
+  'Amazon Elastic Container Service for Kubernetes',
+  'Amazon Elastic Load Balancing',
+  'Amazon CloudFront',
+  'Amazon Cognito',
+  'AmazonCloudWatch',
+];
+
+function readDatabaseVcpus(value: number | undefined): number | undefined {
+  if (value !== undefined && (!Number.isFinite(value) || value <= 0)) {
+    throw new Error(
+      'Invalid config value for aws.costInsights.usage.databaseVcpus. Accepted value: a number above 0',
+    );
+  }
+  return value;
+}
+
+function readDatabaseIdle(value: string | undefined): DatabaseIdleRule {
+  const rule = value ?? 'platform';
+  if (rule !== 'share' && rule !== 'platform') {
+    throw new Error(
+      'Invalid config value for aws.costInsights.usage.databaseIdle. Accepted values are: share, platform',
+    );
+  }
+  return rule;
+}
+
+// The names below go into PromQL strings and regexes as they are.
+function readEnvironments(environments: string[]): string[] {
+  // An environment ending in -<another> would read app-qa-dev two ways.
+  const ambiguous = environments.some(environment =>
+    environments.some(other => environment.endsWith(`-${other}`)),
+  );
+  if (
+    ambiguous ||
+    !environments.every(name => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(name))
+  ) {
+    throw new Error(
+      'Invalid config value for aws.costInsights.usage.environments. Accepted value: lowercase names of letters, digits and -, none ending in -<another environment>',
+    );
+  }
+  return environments;
+}
+
+function readStorageClass(name: string): string {
+  if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(name)) {
+    throw new Error(
+      'Invalid config value for aws.costInsights.usage.volumeStorageClass. Accepted value: a Kubernetes storage class name',
+    );
+  }
+  return name;
+}
+
+// A value escapes only a backslash or a quote; PromQL refuses \. and the like.
+const MATCHER =
+  '[a-zA-Z_][a-zA-Z0-9_]*\\s*(=|!=|=~|!~)\\s*"([^"\\\\]|\\\\[\\\\"])*"';
+const LABEL_MATCHER_LIST = new RegExp(`^${MATCHER}(\\s*,\\s*${MATCHER})*$`);
+
+function readDatabaseMetricSelector(value: string | undefined): string {
+  const selector = (value ?? '').trim();
+  if (selector !== '' && !LABEL_MATCHER_LIST.test(selector)) {
+    throw new Error(
+      'Invalid config value for aws.costInsights.usage.databaseMetricSelector. Accepted value: label matchers such as job="name"',
+    );
+  }
+  return selector;
+}
+
+function readLinkedAccountId(value: string | undefined): string | undefined {
+  if (value !== undefined && !/^\d{12}$/.test(value)) {
+    throw new Error(
+      'Invalid config value for aws.costInsights.costExplorer.linkedAccountId. Accepted value: a 12-digit AWS account id, quoted',
+    );
+  }
+  return value;
+}
+
+function readCostInsightsAwsConfigCostPerApp(
+  config: Config | undefined,
+): CostInsightsAwsConfigCostPerApp {
+  const opencost = config?.getOptionalConfig('opencost');
+  const thanos = config?.getOptionalConfig('thanos');
+  const usage = config?.getOptionalConfig('usage');
+  const costExplorer = config?.getOptionalConfig('costExplorer');
+
+  return {
+    opencostBaseUrl: opencost?.getOptionalString('baseUrl'),
+    opencostLabelKey:
+      opencost?.getOptionalString('labelKey') ?? 'app.kubernetes.io/part-of',
+    platformNamespaces: opencost?.getOptionalStringArray(
+      'platformNamespaces',
+    ) ?? [...DEFAULT_PLATFORM_NAMESPACES],
+    thanosBaseUrl: thanos?.getOptionalString('baseUrl'),
+    environments: readEnvironments(
+      usage?.getOptionalStringArray('environments') ?? ['dev'],
+    ),
+    volumeStorageClass: readStorageClass(
+      usage?.getOptionalString('volumeStorageClass') ?? 'efs-apps',
+    ),
+    databaseVcpus: readDatabaseVcpus(usage?.getOptionalNumber('databaseVcpus')),
+    databaseIdle: readDatabaseIdle(usage?.getOptionalString('databaseIdle')),
+    databaseMetricSelector: readDatabaseMetricSelector(
+      usage?.getOptionalString('databaseMetricSelector'),
+    ),
+    sharedServices: costExplorer?.getOptionalStringArray('sharedServices') ?? [
+      ...DEFAULT_SHARED_SERVICES,
+    ],
+    linkedAccountId: readLinkedAccountId(
+      costExplorer?.getOptionalString('linkedAccountId'),
+    ),
   };
 }
 

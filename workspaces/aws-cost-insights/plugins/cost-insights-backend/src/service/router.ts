@@ -15,15 +15,27 @@ import express from 'express';
 import Router from 'express-promise-router';
 import { CostInsightsAwsService } from './types';
 import {
+  BackstageCredentials,
   CacheService,
   HttpAuthService,
   LoggerService,
   PermissionsService,
+  UserInfoService,
 } from '@backstage/backend-plugin-api';
+import { CompoundEntityRef, RELATION_OWNED_BY } from '@backstage/catalog-model';
+import { CatalogService } from '@backstage/plugin-catalog-node';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { NotAllowedError } from '@backstage/errors';
 import { costInsightsAwsReadPermission } from '@aws/cost-insights-plugin-for-backstage-common';
 import { CostInsightsCache } from '../cache';
+import {
+  CostPerAppAccess,
+  costPerAppAccessOf,
+  createCostPerAppRouter,
+  CostPerAppSource,
+  ownerRouteEntityRef,
+  setCostPerAppAccess,
+} from '../costPerApp/router';
 import { CostInsightsAwsConfig } from '../config';
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import { Config } from '@backstage/config';
@@ -36,6 +48,51 @@ export interface RouterOptions {
   config: CostInsightsAwsConfig;
   rootConfig: Config;
   permissions: PermissionsService;
+  catalog: CatalogService;
+  userInfo: UserInfoService;
+  costPerApp?: CostPerAppSource;
+}
+
+// A business app is the System in the default namespace that carries its
+// name. Cost rows are keyed by that name alone, so an owner of an entity of
+// another kind or namespace with the same name must not read them.
+function isAppSystem(entityRef: CompoundEntityRef): boolean {
+  return (
+    entityRef.kind.toLocaleLowerCase('en-US') === 'system' &&
+    entityRef.namespace.toLocaleLowerCase('en-US') === 'default'
+  );
+}
+
+// True when the caller is a user and one of the entity's ownedBy relations
+// points at the user or at one of the user's groups. The entity is read with
+// the caller's credentials, so an entity they cannot see is not theirs.
+async function callerOwnsEntity(options: {
+  catalog: CatalogService;
+  userInfo: UserInfoService;
+  credentials: BackstageCredentials;
+  entityRef: CompoundEntityRef;
+}): Promise<boolean> {
+  const { catalog, userInfo, credentials, entityRef } = options;
+  if (
+    (credentials.principal as { type?: unknown } | undefined)?.type !== 'user'
+  ) {
+    return false;
+  }
+
+  const entity = await catalog.getEntityByRef(entityRef, { credentials });
+  if (!entity) {
+    return false;
+  }
+
+  // Entity refs compare without case, as the catalog compares them.
+  const lower = (ref: string) => ref.toLocaleLowerCase('en-US');
+  const { ownershipEntityRefs } = await userInfo.getUserInfo(credentials);
+  const claims = new Set(ownershipEntityRefs.map(lower));
+  return (entity.relations ?? []).some(
+    relation =>
+      relation.type === RELATION_OWNED_BY &&
+      claims.has(lower(relation.targetRef)),
+  );
 }
 
 export async function createRouter(
@@ -49,6 +106,9 @@ export async function createRouter(
     httpAuth,
     rootConfig,
     permissions,
+    catalog,
+    userInfo,
+    costPerApp,
   } = options;
 
   const router = Router();
@@ -60,19 +120,41 @@ export async function createRouter(
   // *before* the cache middleware ever gets a chance to serve a cached
   // response — a cache hit must never bypass authorization. Mounting on
   // '/v1' also structurally excludes /health, which stays unauthenticated.
-  router.use('/v1', (request, _response, next) => {
-    httpAuth
-      .credentials(request)
-      .then(credentials =>
-        permissions.authorize(
-          [{ permission: costInsightsAwsReadPermission }],
-          { credentials },
-        ),
-      )
-      .then(([decision]) => {
-        if (decision.result === AuthorizeResult.DENY) {
-          throw new NotAllowedError();
-        }
+  //
+  // Without the permission, a user may still read the owner route of an app
+  // System they own. Every other /v1 route, including the admin table and
+  // the tag-filtered /v1/entity route, stays behind the permission: an owner
+  // can edit the tags in their own catalog-info.
+  async function authorizeV1(
+    request: express.Request,
+  ): Promise<CostPerAppAccess> {
+    const credentials = await httpAuth.credentials(request);
+    const [decision] = await permissions.authorize(
+      [{ permission: costInsightsAwsReadPermission }],
+      { credentials },
+    );
+    if (decision.result === AuthorizeResult.ALLOW) {
+      return 'full';
+    }
+
+    const entityRef = ownerRouteEntityRef(request.path);
+    if (
+      entityRef &&
+      isAppSystem(entityRef) &&
+      (await callerOwnsEntity({ catalog, userInfo, credentials, entityRef }))
+    ) {
+      return 'owner';
+    }
+
+    throw new NotAllowedError();
+  }
+
+  // The decision travels with the response, so the owner route trims its
+  // answer without asking the permission again.
+  router.use('/v1', (request, response, next) => {
+    authorizeV1(request)
+      .then(access => {
+        setCostPerAppAccess(response, access);
         next();
       })
       .catch(next);
@@ -83,7 +165,12 @@ export async function createRouter(
     cacheClient = CostInsightsCache.fromConfig(config, { cache, logger });
 
     router.use((req, res, next) => {
-      const cacheKey = req.originalUrl;
+      // The owner's view of a URL is smaller than the full one, so the two are
+      // cached apart: a full answer must never be served to an owner.
+      const cacheKey =
+        costPerAppAccessOf(res) === 'full'
+          ? req.originalUrl
+          : `owner:${req.originalUrl}`;
 
       if (cacheClient) {
         cacheClient.get(cacheKey).then(e => {
@@ -92,7 +179,8 @@ export async function createRouter(
           } else {
             const originalJson = res.json;
             res.json = data => {
-              if (cacheClient) {
+              // Only successful responses are cached; an error must be retried, not served for a day.
+              if (cacheClient && res.statusCode < 400) {
                 cacheClient.set(cacheKey, JSON.stringify(data));
               }
               return originalJson.call(res, data);
@@ -102,6 +190,12 @@ export async function createRouter(
         });
       }
     });
+  }
+
+  if (costPerApp) {
+    router.use(
+      createCostPerAppRouter({ source: costPerApp, catalog, httpAuth }),
+    );
   }
 
   router.get(

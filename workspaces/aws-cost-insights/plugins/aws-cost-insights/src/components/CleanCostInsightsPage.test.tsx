@@ -19,13 +19,6 @@ import {
 } from '@backstage-community/plugin-cost-insights';
 import { CleanCostInsightsPage } from './CleanCostInsightsPage';
 
-// Polyfill ResizeObserver for recharts ResponsiveContainer in JSDOM
-global.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-} as any;
-
 describe('CleanCostInsightsPage group filtering', () => {
   const mockIdentityApi = {
     getBackstageIdentity: jest.fn().mockResolvedValue({
@@ -102,16 +95,16 @@ describe('CleanCostInsightsPage group filtering', () => {
     await waitFor(() => {
       expect(mockClient.getGroupDailyCost).toHaveBeenCalled();
     });
-    expect(
-      screen.queryByText(/not assigned to any catalog group/i),
-    ).toBeNull();
+    expect(screen.queryByText(/not assigned to any catalog group/i)).toBeNull();
   });
 
   it('shows the no-groups message when no group carries the annotation', async () => {
     const mockClient = {
       getUserGroups: jest
         .fn()
-        .mockResolvedValue([{ id: 'group:default/platform-admins', name: 'Admins' }]),
+        .mockResolvedValue([
+          { id: 'group:default/platform-admins', name: 'Admins' },
+        ]),
       getLastCompleteBillingDate: jest.fn().mockResolvedValue('2026-09-02'),
       getGroupDailyCost: jest.fn(),
     };

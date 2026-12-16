@@ -12,3 +12,15 @@
  */
 
 import '@testing-library/jest-dom';
+import { configure } from '@testing-library/react';
+
+// The gate machine runs several suites at once, so waits and tests get more time.
+configure({ asyncUtilTimeout: 5000 });
+jest.setTimeout(20000);
+
+// recharts ResponsiveContainer needs ResizeObserver, which JSDOM lacks.
+global.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as any;

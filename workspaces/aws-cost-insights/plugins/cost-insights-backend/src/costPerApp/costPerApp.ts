@@ -1,0 +1,330 @@
+/**
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { compareKeys, Micros, splitByWeight, sumMicros } from './allocate';
+import { DatabaseIdleRule } from '../config/types';
+import { DatabaseServerSplit } from './databaseServer';
+
+export const COST_LINE_KEYS = [
+  'clusterDirect',
+  'idle',
+  'platformServices',
+  'database',
+  'files',
+  'sharedAws',
+] as const;
+
+export type CostLineKey = (typeof COST_LINE_KEYS)[number];
+
+export type CostLineSource = 'opencost' | 'aws-bill';
+export type CostLineSplit = 'direct' | 'equal' | 'weight' | 'usage';
+
+export type CostLineDefinition = {
+  label: string;
+  source: CostLineSource;
+  split: CostLineSplit;
+};
+
+/**
+ * Where each line's value comes from and how it is divided among apps.
+ * Labels are pt-BR for the portal.
+ */
+export const COST_LINE_DEFINITIONS: Record<CostLineKey, CostLineDefinition> = {
+  clusterDirect: {
+    label: 'Cluster direto',
+    source: 'opencost',
+    split: 'direct',
+  },
+  idle: {
+    label: 'Ociosidade do cluster',
+    source: 'opencost',
+    split: 'weight',
+  },
+  platformServices: {
+    label: 'Serviços da plataforma no cluster',
+    source: 'opencost',
+    split: 'weight',
+  },
+  database: {
+    label: 'Banco',
+    source: 'aws-bill',
+    split: 'usage',
+  },
+  files: {
+    label: 'Arquivos',
+    source: 'aws-bill',
+    split: 'usage',
+  },
+  sharedAws: {
+    label: 'Resto compartilhado da AWS',
+    source: 'aws-bill',
+    split: 'weight',
+  },
+};
+
+/**
+ * A line either has a value, or its source had no measurement for the month.
+ * An unavailable line is never shown as zero.
+ */
+export type LineValue =
+  | { status: 'ok'; amount: Micros }
+  | { status: 'unavailable' };
+
+export type CostAmounts = Record<CostLineKey, LineValue>;
+
+export type DatabaseInputs = {
+  /** The month's instance usage on the database server. */
+  instance: Micros;
+  /** Every other database line: storage, backup and I/O. */
+  storage: Micros;
+  /** Null when the server could not be measured for the month. */
+  server: DatabaseServerSplit | null;
+  sizeBytes: Readonly<Record<string, number>>;
+  idleRule: DatabaseIdleRule;
+};
+
+export type CostInputs = {
+  billTotal: Micros;
+  clusterDirect: Readonly<Record<string, Micros>>;
+  clusterWithIdle: Readonly<Record<string, Micros>>;
+  platformServices: Micros;
+  database: DatabaseInputs;
+  files: {
+    available: boolean;
+    total: Micros;
+    weights: Readonly<Record<string, number>>;
+  };
+  sharedAws: Micros;
+};
+
+/** One app's part of the database line, in micros; the parts add up to the line. */
+export type DatabaseDetail = {
+  server: Micros;
+  idle: Micros;
+  data: Micros;
+  avgActiveSessions: number;
+  /** The app's used server cost as a share of the month's instance cost, 0..1. */
+  capacityShare: number;
+  sizeBytes: number;
+};
+
+/** The database server for the month, shared by every app's detail. */
+export type DatabaseServer = {
+  instanceCost: Micros;
+  dataCost: Micros;
+  usedByApps: Micros;
+  usedByOther: Micros;
+  unused: Micros;
+  unusedShare: number;
+  vcpus: number;
+  idleRule: DatabaseIdleRule;
+  totalSizeBytes: number;
+};
+
+export type AppCost = {
+  app: string;
+  amounts: CostAmounts;
+  database: DatabaseDetail | null;
+  databaseAndFiles: Micros | null;
+  total: Micros | null;
+};
+
+export type UnassignedCost = Omit<AppCost, 'app' | 'database'>;
+
+export type CostPerAppReport = {
+  bill: Micros;
+  rows: AppCost[];
+  unassigned: UnassignedCost;
+  databaseServer: DatabaseServer | null;
+};
+
+const UNAVAILABLE: LineValue = { status: 'unavailable' };
+
+function ok(amount: Micros): LineValue {
+  return { status: 'ok', amount };
+}
+
+function valueWhen(available: boolean, amount: Micros): LineValue {
+  return available ? ok(amount) : UNAVAILABLE;
+}
+
+function sumWhenAvailable(values: readonly LineValue[]): Micros | null {
+  const amounts: Micros[] = [];
+  for (const value of values) {
+    if (value.status === 'unavailable') {
+      return null;
+    }
+    amounts.push(value.amount);
+  }
+  return sumMicros(amounts);
+}
+
+function assignedTo(rows: readonly AppCost[], key: CostLineKey): Micros {
+  return sumMicros(
+    rows.map(row => {
+      const value = row.amounts[key];
+      return value.status === 'ok' ? value.amount : (0 as Micros);
+    }),
+  );
+}
+
+function shareOf(part: number, whole: number): number {
+  return whole > 0 ? part / whole : 0;
+}
+
+function serverReport(
+  database: DatabaseInputs,
+  server: DatabaseServerSplit | null,
+): DatabaseServer | null {
+  if (server === null) {
+    return null;
+  }
+  return {
+    instanceCost: database.instance,
+    dataCost: database.storage,
+    usedByApps: sumMicros(Object.values(server.usedByApp)),
+    usedByOther: server.usedByOther,
+    unused: server.unused,
+    unusedShare: shareOf(server.unused, database.instance),
+    vcpus: server.vcpus,
+    idleRule: database.idleRule,
+    totalSizeBytes: Object.values(database.sizeBytes).reduce(
+      (sum, bytes) => sum + bytes,
+      0,
+    ),
+  };
+}
+
+export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
+  const { database, files } = inputs;
+  const server = database.server;
+
+  const apps = [
+    ...new Set([
+      ...Object.keys(inputs.clusterDirect),
+      ...Object.keys(inputs.clusterWithIdle),
+      ...Object.keys(server?.usedByApp ?? {}),
+      ...Object.keys(database.sizeBytes),
+      ...Object.keys(files.weights),
+    ]),
+  ].sort(compareKeys);
+
+  const platform = splitByWeight(inputs.platformServices, inputs.clusterDirect);
+  const shared = splitByWeight(inputs.sharedAws, inputs.clusterDirect);
+  const idle: Readonly<Record<string, Micros>> =
+    server !== null && database.idleRule === 'share'
+      ? splitByWeight(server.unused, server.usedByApp)
+      : {};
+  const data = splitByWeight(database.storage, database.sizeBytes);
+  const filesByApp = splitByWeight(files.total, files.weights);
+
+  const rows = apps.map((app): AppCost => {
+    const direct = inputs.clusterDirect[app] ?? (0 as Micros);
+    const withIdle = inputs.clusterWithIdle[app] ?? direct;
+
+    const detail: DatabaseDetail | null =
+      server === null
+        ? null
+        : {
+            server: server.usedByApp[app] ?? (0 as Micros),
+            idle: idle[app] ?? (0 as Micros),
+            data: data[app] ?? (0 as Micros),
+            avgActiveSessions: server.avgActiveSessions[app] ?? 0,
+            capacityShare: shareOf(
+              server.usedByApp[app] ?? 0,
+              database.instance,
+            ),
+            sizeBytes: database.sizeBytes[app] ?? 0,
+          };
+
+    const amounts: CostAmounts = {
+      clusterDirect: ok(direct),
+      idle: ok((withIdle - direct) as Micros),
+      platformServices: ok(platform[app] ?? (0 as Micros)),
+      database:
+        detail === null
+          ? UNAVAILABLE
+          : ok(sumMicros([detail.server, detail.idle, detail.data])),
+      files: valueWhen(files.available, filesByApp[app] ?? (0 as Micros)),
+      sharedAws: ok(shared[app] ?? (0 as Micros)),
+    };
+
+    return {
+      app,
+      amounts,
+      database: detail,
+      databaseAndFiles: sumWhenAvailable([amounts.database, amounts.files]),
+      total: sumWhenAvailable(COST_LINE_KEYS.map(key => amounts[key])),
+    };
+  });
+
+  const databaseKnown = server !== null;
+  const databaseBill = (database.instance + database.storage) as Micros;
+  const allTotalsKnown = rows.every(row => row.total !== null);
+
+  return {
+    bill: inputs.billTotal,
+    rows,
+    databaseServer: serverReport(database, server),
+    unassigned: {
+      amounts: {
+        clusterDirect: UNAVAILABLE,
+        idle: UNAVAILABLE,
+        platformServices: UNAVAILABLE,
+        database: valueWhen(
+          databaseKnown,
+          (databaseBill - assignedTo(rows, 'database')) as Micros,
+        ),
+        files: valueWhen(
+          files.available,
+          (files.total - assignedTo(rows, 'files')) as Micros,
+        ),
+        sharedAws: ok(
+          (inputs.sharedAws - assignedTo(rows, 'sharedAws')) as Micros,
+        ),
+      },
+      databaseAndFiles:
+        databaseKnown && files.available
+          ? ((databaseBill +
+              files.total -
+              assignedTo(rows, 'database') -
+              assignedTo(rows, 'files')) as Micros)
+          : null,
+      total: allTotalsKnown
+        ? ((inputs.billTotal -
+            sumMicros(rows.map(row => row.total as Micros))) as Micros)
+        : null,
+    },
+  };
+}
+
+export type CostPerAppSort = 'total' | 'databaseAndFiles';
+
+function compareNullableDesc(a: Micros | null, b: Micros | null): number {
+  if (a === null || b === null) {
+    if (a === b) {
+      return 0;
+    }
+    return a === null ? 1 : -1;
+  }
+  return b - a;
+}
+
+export function sortRows(
+  rows: readonly AppCost[],
+  by: CostPerAppSort,
+): AppCost[] {
+  return [...rows].sort(
+    (a, b) => compareNullableDesc(a[by], b[by]) || compareKeys(a.app, b.app),
+  );
+}

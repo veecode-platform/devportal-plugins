@@ -1,5 +1,14 @@
 # Change Log
 
+## 0.12.0
+
+### Minor Changes
+
+- 12d222f: The database cost is divided by the server's load and by each database's size. Three settings under `aws.costInsights.usage` control it: `databaseVcpus` is the vCPU count of the server that hosts the app databases, and without it the database line is unavailable; `databaseIdle` is `share` to divide the server's unused capacity among apps, or `platform` (the default) to leave it in Unassigned; `databaseMetricSelector` holds the label matchers that select the database load metric, such as `job="name"`. The per-app route no longer returns the server's totals to an app owner, only the app's own share.
+- 12d222f: Add per-app cost lines and an admin table of cost per app, reading OpenCost, Cost Explorer and Thanos on the server. The split rules for the database and the shared services are read from the plugin configuration. Error responses are no longer kept in the response cache. The new `aws.costInsights.costExplorer.linkedAccountId` names the linked account whose bill is split among apps, apart from `costExplorer.accountId`, which only picks the credentials; without it the bill is not filtered by account.
+
+  An app's owners read its cost at `GET /v1/cost-per-app/entity/:namespace/:kind/:name?month=YYYY-MM` without the `cost-insights-aws.cost.read` permission. The plugin reads the entity from the catalog with the caller's credentials and allows the request when the user, or one of their groups, owns it. The app is the entity's name. The admin table at `GET /v1/cost-per-app` and the other `/v1` routes, including `/v1/entity`, still require the permission. Owner access covers only the app's System entity in the `default` namespace, so an entity of another kind or namespace with the same name gets 403. Without the permission, the response also leaves out the database sessions and capacity share, which would reveal the server's total. `createRouter` now takes the `catalog` and `userInfo` services.
+
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 

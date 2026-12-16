@@ -1,270 +1,137 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Box, Card, CardContent, Divider, Typography } from '@material-ui/core';
+import Skeleton from '@material-ui/lab/Skeleton';
 import {
-  Card,
-  CardContent,
-  Typography,
-  Box,
-  CircularProgress,
-  Chip,
-  Table,
-  TableHead,
-  TableRow,
-  TableCell,
-  TableBody,
-  LinearProgress,
-  TextField,
-  Divider,
-} from '@material-ui/core';
-import Alert from '@material-ui/lab/Alert';
-import DnsIcon from '@material-ui/icons/Dns';
-import SearchIcon from '@material-ui/icons/Search';
-import { useApi, discoveryApiRef, fetchApiRef } from '@backstage/core-plugin-api';
+  useApi,
+  discoveryApiRef,
+  fetchApiRef,
+} from '@backstage/core-plugin-api';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../translations';
 import {
   fetchOpenCostAllocations,
-  DAYS_IN_MONTH,
   OpenCostAllocation,
 } from '../api/OpenCostClient';
+import { formatUsd } from '../api/CostPerAppClient';
+import { SectionError, TABULAR_NUMS } from './costShared';
+
+type Yesterday = { spend: number; efficiency: number | null };
+
+// Yesterday only: the day is complete, so no month is projected from it. An
+// empty answer is not a measured zero, so it returns null.
+export function yesterdayFigures(
+  allocations: Record<string, OpenCostAllocation>,
+): Yesterday | null {
+  const values = Object.values(allocations);
+  if (values.length === 0) return null;
+  const spend = values.reduce((acc, a) => acc + (a.totalCost || 0), 0);
+  const active = values.filter(a => (a.totalCost || 0) > 0);
+  const efficiency =
+    active.length === 0
+      ? null
+      : active.reduce(
+          (acc, a) => acc + (a.totalEfficiency || a.cpuEfficiency || 0) * 100,
+          0,
+        ) / active.length;
+  return { spend, efficiency };
+}
 
 export const GlobalClusterCostCard: React.FC = () => {
   const discoveryApi = useApi(discoveryApiRef);
   const fetchApi = useApi(fetchApiRef);
   const { t } = useTranslationRef(costInsightsTranslationRef);
-
-  const [allocations, setAllocations] = useState<Record<string, OpenCostAllocation>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{
+    attempt: number;
+    figures: Yesterday | null;
+  } | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    async function loadClusterCosts() {
-      setLoading(true);
-      setError(null);
-      try {
-        const data = await fetchOpenCostAllocations(
-          discoveryApi,
-          fetchApi,
-          'yesterday',
-          'namespace',
-        );
+    fetchOpenCostAllocations(discoveryApi, fetchApi, 'yesterday', 'namespace')
+      .then(allocations => {
         if (mounted) {
-          setAllocations(data);
+          setResult({ attempt, figures: yesterdayFigures(allocations) });
         }
-      } catch (err: any) {
-        if (mounted) {
-          setError(err?.message || t('globalCluster.fetchErrorFallback'));
-        }
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    }
-    loadClusterCosts();
+      })
+      .catch(() => {
+        if (mounted) setResult({ attempt, figures: null });
+      });
     return () => {
       mounted = false;
     };
-  }, [discoveryApi, fetchApi, t]);
+  }, [discoveryApi, fetchApi, attempt]);
 
-  const namespaceList = useMemo(() => {
-    const list = Object.entries(allocations).map(([name, data]) => ({
-      name,
-      cpuCost: data.cpuCost || 0,
-      ramCost: data.ramCost || 0,
-      totalCost: data.totalCost || 0,
-      monthlyProjection: (data.totalCost || 0) * DAYS_IN_MONTH,
-      efficiency: (data.totalEfficiency || data.cpuEfficiency || 0) * 100,
-      isPlatform:
-        name.includes('system') ||
-        name.includes('monitoring') ||
-        name.includes('prometheus') ||
-        name.includes('opencost') ||
-        name.includes('ingress') ||
-        name.includes('kong'),
-    }));
-
-    return list.sort((a, b) => b.totalCost - a.totalCost);
-  }, [allocations]);
-
-  const filteredNamespaces = useMemo(() => {
-    if (!search.trim()) return namespaceList;
-    const q = search.toLowerCase();
-    return namespaceList.filter(n => n.name.toLowerCase().includes(q));
-  }, [namespaceList, search]);
-
-  const totals = useMemo(() => {
-    const daily = namespaceList.reduce((acc, curr) => acc + curr.totalCost, 0);
-    const monthly = daily * DAYS_IN_MONTH;
-    const active = namespaceList.filter(n => n.totalCost > 0);
-    const avgEff =
-      active.length > 0
-        ? active.reduce((acc, curr) => acc + curr.efficiency, 0) / active.length
-        : 0;
-
-    return { daily, monthly, avgEff };
-  }, [namespaceList]);
+  const current = result?.attempt === attempt ? result : null;
+  const loading = current === null;
+  const figures = current?.figures ?? null;
+  const spendText = figures ? formatUsd(figures.spend) : '—';
+  const efficiencyText =
+    figures && figures.efficiency !== null
+      ? `${figures.efficiency.toFixed(1)}%`
+      : '—';
 
   return (
     <Card variant="outlined">
       <CardContent>
-        {/* Header */}
-        <Box
-          display="flex"
-          justifyContent="space-between"
-          alignItems="center"
-          flexWrap="wrap"
-          mb={2}
-          style={{ gap: 16 }}
-        >
-          <Box display="flex" alignItems="center">
-            <DnsIcon color="primary" style={{ marginRight: 8 }} />
-            <div>
-              <Typography variant="h6" color="textPrimary">
-                {t('globalCluster.title')}
-              </Typography>
-              <Typography variant="body2" color="textSecondary">
-                {t('globalCluster.subtitle')}
-              </Typography>
-            </div>
-          </Box>
-          <Chip
-            label={t('globalCluster.badge')}
-            color="primary"
-            size="small"
-          />
-        </Box>
+        <Typography variant="h6" color="textPrimary">
+          {t('globalCluster.title')}
+        </Typography>
+        <Typography variant="body2" color="textSecondary">
+          {t('globalCluster.subtitle')}
+        </Typography>
 
-        {error && (
-          <Box mb={2}>
-            <Alert severity="warning">
-              {t('globalCluster.errorFetching' as any, { error })}
-            </Alert>
-          </Box>
-        )}
-
-        {/* Search / Filter */}
-        <Box mb={2}>
-          <TextField
-            placeholder={t('globalCluster.searchPlaceholder')}
-            variant="outlined"
-            size="small"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <SearchIcon color="action" style={{ marginRight: 8 }} />
-              ),
-            }}
-            style={{ maxWidth: 320 }}
-          />
-        </Box>
-
-        {/* Aggregated KPI Banner */}
         <Box
           display="flex"
           alignItems="baseline"
-          mb={3}
+          flexWrap="wrap"
+          mt={2}
           p={1.5}
           bgcolor="action.hover"
           borderRadius={6}
           style={{ gap: 24 }}
         >
           <div>
-            <Typography variant="caption" color="textSecondary" style={{ textTransform: 'uppercase' }}>
-              {t('globalCluster.totalClusterDaily')}
+            <Typography
+              variant="caption"
+              color="textSecondary"
+              style={{ textTransform: 'uppercase' }}
+            >
+              {t('globalCluster.spend')}
             </Typography>
-            <Typography variant="h5" style={{ fontWeight: 700, color: '#1976d2' }}>
-              ${totals.daily.toFixed(2)}
-              <Typography component="span" variant="body2" color="textSecondary" style={{ marginLeft: 4 }}>
-                {t('globalCluster.perDay')}
-              </Typography>
-            </Typography>
-          </div>
-          <Divider orientation="vertical" flexItem />
-          <div>
-            <Typography variant="caption" color="textSecondary" style={{ textTransform: 'uppercase' }}>
-              {t('globalCluster.totalClusterMonthly')}
-            </Typography>
-            <Typography variant="h5" style={{ fontWeight: 700 }}>
-              ${totals.monthly.toFixed(2)}
-              <Typography component="span" variant="body2" color="textSecondary" style={{ marginLeft: 4 }}>
-                {t('globalCluster.perMonth')}
-              </Typography>
+            <Typography
+              variant="h5"
+              color="primary"
+              style={{ fontWeight: 700, ...TABULAR_NUMS }}
+            >
+              {loading ? <Skeleton width={96} /> : spendText}
             </Typography>
           </div>
           <Divider orientation="vertical" flexItem />
           <div>
-            <Typography variant="caption" color="textSecondary" style={{ textTransform: 'uppercase' }}>
-              {t('globalCluster.efficiencyAvg')}
+            <Typography
+              variant="caption"
+              color="textSecondary"
+              style={{ textTransform: 'uppercase' }}
+            >
+              {t('globalCluster.efficiency')}
             </Typography>
-            <Typography variant="h5" style={{ fontWeight: 700, color: totals.avgEff < 20 ? '#f57c00' : '#388e3c' }}>
-              {totals.avgEff.toFixed(1)}%
+            <Typography
+              variant="h5"
+              style={{ fontWeight: 700, ...TABULAR_NUMS }}
+            >
+              {loading ? <Skeleton width={72} /> : efficiencyText}
             </Typography>
           </div>
         </Box>
 
-        <Divider style={{ marginBottom: 16 }} />
-
-        {loading ? (
-          <Box display="flex" justifyContent="center" p={4}>
-            <CircularProgress />
+        {!loading && figures === null && (
+          <Box mt={2}>
+            <SectionError
+              message={t('globalCluster.error')}
+              onRetry={() => setAttempt(n => n + 1)}
+            />
           </Box>
-        ) : filteredNamespaces.length === 0 ? (
-          <Typography variant="body2" color="textSecondary">
-            {t('clusterCard.noWorkload')}
-          </Typography>
-        ) : (
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell><strong>{t('clusterCard.workloadHeader')}</strong></TableCell>
-                <TableCell align="right"><strong>{t('clusterCard.cpuCostHeader')}</strong></TableCell>
-                <TableCell align="right"><strong>{t('clusterCard.ramCostHeader')}</strong></TableCell>
-                <TableCell align="right"><strong>{t('clusterCard.dailyTotalHeader')}</strong></TableCell>
-                <TableCell align="right"><strong>{t('clusterCard.monthlyProjectionHeader')}</strong></TableCell>
-                <TableCell align="right"><strong>{t('clusterCard.efficiencyHeader')}</strong></TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {filteredNamespaces.map(row => (
-                <TableRow key={row.name} hover>
-                  <TableCell>
-                    <Box display="flex" alignItems="center" style={{ gap: 8 }}>
-                      <span>{row.name}</span>
-                      {row.isPlatform && (
-                        <Chip
-                          label={t('globalCluster.platformCoreBadge')}
-                          size="small"
-                          variant="outlined"
-                          style={{ height: 20, fontSize: 10 }}
-                        />
-                      )}
-                    </Box>
-                  </TableCell>
-                  <TableCell align="right">${row.cpuCost.toFixed(2)}</TableCell>
-                  <TableCell align="right">${row.ramCost.toFixed(2)}</TableCell>
-                  <TableCell align="right">
-                    <strong>${row.totalCost.toFixed(2)}</strong>
-                  </TableCell>
-                  <TableCell align="right">${row.monthlyProjection.toFixed(2)}</TableCell>
-                  <TableCell align="right">
-                    <Box display="flex" alignItems="center" justifyContent="flex-end">
-                      <Box width={60} mr={1}>
-                        <LinearProgress
-                          variant="determinate"
-                          value={Math.min(row.efficiency, 100)}
-                          color={row.efficiency < 20 ? 'secondary' : 'primary'}
-                        />
-                      </Box>
-                      <Typography variant="body2" style={{ fontWeight: 600 }}>
-                        {row.efficiency.toFixed(1)}%
-                      </Typography>
-                    </Box>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
         )}
       </CardContent>
     </Card>

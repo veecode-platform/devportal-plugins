@@ -17,12 +17,19 @@ import { ConfigReader } from '@backstage/config';
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import {
+  BackstageCredentials,
   CacheService,
   PermissionsService,
+  UserInfoService,
 } from '@backstage/backend-plugin-api';
+import { Entity, RELATION_OWNED_BY } from '@backstage/catalog-model';
+import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { createRouter } from './router';
 import { CostInsightsAwsService } from './types';
 import { readCostInsightsAwsConfig } from '../config';
+import { buildCostPerApp } from '../costPerApp/costPerApp';
+import { fixtureInputs } from '../costPerApp/fixtures';
+import { CostPerAppSource } from '../costPerApp/router';
 
 const mockCostInsightsAwsService: jest.Mocked<CostInsightsAwsService> = {
   getCatalogEntityRangeCost: jest.fn(),
@@ -54,10 +61,42 @@ function buildPrimedCache(body: unknown): {
   return { cache, get };
 }
 
+// The app-a System belongs to the team-a group; the mock caller is
+// user:default/mock. team-a also owns an API and a System elsewhere with the
+// same name, and team-b owns a Component with it.
+function ownedBy(kind: string, namespace: string, owner: string): Entity {
+  return {
+    apiVersion: 'backstage.io/v1alpha1',
+    kind,
+    metadata: { name: 'app-a', namespace },
+    relations: [{ type: RELATION_OWNED_BY, targetRef: owner }],
+  };
+}
+
+const CATALOG: Entity[] = [
+  ownedBy('System', 'default', 'group:default/team-a'),
+  ownedBy('API', 'default', 'group:default/team-a'),
+  ownedBy('System', 'other-ns', 'group:default/team-a'),
+  ownedBy('Component', 'default', 'group:default/team-b'),
+];
+
+const OWNER_ROUTE = '/v1/cost-per-app/entity/default/system/app-a';
+
+// The caller's ownership claims: in team-a, the owner of app-a, or not.
+const OWNER = mockServices.userInfo({
+  ownershipEntityRefs: ['user:default/mock', 'group:default/team-a'],
+});
+const NOT_OWNER = mockServices.userInfo({
+  ownershipEntityRefs: ['user:default/mock', 'group:default/team-b'],
+});
+
 async function buildApp(options: {
   permissions: PermissionsService;
   cacheEnable?: boolean;
+  costPerApp?: CostPerAppSource;
   cache?: CacheService;
+  userInfo?: UserInfoService;
+  credentials?: BackstageCredentials;
 }): Promise<express.Express> {
   const config = readCostInsightsAwsConfig(
     new ConfigReader({
@@ -73,12 +112,17 @@ async function buildApp(options: {
     logger: mockServices.logger.mock(),
     costInsightsAwsService: mockCostInsightsAwsService,
     httpAuth: mockServices.httpAuth.mock({
-      credentials: jest.fn().mockResolvedValue(mockCredentials.user()),
+      credentials: jest
+        .fn()
+        .mockResolvedValue(options.credentials ?? mockCredentials.user()),
     }),
     cache: options.cache ?? mockServices.cache.mock(),
     config,
     rootConfig: new ConfigReader({}),
     permissions: options.permissions,
+    catalog: catalogServiceMock({ entities: CATALOG }),
+    userInfo: options.userInfo ?? NOT_OWNER,
+    costPerApp: options.costPerApp,
   });
 
   return express().use(router);
@@ -180,8 +224,14 @@ describe('createRouter', () => {
     });
 
     it('returns 200 with the org-wide cost when allowed', async () => {
-      const orgCost = { id: 'org', aggregation: [], change: { ratio: 0, amount: 0 } };
-      mockCostInsightsAwsService.getOrgDailyCost.mockResolvedValue(orgCost as any);
+      const orgCost = {
+        id: 'org',
+        aggregation: [],
+        change: { ratio: 0, amount: 0 },
+      };
+      mockCostInsightsAwsService.getOrgDailyCost.mockResolvedValue(
+        orgCost as any,
+      );
 
       const app = await buildApp({
         permissions: mockServices.permissions({
@@ -196,6 +246,285 @@ describe('createRouter', () => {
       expect(mockCostInsightsAwsService.getOrgDailyCost).toHaveBeenCalledWith(
         expect.objectContaining({ intervals: 'R2/P30D/2024-01-31' }),
       );
+    });
+  });
+
+  describe('response cache', () => {
+    function buildCacheWithSpy() {
+      const set = jest.fn().mockResolvedValue(undefined);
+      const cache = mockServices.cache.mock({
+        withOptions: jest.fn().mockReturnValue({
+          get: jest.fn().mockResolvedValue(undefined),
+          set,
+          delete: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+      return { cache, set };
+    }
+
+    it('stores a successful response', async () => {
+      const { cache, set } = buildCacheWithSpy();
+      const orgCost = {
+        id: 'org',
+        aggregation: [],
+        change: { ratio: 0, amount: 0 },
+      };
+      mockCostInsightsAwsService.getOrgDailyCost.mockResolvedValue(
+        orgCost as any,
+      );
+
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        cacheEnable: true,
+        cache,
+      });
+
+      const response = await request(app).get('/v1/org/R2%2FP30D%2F2024-01-31');
+
+      expect(response.status).toEqual(200);
+      expect(set).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not store an error response', async () => {
+      const { cache, set } = buildCacheWithSpy();
+
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        cacheEnable: true,
+        cache,
+      });
+
+      const response = await request(app).get(
+        '/v1/project/not-an-account/R2%2FP30D%2F2024-01-31',
+      );
+
+      expect(response.status).toEqual(400);
+      expect(set).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET /v1/cost-per-app', () => {
+    it('is gated by the cost read permission like the other routes', async () => {
+      const getReport = jest
+        .fn()
+        .mockResolvedValue(buildCostPerApp(fixtureInputs()));
+
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.DENY,
+        }),
+        costPerApp: { getReport },
+      });
+
+      const response = await request(app).get('/v1/cost-per-app?month=2026-11');
+
+      expect(response.status).toEqual(403);
+      expect(getReport).not.toHaveBeenCalled();
+    });
+
+    it('returns the admin table when the permission is granted', async () => {
+      const getReport = jest
+        .fn()
+        .mockResolvedValue(buildCostPerApp(fixtureInputs()));
+
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        costPerApp: { getReport },
+      });
+
+      const response = await request(app).get('/v1/cost-per-app?month=2026-11');
+
+      expect(response.status).toEqual(200);
+      expect(response.body.bill).toEqual(100);
+      expect(getReport).toHaveBeenCalledWith('2026-11');
+    });
+  });
+  describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
+    function fixtureSource() {
+      return {
+        getReport: jest
+          .fn()
+          .mockResolvedValue(buildCostPerApp(fixtureInputs())),
+      };
+    }
+
+    const denied = () =>
+      mockServices.permissions({ result: AuthorizeResult.DENY });
+
+    it('returns 200 to an owner without the cost read permission', async () => {
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        costPerApp,
+      });
+
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+      expect(response.status).toEqual(200);
+      expect(response.body.app).toEqual('app-a');
+      expect(response.body.databaseServer).toBeNull();
+      expect(response.body.database.server).toEqual(5);
+      expect(response.body.database).not.toHaveProperty('capacityShare');
+      expect(response.body.database).not.toHaveProperty('avgActiveSessions');
+      expect(costPerApp.getReport).toHaveBeenCalledWith('2026-11');
+    });
+
+    it('gives a caller with the permission the share and sessions of the database server', async () => {
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+      expect(response.status).toEqual(200);
+      expect(response.body.database).toMatchObject({
+        capacityShare: 0.25,
+        avgActiveSessions: 0.5,
+      });
+    });
+
+    it('never serves an owner the full response cached for a caller with the permission', async () => {
+      const url = `${OWNER_ROUTE}?month=2026-11`;
+      const fullBody = {
+        app: 'app-a',
+        database: { server: 5, capacityShare: 0.25, avgActiveSessions: 0.5 },
+      };
+      // The response cache stores under its own prefix.
+      const get = jest.fn(async (key: string) =>
+        key === `cost-insights:${url}` ? JSON.stringify(fullBody) : undefined,
+      );
+      const cache = mockServices.cache.mock({
+        withOptions: jest.fn().mockReturnValue({
+          get,
+          set: jest.fn().mockResolvedValue(undefined),
+          delete: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        cacheEnable: true,
+        cache,
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(url);
+
+      expect(response.status).toEqual(200);
+      expect(get).toHaveBeenCalledWith(`cost-insights:owner:${url}`);
+      expect(response.body.database).not.toHaveProperty('capacityShare');
+      expect(response.body.database).not.toHaveProperty('avgActiveSessions');
+    });
+
+    it.each([
+      ['does not own the entity', OWNER_ROUTE, NOT_OWNER, undefined],
+      [
+        'asks for an entity the catalog does not return',
+        '/v1/cost-per-app/entity/default/system/app-b',
+        OWNER,
+        undefined,
+      ],
+      ['is a service', OWNER_ROUTE, OWNER, mockCredentials.service()],
+      [
+        'owns an entity of another kind with the app name',
+        '/v1/cost-per-app/entity/default/api/app-a',
+        OWNER,
+        undefined,
+      ],
+      [
+        'owns a System in another namespace with the app name',
+        '/v1/cost-per-app/entity/other-ns/system/app-a',
+        OWNER,
+        undefined,
+      ],
+      [
+        'owns the app but asks for the admin table',
+        '/v1/cost-per-app',
+        OWNER,
+        undefined,
+      ],
+    ])(
+      'returns 403 to a caller without the permission who %s',
+      async (_case, path, userInfo, credentials) => {
+        const costPerApp = fixtureSource();
+        const app = await buildApp({
+          permissions: denied(),
+          userInfo,
+          credentials,
+          costPerApp,
+        });
+
+        const response = await request(app).get(`${path}?month=2026-11`);
+
+        expect(response.status).toEqual(403);
+        expect(costPerApp.getReport).not.toHaveBeenCalled();
+      },
+    );
+
+    it('returns 200 to a caller with the permission for an entity of any kind', async () => {
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        userInfo: NOT_OWNER,
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(
+        '/v1/cost-per-app/entity/default/component/app-a?month=2026-11',
+      );
+
+      expect(response.status).toEqual(200);
+      expect(response.body.app).toEqual('app-a');
+    });
+
+    it('keeps the tag-filtered entity route at 403 for an owner without the permission', async () => {
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        costPerApp: fixtureSource(),
+      });
+
+      const response = await request(app).get(
+        '/v1/entity/default/component/app-a/R2%2FP30D%2F2024-01-31',
+      );
+
+      expect(response.status).toEqual(403);
+      expect(
+        mockCostInsightsAwsService.getCatalogEntityDailyCost,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 to a non-owner even when the cache holds the owner response', async () => {
+      const costPerApp = fixtureSource();
+      const ownerResponse = { app: 'app-a', month: '2026-11', total: 25 };
+      const { cache, get: primedGet } = buildPrimedCache(ownerResponse);
+
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: NOT_OWNER,
+        cacheEnable: true,
+        cache,
+        costPerApp,
+      });
+
+      const response = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+      expect(response.status).toEqual(403);
+      expect(response.body).not.toEqual(ownerResponse);
+      expect(primedGet).not.toHaveBeenCalled();
+      expect(costPerApp.getReport).not.toHaveBeenCalled();
     });
   });
 });

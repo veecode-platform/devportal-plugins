@@ -10,7 +10,11 @@ export {
 
 export { CleanCostInsightsPage as CostInsightsPage } from './components/CleanCostInsightsPage';
 export { CleanEntityCostCard as EntityCostInsightsContent } from './components/CleanEntityCostCard';
+export { EntityAppCostContent } from './components/AppCostTab';
 export { EntityClusterCostCard } from './components/EntityClusterCostCard';
 export { GlobalClusterCostCard } from './components/GlobalClusterCostCard';
 
-export { costInsightsTranslations, costInsightsTranslationRef } from './translations';
+export {
+  costInsightsTranslations,
+  costInsightsTranslationRef,
+} from './translations';

@@ -1,5 +1,18 @@
 # @veecode-platform/plugin-aws-cost-insights
 
+## 0.5.0
+
+### Minor Changes
+
+- 12d222f: Daily costs draw as lines, and the breakdown by service draws as a stacked area. The tooltip of a day lists up to eight services, then a line with the count of the other services ("+N other services"), so it stays readable when an app uses many services.
+- 12d222f: The database cost of an app is split into a server part and a data part. On the app's cost tab the database line opens with a control: its Server row shows the app's average active sessions and its share of the shared server's capacity, and its Data row shows the size of the app's database. A help button on the line explains what changes the amount. On the admin page a card shows the shared database server's cost for the month and how it is divided among the apps.
+- 12d222f: Rebuild the Costs tab of an app around the calendar month. The month card shows the month's total, the database and file share, the change against the previous month in dollars, and the cost groups as one strip. On wide screens the month's itemized bill sits beside that summary, with a share and an amount for each cost line and an explanation for each line. Up to six months of history load only when they are opened. The card appears for every app on the platform cluster, even without an AWS tag. The AWS and in-cluster figures move into a collapsed section, each with its own period. A link with a month parameter opens that month.
+
+  App owners see their own app's cost on this tab without the `cost-insights-aws.cost.read` permission: the month card reads `GET /v1/cost-per-app/entity/:namespace/:kind/:name`. The technical section, with the AWS and in-cluster cards, shows only to holders of the permission, and the admin table still requires it. The month card shows only on the app's System entity, not on its Components.
+
+- 12d222f: The admin cost page opens on the calendar month. The per-application card comes first, with a summary of the AWS bill, what is assigned to apps and what is unassigned, and a ranking table of applications with a column for each cost line. The unassigned part is pinned below the table and explained. Yesterday's in-cluster spend replaces the old monthly projection, and the 90-day AWS bill moves into a collapsed Diagnostics section.
+- 12d222f: Show the cost of each app in the entity cost tab, line by line (direct cluster cost, idle cluster capacity, platform services in the cluster, database, files, and shared AWS costs) with a total and a month selector. The cost page now lists one row per application for administrators, with the same lines, an unassigned row, sorting, and each app's share of the AWS bill.
+
 ## 0.4.0
 
 ### Minor Changes
