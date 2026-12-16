@@ -51,9 +51,7 @@ From the `devportal-plugins` workspace (read-only, never edited):
   is more than one candidate — same policy as
   [`devportal-context`](../devportal-context/SKILL.md)'s resolver.
 - `workspaces/<ws>/backstage.json` — the workspace's own Backstage pin, used
-  for `source.json`'s `repo-backstage-version` and for
-  `spec.backstage.supportedVersions`, both in new metadata and when bumping an
-  existing entry.
+  only for `source.json`'s `repo-backstage-version`.
 - `workspaces/<ws>/dynamic-plugins.yaml` — cross-checked, report-only, to
   flag if the plugin folder doesn't look wired into the workspace's dev
   shell.
@@ -67,8 +65,12 @@ From `devportal-plugin-export-overlays` (`--overlays-repo`, default
 `~/workspace/content-export/devportal-plugin-export-overlays`):
 
 - `versions.json` `.backstage` — the registry-wide Backstage line every
-  `bs_<version>` tag segment must use. **Not** the same value as the
-  workspace's own `backstage.json`; see the coherence section below.
+  `bs_<version>` tag segment of new metadata must use, and its
+  `spec.backstage.supportedVersions`. **Not** the same value as the workspace's
+  own `backstage.json`; see the coherence section below. `supportedVersions`
+  states the Backstage line the artifact is built for, so it equals the tag's
+  `bs_` segment: in 195 of 199 overlay metadata files on 2026-12-16, the four
+  others being held bundles from `backstage/community-plugins`.
 - `workspaces/<ws>/{source.json,plugins-list.yaml,metadata/*.yaml}` and
   `catalog-entities/extensions/plugins/{<name>.yaml,all.yaml}` — read to
   decide whether an entry already exists and, if so, whether it needs a
@@ -87,7 +89,7 @@ Under `devportal-plugin-export-overlays/workspaces/<ws>/`:
 |---|---|---|
 | `source.json` | created (`repo`, `repo-ref`, `repo-flat: false`, `repo-backstage-version`) | rewritten only if any field differs |
 | `plugins-list.yaml` | `plugins/<plugin-dir>:` appended | appended only if the key is missing; an entry that carries export arguments after the key counts as present |
-| `metadata/<flattened-name>.yaml` | created from a `kind: Package` template, with `TODO(devportal-publish)` markers on the prose fields (title, links, support, `appConfigExamples`) that need a human | only `version:`, `supportedVersions:` and, for per-plugin-form tags, the `dynamicArtifact:` version segment are rewritten in place — everything else, including hand-written comments, is left untouched |
+| `metadata/<flattened-name>.yaml` | created from a `kind: Package` template, with `TODO(devportal-publish)` markers on the prose fields (title, links, support, `appConfigExamples`) that need a human | only `version:`, `supportedVersions:` (set to the tag's `bs_` segment when they differ) and, for per-plugin-form tags, the `dynamicArtifact:` version segment are rewritten in place. The `bs_` segment itself is kept: `/override-backstage` moves the Backstage line. Everything else, including hand-written comments, is left untouched |
 
 `<flattened-name>` is `package.json .name` with the leading `@` stripped and
 `/` replaced by `-` — the same transform
