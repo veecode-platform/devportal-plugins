@@ -1,3 +1,4 @@
+/* eslint-disable jest/no-export -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
 import { AuthResolverContext } from '@backstage/plugin-auth-node';
 import { ProviderLdapAuthProvider } from './provider';
 import { defaultCheckUserExists, defaultLDAPAuthentication } from './ldap';
@@ -255,7 +256,7 @@ describe('LdapAuthProvider token invalidation tests', () => {
         });
         // Not I redo the request with the old token
         timer.advanceTimersByTime(2000);
-        expect(
+        await expect(
             provider.refresh(reqMock as any, resMock as any)
         ).rejects.toEqual(new Error(JWT_EXPIRED_TOKEN));
     });
@@ -363,7 +364,7 @@ describe('LdapAuthProvider token logout', () => {
         expect(resMock.clearCookie).toHaveBeenCalledWith(COOKIE_FIELD_KEY);
         expect(resMock.end).toHaveBeenCalled();
         timer.advanceTimersByTime(2000);
-        expect(
+        await expect(
             provider.refresh(reqMock as any, resMock as any)
         ).rejects.toEqual(new Error(JWT_EXPIRED_TOKEN));
     });

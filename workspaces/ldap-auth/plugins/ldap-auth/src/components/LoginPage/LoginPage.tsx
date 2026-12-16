@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-shadow, react-hooks/exhaustive-deps -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
 /*
  * Copyright 2021 The Backstage Authors
  *
@@ -19,7 +20,7 @@ import {
     SignInPageProps,
     useApi,
 } from '@backstage/core-plugin-api';
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, ReactNode } from 'react';
 import { useAsync } from '@react-hookz/web';
 import { Progress } from '@backstage/core-components';
 import { LdapSignInIdentity } from './Identity';
@@ -32,7 +33,7 @@ import { LoginForm } from './Form';
  */
 export type LdapSignInPageProps = SignInPageProps & {
     provider: string;
-    children?: React.ReactNode | null;
+    children?: ReactNode | null;
     onSignInError?: (error: Error) => void;
     options?: {
         helperTextPassword?: string;

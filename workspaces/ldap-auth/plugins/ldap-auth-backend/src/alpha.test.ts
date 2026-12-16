@@ -13,7 +13,7 @@ import authBackend from '@backstage/plugin-auth-backend';
 describe('ldapProvider new backend system', () => {
     it('extension point should work', async () => {
         let invalidateTokenMock;
-        let ldapAuthenticationMock = jest.fn(() =>
+        const ldapAuthenticationMock = jest.fn(() =>
             Promise.resolve({
                 dn: 'test',
                 uid: 'test',
@@ -27,14 +27,14 @@ describe('ldapProvider new backend system', () => {
             })
         );
 
-        let authHandlerMock = jest.fn(() =>
+        const authHandlerMock = jest.fn(() =>
             Promise.resolve({
                 email: 'test@gmail.com',
                 displayName: 'test',
             })
         );
 
-        let signIn = jest.fn(() =>
+        const signIn = jest.fn(() =>
             Promise.resolve({
                 token: 'random',
             })
@@ -108,7 +108,7 @@ describe('ldapProvider new backend system', () => {
     });
 
     it('service should work', async () => {
-        let isValidMock = jest.fn(() => Promise.resolve(true));
+        const isValidMock = jest.fn(() => Promise.resolve(true));
         const createTokenValidator = () => {
             const token = new JWTTokenValidator(new Keyv());
             token.isValid = isValidMock;

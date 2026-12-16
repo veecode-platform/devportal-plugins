@@ -1,6 +1,9 @@
 import { Content, Page } from '@backstage/core-components';
 import { useEffect, useState } from 'react';
-import { Paper, TextField, Container, Button } from '@mui/material';
+import Paper from '@mui/material/Paper';
+import TextField from '@mui/material/TextField';
+import Container from '@mui/material/Container';
+import Button from '@mui/material/Button';
 import PasswordValidator from 'password-validator';
 
 export type LoginFormProps = {

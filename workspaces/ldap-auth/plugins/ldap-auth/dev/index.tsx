@@ -1,3 +1,4 @@
+/* eslint-disable no-console -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
 import { createDevApp } from '@backstage/dev-utils';
 import { LdapAuthFrontendPage, ldapAuthFrontendPlugin } from '../src';
 import { IdentityApi } from '@backstage/core-plugin-api';
@@ -15,7 +16,7 @@ createDevApp()
                 onSignInSuccess={function (_identityApi: IdentityApi): void {
                     console.log('LoggedIn');
                 }}
-            ></LdapAuthFrontendPage>
+             />
         ),
         title: 'Root Page',
         path: '/backstage-plugin-ldap',
