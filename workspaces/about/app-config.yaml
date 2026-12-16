@@ -1,6 +1,12 @@
 app:
   title: About Dev
   baseUrl: http://localhost:3000
+  extensions:
+    - app/routes:
+        config:
+          redirects:
+            - from: /
+              to: /catalog
 
 backend:
   baseUrl: http://localhost:7007

@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import { SvgIcon, SvgIconProps } from '@mui/material';
+import SvgIcon from '@mui/material/SvgIcon';
+import { SvgIconProps } from '@mui/material/SvgIcon';
 
 export const BackstageLogoIcon = (props: SvgIconProps) => (
   <SvgIcon {...props} viewBox="0 0 337.46 428.5">

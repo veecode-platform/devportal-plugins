@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import { Icon, useTheme } from '@mui/material';
+import Icon from '@mui/material/Icon';
+import { useTheme } from '@mui/material/styles';
 
 export const VeecodeLogoIcon = () => {
 

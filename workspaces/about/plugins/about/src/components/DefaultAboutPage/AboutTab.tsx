@@ -1,6 +1,13 @@
 import { InfoCard, Progress } from '@backstage/core-components';
-import { Avatar, Box, Chip, Grid, List, ListItem, ListItemAvatar, ListItemText } from '@mui/material';
-import { Alert } from '@mui/material';
+import Avatar from '@mui/material/Avatar';
+import Box from '@mui/material/Box';
+import Chip from '@mui/material/Chip';
+import Grid from '@mui/material/Grid';
+import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
+import ListItemAvatar from '@mui/material/ListItemAvatar';
+import ListItemText from '@mui/material/ListItemText';
+import Alert from '@mui/material/Alert';
 import { VeecodeLogoIcon } from './DevportalIcon';
 import { BackstageLogoIcon } from './BackstageLogoIcon';
 import { useInfo, useSpec } from '../../hooks';
@@ -37,7 +44,7 @@ export const AboutTab = () => {
               borderRadius: '4px',
             },
           }}>
-            {/**Devportal Version */}
+            {/** Devportal Version */}
             <ListItem sx={{ padding: '1rem .5rem' }}>
               <ListItemAvatar>
                 <Avatar>
@@ -76,7 +83,7 @@ export const AboutTab = () => {
               />
             </ListItem>
 
-            {/**Resource Utilization */}
+            {/** Resource Utilization */}
             <ListItem>
               <ListItemAvatar>
                 <Avatar>

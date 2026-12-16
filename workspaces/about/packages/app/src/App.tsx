@@ -1,36 +1,12 @@
-import { Navigate, Route } from 'react-router-dom';
-import { CatalogIndexPage } from '@backstage/plugin-catalog';
-import { AboutPage } from '@veecode-platform/backstage-plugin-about';
-import { Root } from './components/Root';
+import { createApp } from '@backstage/frontend-defaults';
+import catalogPlugin from '@backstage/plugin-catalog/alpha';
+import aboutPlugin from '@veecode-platform/backstage-plugin-about';
+import { guestSignInModule } from './signIn';
+import '@backstage/ui/css/styles.css';
 
-import {
-  AlertDisplay,
-  OAuthRequestDialog,
-  SignInPage,
-} from '@backstage/core-components';
-import { createApp } from '@backstage/app-defaults';
-import { AppRouter, FlatRoutes } from '@backstage/core-app-api';
-
+// App do front-end novo (NFS): o About entra pelo default export da raiz do pacote.
 const app = createApp({
-  components: {
-    SignInPage: props => <SignInPage {...props} auto providers={['guest']} />,
-  },
+  features: [catalogPlugin, aboutPlugin, guestSignInModule],
 });
 
-const routes = (
-  <FlatRoutes>
-    <Route path="/" element={<Navigate to="catalog" />} />
-    <Route path="/about" element={<AboutPage />} />
-    <Route path="/catalog" element={<CatalogIndexPage />} />
-  </FlatRoutes>
-);
-
-export default app.createRoot(
-  <>
-    <AlertDisplay />
-    <OAuthRequestDialog />
-    <AppRouter>
-      <Root>{routes}</Root>
-    </AppRouter>
-  </>,
-);
+export default app.createRoot();
