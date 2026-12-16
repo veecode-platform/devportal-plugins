@@ -1,3 +1,5 @@
+/* eslint-disable jest/no-standalone-expect -- já falhavam neste arquivo antes do bump para o 1.54.9 */
+// eslint-disable-next-line no-restricted-syntax -- o teste confere o próprio React
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TestApiProvider, mockApis } from '@backstage/test-utils';

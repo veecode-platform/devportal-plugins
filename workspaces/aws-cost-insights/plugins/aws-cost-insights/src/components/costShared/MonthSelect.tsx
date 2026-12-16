@@ -1,5 +1,8 @@
 import { FC } from 'react';
-import { FormControl, InputLabel, MenuItem, Select } from '@material-ui/core';
+import FormControl from '@material-ui/core/FormControl';
+import InputLabel from '@material-ui/core/InputLabel';
+import MenuItem from '@material-ui/core/MenuItem';
+import Select from '@material-ui/core/Select';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';
 import { isOpenMonth } from '../../api/CostPerAppClient';

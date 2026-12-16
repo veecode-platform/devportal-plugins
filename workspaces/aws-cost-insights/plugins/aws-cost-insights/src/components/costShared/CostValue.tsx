@@ -1,5 +1,6 @@
 import { FC } from 'react';
-import { ButtonBase, Tooltip } from '@material-ui/core';
+import ButtonBase from '@material-ui/core/ButtonBase';
+import Tooltip from '@material-ui/core/Tooltip';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';
 import { formatUsd } from '../../api/CostPerAppClient';

@@ -1,18 +1,17 @@
-import React, { useState } from 'react';
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  MenuItem,
-  Select,
-  FormControl,
-  InputAdornment,
-  Tooltip,
-} from '@material-ui/core';
+/* eslint-disable no-alert -- já falhavam neste arquivo antes do bump para o 1.54.9 */
+import { useState, FC } from 'react';
+import Box from '@material-ui/core/Box';
+import Button from '@material-ui/core/Button';
+import Dialog from '@material-ui/core/Dialog';
+import DialogTitle from '@material-ui/core/DialogTitle';
+import DialogContent from '@material-ui/core/DialogContent';
+import DialogActions from '@material-ui/core/DialogActions';
+import TextField from '@material-ui/core/TextField';
+import MenuItem from '@material-ui/core/MenuItem';
+import Select from '@material-ui/core/Select';
+import FormControl from '@material-ui/core/FormControl';
+import InputAdornment from '@material-ui/core/InputAdornment';
+import Tooltip from '@material-ui/core/Tooltip';
 import DateRangeIcon from '@material-ui/icons/DateRange';
 import EventIcon from '@material-ui/icons/Event';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
@@ -23,7 +22,7 @@ export interface RichPeriodSelectProps {
   onPeriodChange: (intervals: string, displayLabel: string) => void;
 }
 
-export const RichPeriodSelect: React.FC<RichPeriodSelectProps> = ({
+export const RichPeriodSelect: FC<RichPeriodSelectProps> = ({
   initialPreset = 'P90D',
   onPeriodChange,
 }) => {

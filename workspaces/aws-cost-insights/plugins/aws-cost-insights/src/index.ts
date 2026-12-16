@@ -1,3 +1,5 @@
+// Formato raiz: o plugin do front-end novo é o default export de "."; o antigo segue com os mesmos nomes.
+export { default, costInsightsTranslationsModule } from './nfs';
 import MonetizationOnIcon from '@material-ui/icons/MonetizationOn';
 
 export const CostInsightsIcon = MonetizationOnIcon;

@@ -1,5 +1,6 @@
 import { FC, Fragment } from 'react';
-import { Box, Typography } from '@material-ui/core';
+import Box from '@material-ui/core/Box';
+import Typography from '@material-ui/core/Typography';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';
 import { AppCost } from '../../api/CostPerAppClient';

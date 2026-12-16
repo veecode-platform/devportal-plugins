@@ -1,6 +1,10 @@
 import { FC, useMemo, useState } from 'react';
 import { CompoundEntityRef } from '@backstage/catalog-model';
-import { Box, Card, CardContent, Grid, Typography } from '@material-ui/core';
+import Box from '@material-ui/core/Box';
+import Card from '@material-ui/core/Card';
+import CardContent from '@material-ui/core/CardContent';
+import Grid from '@material-ui/core/Grid';
+import Typography from '@material-ui/core/Typography';
 import Alert from '@material-ui/lab/Alert';
 import Skeleton from '@material-ui/lab/Skeleton';
 import ToggleButton from '@material-ui/lab/ToggleButton';

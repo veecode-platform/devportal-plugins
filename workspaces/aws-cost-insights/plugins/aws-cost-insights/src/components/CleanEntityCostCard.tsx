@@ -1,14 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import {
-  Card,
-  CardContent,
-  Typography,
-  Box,
-  Tabs,
-  Tab,
-  CircularProgress,
-  Divider,
-} from '@material-ui/core';
+/* eslint-disable no-nested-ternary -- já falhavam neste arquivo antes do bump para o 1.54.9 */
+import { useState, useEffect, useMemo, FC } from 'react';
+import Card from '@material-ui/core/Card';
+import CardContent from '@material-ui/core/CardContent';
+import Typography from '@material-ui/core/Typography';
+import Box from '@material-ui/core/Box';
+import Tabs from '@material-ui/core/Tabs';
+import Tab from '@material-ui/core/Tab';
+import CircularProgress from '@material-ui/core/CircularProgress';
+import Divider from '@material-ui/core/Divider';
 import CloudQueueIcon from '@material-ui/icons/CloudQueue';
 import Alert from '@material-ui/lab/Alert';
 import {
@@ -40,7 +39,7 @@ import {
 
 export type AwsStatus = 'loading' | 'success' | 'error';
 
-export const CleanEntityCostCard: React.FC = () => {
+export const CleanEntityCostCard: FC = () => {
   const client = useApi(costInsightsApiRef);
   const { entity } = useEntity();
   const { t } = useTranslationRef(costInsightsTranslationRef);

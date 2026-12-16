@@ -1,5 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Box, Card, CardContent, Divider, Typography } from '@material-ui/core';
+import { useEffect, useState, FC } from 'react';
+import Box from '@material-ui/core/Box';
+import Card from '@material-ui/core/Card';
+import CardContent from '@material-ui/core/CardContent';
+import Divider from '@material-ui/core/Divider';
+import Typography from '@material-ui/core/Typography';
 import Skeleton from '@material-ui/lab/Skeleton';
 import {
   useApi,
@@ -36,7 +40,7 @@ export function yesterdayFigures(
   return { spend, efficiency };
 }
 
-export const GlobalClusterCostCard: React.FC = () => {
+export const GlobalClusterCostCard: FC = () => {
   const discoveryApi = useApi(discoveryApiRef);
   const fetchApi = useApi(fetchApiRef);
   const { t } = useTranslationRef(costInsightsTranslationRef);

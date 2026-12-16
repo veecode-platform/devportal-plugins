@@ -1,6 +1,8 @@
 import { FC } from 'react';
 import { CompoundEntityRef } from '@backstage/catalog-model';
-import { Box, Paper, Typography } from '@material-ui/core';
+import Box from '@material-ui/core/Box';
+import Paper from '@material-ui/core/Paper';
+import Typography from '@material-ui/core/Typography';
 import Alert from '@material-ui/lab/Alert';
 import Skeleton from '@material-ui/lab/Skeleton';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';

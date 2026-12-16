@@ -1,5 +1,5 @@
 import { FC } from 'react';
-import { Button } from '@material-ui/core';
+import Button from '@material-ui/core/Button';
 import Alert from '@material-ui/lab/Alert';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';

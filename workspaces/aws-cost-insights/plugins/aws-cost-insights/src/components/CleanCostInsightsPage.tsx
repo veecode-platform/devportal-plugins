@@ -1,22 +1,21 @@
-import React, { useState, useEffect, useMemo } from 'react';
+/* eslint-disable consistent-return, no-nested-ternary -- já falhavam neste arquivo antes do bump para o 1.54.9 */
+import { useState, useEffect, useMemo, FC } from 'react';
 import { Page, Header, Content } from '@backstage/core-components';
-import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
-  Card,
-  CardContent,
-  Typography,
-  Box,
-  Tabs,
-  Tab,
-  CircularProgress,
-  Divider,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-} from '@material-ui/core';
+import Accordion from '@material-ui/core/Accordion';
+import AccordionDetails from '@material-ui/core/AccordionDetails';
+import AccordionSummary from '@material-ui/core/AccordionSummary';
+import Card from '@material-ui/core/Card';
+import CardContent from '@material-ui/core/CardContent';
+import Typography from '@material-ui/core/Typography';
+import Box from '@material-ui/core/Box';
+import Tabs from '@material-ui/core/Tabs';
+import Tab from '@material-ui/core/Tab';
+import CircularProgress from '@material-ui/core/CircularProgress';
+import Divider from '@material-ui/core/Divider';
+import FormControl from '@material-ui/core/FormControl';
+import InputLabel from '@material-ui/core/InputLabel';
+import Select from '@material-ui/core/Select';
+import MenuItem from '@material-ui/core/MenuItem';
 import { useTheme } from '@material-ui/core/styles';
 import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
 import Alert from '@material-ui/lab/Alert';
@@ -62,7 +61,7 @@ type CostInsightsApiWithOrg = CostInsightsApi & {
   getOrgDailyCost(intervals: string): Promise<Cost>;
 };
 
-export const CleanCostInsightsPage: React.FC = () => {
+export const CleanCostInsightsPage: FC = () => {
   const client = useApi(costInsightsApiRef) as CostInsightsApiWithOrg;
   const identityApi = useApi(identityApiRef);
   const catalogApi = useApi(catalogApiRef);

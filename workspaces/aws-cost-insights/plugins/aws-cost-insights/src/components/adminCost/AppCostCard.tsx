@@ -1,5 +1,8 @@
 import { FC, useState } from 'react';
-import { Box, Card, CardContent, Typography } from '@material-ui/core';
+import Box from '@material-ui/core/Box';
+import Card from '@material-ui/core/Card';
+import CardContent from '@material-ui/core/CardContent';
+import Typography from '@material-ui/core/Typography';
 import Alert from '@material-ui/lab/Alert';
 import Skeleton from '@material-ui/lab/Skeleton';
 import { ToggleButton, ToggleButtonGroup } from '@material-ui/lab';
