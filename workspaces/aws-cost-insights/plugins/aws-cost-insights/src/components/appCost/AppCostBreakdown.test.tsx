@@ -33,11 +33,11 @@ function lineOf(key: CostPerAppLineKey, amount: number | null): AppLine {
     : { ...base, status: 'ok', amount };
 }
 
-// Running is 13, data is 10 and shared is 3, so the total is 26.
+// Running is 12 and data is 10, so the total is 22.
 function costWith(
   database: number | null,
   detail: AppDatabaseDetail | null,
-  total: number | null = 26,
+  total: number | null = 22,
 ): AppCost {
   return {
     app: 'app-a',
@@ -46,10 +46,8 @@ function costWith(
     lines: [
       lineOf('clusterDirect', 10),
       lineOf('idle', 2),
-      lineOf('platformServices', 1),
       lineOf('database', database),
       lineOf('files', 0.5),
-      lineOf('sharedAws', 3),
     ],
     databaseAndFiles: null,
     total,
@@ -80,16 +78,25 @@ describe('owner receipt', () => {
     await renderBreakdown(costWith(9.5, DETAIL));
 
     const figures: Array<[string, string, string]> = [
-      ['Running your app', '$13.00', '50%'],
-      ['Your data', '$10.00', '38.5%'],
-      ['Shared platform', '$3.00', '11.5%'],
-      ['Database', '$9.50', '36.5%'],
-      ['Files', '$0.50', '1.9%'],
+      ['Running your app', '$12.00', '54.5%'],
+      ['Your data', '$10.00', '45.5%'],
+      ['Database', '$9.50', '43.2%'],
+      ['Files', '$0.50', '2.3%'],
     ];
     figures.forEach(([label, amount, share]) => {
       expect(within(rowWith(label)).getByText(amount)).toBeInTheDocument();
       expect(within(rowWith(label)).getByText(share)).toBeInTheDocument();
     });
+  });
+
+  it('has only the running and data groups, with no platform or shared AWS line', async () => {
+    await renderBreakdown(costWith(9.5, DETAIL));
+
+    expect(
+      screen.queryByText(/Shared platform|platform services|shared AWS/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Running your app')).toBeInTheDocument();
+    expect(screen.getByText('Your data')).toBeInTheDocument();
   });
 
   it.each([

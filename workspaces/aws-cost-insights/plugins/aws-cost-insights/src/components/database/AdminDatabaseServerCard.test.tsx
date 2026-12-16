@@ -60,10 +60,8 @@ function row(app: string, database: DatabaseDetail | null): CostPerAppRow {
     amounts: {
       clusterDirect: UNMEASURED,
       idle: UNMEASURED,
-      platformServices: UNMEASURED,
       database: UNMEASURED,
       files: UNMEASURED,
-      sharedAws: UNMEASURED,
     },
     databaseAndFiles: null,
     total: null,

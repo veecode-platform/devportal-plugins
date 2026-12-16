@@ -38,7 +38,6 @@ interface HistoryRow {
   state: MonthState;
   running?: number;
   data?: number;
-  shared?: number;
 }
 
 // The sum of the measured lines in a group. A group with nothing measured has
@@ -62,7 +61,6 @@ function toRow(month: string, state: MonthState | undefined): HistoryRow {
     state: settled,
     running: groupSum(settled.cost, 'running'),
     data: groupSum(settled.cost, 'data'),
-    shared: groupSum(settled.cost, 'shared'),
   };
 }
 
@@ -160,12 +158,6 @@ export const AppCostHistory: FC<{
                 name={t(GROUP_LABEL_KEYS.data)}
                 stackId="cost"
                 fill={colors.group.data}
-              />
-              <Bar
-                dataKey="shared"
-                name={t(GROUP_LABEL_KEYS.shared)}
-                stackId="cost"
-                fill={colors.group.shared}
               />
             </BarChart>
           </ResponsiveContainer>

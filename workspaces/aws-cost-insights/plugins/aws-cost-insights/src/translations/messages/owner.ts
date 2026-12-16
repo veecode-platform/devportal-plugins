@@ -24,6 +24,8 @@ export const ownerMessages = {
     databaseAndFilesHint:
       'Use this amount to compare database and file storage with a managed backend.',
     percentOfTotal: '{{percent}} of the total',
+    platformNote:
+      'Platform costs (platform services and shared AWS) are kept in their own line in the admin view, not in your app’s cost.',
     columns: {
       share: 'Share',
       amount: 'Amount',

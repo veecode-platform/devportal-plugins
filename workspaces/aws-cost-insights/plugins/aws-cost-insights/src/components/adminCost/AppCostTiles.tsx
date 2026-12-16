@@ -60,6 +60,9 @@ export const AppCostTiles: FC<Props> = ({
 
   const bill = table?.bill ?? null;
   const assigned = table ? assignedTotal(table.rows) : null;
+  // Older backends send no platform figure, so the tile is left out.
+  const hasPlatform = table === null || table.platform !== undefined;
+  const platform = table?.platform?.total ?? null;
   const unassigned = table ? table.unassigned.total : null;
   const databaseAndFiles = table ? databaseAndFilesTotal(table.rows) : null;
   const cluster = table ? clusterTotal(table.rows) : null;
@@ -96,6 +99,13 @@ export const AppCostTiles: FC<Props> = ({
         value={value(assigned)}
         caption={ofBill(assigned)}
       />
+      {hasPlatform && (
+        <Tile
+          label={t('adminCost.platform')}
+          value={value(platform)}
+          caption={ofBill(platform)}
+        />
+      )}
       <Tile
         label={t('adminCost.unassigned')}
         value={value(unassigned)}

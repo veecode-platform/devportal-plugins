@@ -4,10 +4,8 @@ import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
 export const COST_PER_APP_LINE_KEYS = [
   'clusterDirect',
   'idle',
-  'platformServices',
   'database',
   'files',
-  'sharedAws',
 ] as const;
 
 export type CostPerAppLineKey = (typeof COST_PER_APP_LINE_KEYS)[number];
@@ -87,6 +85,13 @@ export interface Coverage {
   filesDays: number;
 }
 
+// The platform is kept apart from the apps. Absent from backends before this line.
+export interface CostPerAppPlatform {
+  services: LineAmount;
+  sharedAws: LineAmount;
+  total: number | null;
+}
+
 export interface CostPerAppTable {
   month: string;
   currency: string;
@@ -94,6 +99,7 @@ export interface CostPerAppTable {
   coverage?: Coverage;
   bill: number;
   rows: CostPerAppRow[];
+  platform?: CostPerAppPlatform;
   unassigned: {
     amounts: Record<CostPerAppLineKey, LineAmount>;
     databaseAndFiles: number | null;

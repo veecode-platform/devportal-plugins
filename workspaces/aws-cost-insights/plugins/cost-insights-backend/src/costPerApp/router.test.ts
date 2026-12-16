@@ -98,14 +98,6 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
         amount: 4,
       },
       {
-        key: 'platformServices',
-        label: 'Serviços da plataforma no cluster',
-        source: 'opencost',
-        split: 'weight',
-        status: 'ok',
-        amount: 2,
-      },
-      {
         key: 'database',
         label: 'Banco',
         source: 'aws-bill',
@@ -121,17 +113,10 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
         status: 'ok',
         amount: 0.5,
       },
-      {
-        key: 'sharedAws',
-        label: 'Resto compartilhado da AWS',
-        source: 'aws-bill',
-        split: 'weight',
-        status: 'ok',
-        amount: 1.5,
-      },
     ]);
     expect(response.body.databaseAndFiles).toBe(7.5);
-    expect(response.body.total).toBe(25);
+    expect(response.body.total).toBe(21.5);
+    expect(response.body).not.toHaveProperty('platform');
     expect(response.body.database).toEqual({
       server: 5,
       idle: 0,
@@ -150,6 +135,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     ).get(`${APP_A}?month=2026-11`);
 
     expect(response.status).toBe(200);
+    expect(response.body).not.toHaveProperty('platform');
     expect(response.body.database).toEqual({
       server: 5,
       idle: 0,
@@ -159,7 +145,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     expect(JSON.stringify(response.body)).not.toMatch(
       /capacityShare|avgActiveSessions/,
     );
-    expect(response.body.total).toBe(25);
+    expect(response.body.total).toBe(21.5);
   });
 
   it('answers the owner view when the gate left no decision', async () => {
@@ -299,7 +285,7 @@ describe('GET /v1/cost-per-app', () => {
     );
   });
 
-  it('lists one row per app, sorted by database plus files, with not assigned', async () => {
+  it('lists one row per app, sorted by database plus files, with the platform and not assigned', async () => {
     const response = await request(appWith(fixtureSource)).get(
       '/v1/cost-per-app?month=2026-11&sort=databaseAndFiles',
     );
@@ -315,10 +301,8 @@ describe('GET /v1/cost-per-app', () => {
       amounts: {
         clusterDirect: { status: 'ok', amount: 30 },
         idle: { status: 'ok', amount: 12 },
-        platformServices: { status: 'ok', amount: 6 },
         database: { status: 'ok', amount: 17 },
         files: { status: 'ok', amount: 1.5 },
-        sharedAws: { status: 'ok', amount: 4.5 },
       },
       database: {
         server: 15,
@@ -329,16 +313,22 @@ describe('GET /v1/cost-per-app', () => {
         sizeBytes: 1_000_000_000,
       },
       databaseAndFiles: 18.5,
-      total: 71,
+      total: 60.5,
+    });
+    expect(
+      response.body.columns.map((column: { key: string }) => column.key),
+    ).toEqual(['clusterDirect', 'idle', 'database', 'files']);
+    expect(response.body.platform).toEqual({
+      services: { status: 'ok', amount: 8 },
+      sharedAws: { status: 'ok', amount: 6 },
+      total: 14,
     });
     expect(response.body.unassigned).toEqual({
       amounts: {
         clusterDirect: { status: 'unavailable', amount: null },
         idle: { status: 'unavailable', amount: null },
-        platformServices: { status: 'unavailable', amount: null },
         database: { status: 'ok', amount: 0 },
         files: { status: 'ok', amount: 0 },
-        sharedAws: { status: 'ok', amount: 0 },
       },
       databaseAndFiles: 0,
       total: 4,
@@ -353,7 +343,9 @@ describe('GET /v1/cost-per-app', () => {
       (sum: number, row: { total: number }) => sum + row.total,
       0,
     );
-    expect(rowTotals + response.body.unassigned.total).toBe(response.body.bill);
+    expect(
+      rowTotals + response.body.platform.total + response.body.unassigned.total,
+    ).toBe(response.body.bill);
   });
 });
 
@@ -476,6 +468,11 @@ describe('cost per app answers the coverage, and null for an unknown total', () 
       [null, null],
     );
     expect(table.body.unassigned.total).toBeNull();
+    expect(table.body.platform).toEqual({
+      services: { status: 'unavailable', amount: null },
+      sharedAws: { status: 'ok', amount: 6 },
+      total: null,
+    });
   });
 
   it('keeps the server share out of the top level and the database detail of the owner answer', async () => {

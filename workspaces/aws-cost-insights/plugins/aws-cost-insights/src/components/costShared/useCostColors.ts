@@ -5,6 +5,7 @@ import { CostLineGroupKey } from './lines';
 export interface CostColors {
   line: Record<CostPerAppLineKey, string>;
   group: Record<CostLineGroupKey, string>;
+  platform: string;
   unassigned: string;
 }
 
@@ -16,16 +17,14 @@ export function useCostColors(): CostColors {
     line: {
       clusterDirect: palette.primary.main,
       idle: palette.primary.light,
-      platformServices: palette.primary.dark,
       database: palette.success.dark,
       files: palette.success.main,
-      sharedAws: palette.warning.dark,
     },
     group: {
       running: palette.primary.main,
       data: palette.success.dark,
-      shared: palette.warning.dark,
     },
+    platform: palette.warning.dark,
     unassigned: palette.grey[500],
   };
 }

@@ -6,25 +6,18 @@ export const sharedPtMessages = {
   'costShared.soFar': 'até agora',
   'costShared.line.clusterDirect': 'Sua app no cluster',
   'costShared.line.idle': 'Sua parte da capacidade ociosa do cluster',
-  'costShared.line.platformServices': 'Sua parte dos serviços da plataforma',
   'costShared.line.database': 'Banco de dados',
   'costShared.line.files': 'Arquivos',
-  'costShared.line.sharedAws': 'Sua parte dos custos compartilhados da AWS',
   'costShared.lineHelp.clusterDirect':
     'Processador, memória e disco que os contêineres da própria app usaram no cluster, pelo preço das máquinas do cluster.',
   'costShared.lineHelp.idle':
     'Capacidade do cluster que foi paga e não foi usada, dividida entre as apps na proporção do que cada uma usa.',
-  'costShared.lineHelp.platformServices':
-    'Serviços que a plataforma roda no cluster para todas as apps, como roteamento e monitoramento, divididos na proporção do custo de cluster de cada app.',
   'costShared.lineHelp.database':
     'O tempo em que as consultas da sua app ocuparam o servidor de banco compartilhado, pelo custo por hora do servidor, mais disco e backups divididos pelo tamanho do banco de cada app.',
   'costShared.lineHelp.files':
     'O armazenamento de arquivos dividido pelo espaço que os arquivos de cada app ocupam.',
-  'costShared.lineHelp.sharedAws':
-    'Custos da AWS que atendem todas as apps, como balanceamento de carga e rede, divididos na proporção do custo de cluster de cada app.',
   'costShared.group.running': 'Rodando sua app',
   'costShared.group.data': 'Seus dados',
-  'costShared.group.shared': 'Plataforma compartilhada',
   'costShared.source.opencost': 'o uso do cluster',
   'costShared.source.awsBill': 'a fatura da AWS',
   'costShared.source.thanos': 'as métricas de banco e arquivos',

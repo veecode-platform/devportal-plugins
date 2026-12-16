@@ -38,9 +38,11 @@ function rowFor(report: CostPerAppReport, app: string) {
   return row;
 }
 
-function totalsWithUnassigned(report: CostPerAppReport): Micros {
+/** The app totals, the platform total and not assigned: together they are the bill. */
+function sumOfParts(report: CostPerAppReport): Micros {
   return sumMicros([
     ...report.rows.map(row => row.total as Micros),
+    report.platform.total as Micros,
     report.unassigned.total as Micros,
   ]);
 }
@@ -66,6 +68,21 @@ function busyMonth(idleRule: DatabaseIdleRule): CostInputs {
   });
 }
 
+/** A database with no cost and no load, so the apps' amounts come from the cluster and the files alone. */
+const idleDatabase: DatabaseInputs = {
+  instance: usd(0),
+  storage: usd(0),
+  server: {
+    vcpus: 2,
+    usedByApp: {},
+    avgActiveSessions: {},
+    usedByOther: usd(0),
+    unused: usd(0),
+  },
+  sizeBytes: {},
+  idleRule: 'platform',
+};
+
 describe('splitByWeight', () => {
   it('divides a total into parts that add up to it exactly', () => {
     const parts = splitByWeight(10 as Micros, { a: 1, b: 1, c: 1 });
@@ -90,33 +107,30 @@ describe('buildCostPerApp', () => {
     expect(rowFor(report, 'app-a').amounts).toEqual({
       clusterDirect: ok(usd(10)),
       idle: ok(usd(4)),
-      platformServices: ok(usd(2)),
       database: ok(usd(7)),
       files: ok(usd(0.5)),
-      sharedAws: ok(usd(1.5)),
     });
     expect(rowFor(report, 'app-b').amounts).toEqual({
       clusterDirect: ok(usd(30)),
       idle: ok(usd(12)),
-      platformServices: ok(usd(6)),
       database: ok(usd(17)),
       files: ok(usd(1.5)),
-      sharedAws: ok(usd(4.5)),
     });
     expect(rowFor(report, 'app-a').databaseAndFiles).toBe(usd(7.5));
-    expect(rowFor(report, 'app-a').total).toBe(usd(25));
+    expect(rowFor(report, 'app-a').total).toBe(usd(21.5));
     expect(rowFor(report, 'app-b').databaseAndFiles).toBe(usd(18.5));
-    expect(rowFor(report, 'app-b').total).toBe(usd(71));
+    expect(rowFor(report, 'app-b').total).toBe(usd(60.5));
   });
 
-  it('makes the app rows plus not assigned add up to the bill', () => {
+  it('makes the app rows, the platform and not assigned add up to the bill', () => {
     const report = buildCostPerApp(fixtureInputs());
 
+    expect(report.platform.total).toBe(usd(14));
     expect(report.unassigned.total).toBe(usd(4));
     expect(report.unassigned.databaseAndFiles).toBe(usd(0));
     expect(report.unassigned.amounts.database).toEqual(ok(usd(0)));
     expect(report.unassigned.amounts.clusterDirect).toEqual(UNAVAILABLE);
-    expect(totalsWithUnassigned(report)).toBe(report.bill);
+    expect(sumOfParts(report)).toBe(report.bill);
   });
 
   it('under the platform rule, leaves unused capacity in Unassigned and gives the apps none of it', () => {
@@ -126,7 +140,7 @@ describe('buildCostPerApp', () => {
     expect(rowFor(report, 'app-b').amounts.database).toEqual(ok(usd(14)));
     expect(rowFor(report, 'app-a').database?.idle).toBe(usd(0));
     expect(report.unassigned.amounts.database).toEqual(ok(usd(8)));
-    expect(totalsWithUnassigned(report)).toBe(report.bill);
+    expect(sumOfParts(report)).toBe(report.bill);
   });
 
   it('under the share rule, divides unused capacity among the apps by their used server cost', () => {
@@ -144,7 +158,7 @@ describe('buildCostPerApp', () => {
     expect(rowFor(report, 'app-a').amounts.database).toEqual(ok(usd(7.5)));
     expect(rowFor(report, 'app-b').amounts.database).toEqual(ok(usd(18.5)));
     expect(report.unassigned.amounts.database).toEqual(ok(usd(2)));
-    expect(totalsWithUnassigned(report)).toBe(report.bill);
+    expect(sumOfParts(report)).toBe(report.bill);
   });
 
   it('reports the server once, with its cost, its unused share and the rule in force', () => {
@@ -211,7 +225,6 @@ describe('buildCostPerApp', () => {
     expect(report.unassigned.amounts.database).toEqual(UNAVAILABLE);
     expect(report.unassigned.databaseAndFiles).toBeNull();
     expect(report.unassigned.total).toBeNull();
-    expect(report.unassigned.amounts.sharedAws).toEqual(ok(usd(0)));
     expect(report.databaseServer).toBeNull();
   });
 
@@ -238,13 +251,6 @@ describe('buildCostPerApp', () => {
   });
 
   it('keeps the bill exact when a split leaves leftover micros', () => {
-    const emptyServer: DatabaseInputs['server'] = {
-      vcpus: 2,
-      usedByApp: {},
-      avgActiveSessions: {},
-      usedByOther: usd(0),
-      unused: usd(0),
-    };
     const report = buildCostPerApp(
       fixtureInputs({
         billTotal: usd(50),
@@ -252,25 +258,24 @@ describe('buildCostPerApp', () => {
         clusterWithIdle: { a: usd(1), b: usd(1), c: usd(1) },
         platformServices: usd(10),
         sharedAws: usd(0),
-        database: {
-          instance: usd(0),
-          storage: usd(0),
-          server: emptyServer,
-          sizeBytes: {},
-          idleRule: 'platform',
+        database: idleDatabase,
+        files: {
+          available: true,
+          total: usd(10),
+          weights: { a: 1, b: 1, c: 1 },
         },
-        files: { available: true, total: usd(0), weights: {} },
       }),
     );
 
-    const platformTotal = sumMicros(
+    const filesTotal = sumMicros(
       report.rows.map(row => {
-        const value = row.amounts.platformServices;
+        const value = row.amounts.files;
         return value.status === 'ok' ? value.amount : (0 as Micros);
       }),
     );
-    expect(platformTotal).toBe(usd(10));
-    expect(totalsWithUnassigned(report)).toBe(report.bill);
+    expect(filesTotal).toBe(usd(10));
+    expect(report.unassigned.amounts.files).toEqual(ok(usd(0)));
+    expect(sumOfParts(report)).toBe(report.bill);
   });
 });
 
@@ -349,30 +354,66 @@ describe('buildCostPerApp without cluster data', () => {
     expect(appA.amounts).toEqual({
       clusterDirect: UNAVAILABLE,
       idle: UNAVAILABLE,
-      platformServices: UNAVAILABLE,
       database: ok(usd(7)),
       files: ok(usd(0.5)),
-      sharedAws: UNAVAILABLE,
     });
     expect(appA.databaseAndFiles).toBe(usd(7.5));
     expect(appA.total).toBeNull();
     expect(report.unassigned.total).toBeNull();
-    expect(report.unassigned.amounts.sharedAws).toEqual(UNAVAILABLE);
+    expect(report.platform.services).toEqual(UNAVAILABLE);
+  });
+});
+
+describe('the platform line', () => {
+  it('holds the platform services and the shared AWS services, not divided among the apps', () => {
+    const report = buildCostPerApp(fixtureInputs());
+
+    expect(report.platform).toEqual({
+      services: ok(usd(8)),
+      sharedAws: ok(usd(6)),
+      total: usd(14),
+    });
+    for (const row of report.rows) {
+      expect(Object.keys(row.amounts).sort()).toEqual(
+        ['clusterDirect', 'database', 'files', 'idle'].sort(),
+      );
+    }
   });
 
-  it('splits the platform services to the micro, not rounded to cents', () => {
+  it('keeps the platform services and total unknown without cluster data, and the shared AWS services known', () => {
     const report = buildCostPerApp(
       fixtureInputs({
-        platformServices: usd(10),
-        clusterDirect: { 'app-a': usd(1), 'app-b': usd(2) },
+        clusterAvailable: false,
+        clusterDirect: {},
+        clusterWithIdle: {},
       }),
     );
 
-    expect(rowFor(report, 'app-a').amounts.platformServices).toEqual(
-      ok(3_333_333 as Micros),
+    expect(report.platform).toEqual({
+      services: UNAVAILABLE,
+      sharedAws: ok(usd(6)),
+      total: null,
+    });
+    expect(report.unassigned.total).toBeNull();
+  });
+
+  it('gives an app only the cost it consumes, and keeps the platform and not assigned in the bill', () => {
+    const report = buildCostPerApp(
+      fixtureInputs({
+        billTotal: usd(50),
+        clusterDirect: { 'app-a': usd(1), 'app-b': usd(2) },
+        clusterWithIdle: { 'app-a': usd(1), 'app-b': usd(2) },
+        platformServices: usd(10),
+        sharedAws: usd(0),
+        database: idleDatabase,
+        files: { available: true, total: usd(0), weights: {} },
+      }),
     );
-    expect(rowFor(report, 'app-b').amounts.platformServices).toEqual(
-      ok(6_666_667 as Micros),
-    );
+
+    expect(rowFor(report, 'app-a').total).toBe(usd(1));
+    expect(rowFor(report, 'app-b').total).toBe(usd(2));
+    expect(report.platform.total).toBe(usd(10));
+    expect(report.unassigned.total).toBe(usd(37));
+    expect(sumOfParts(report)).toBe(report.bill);
   });
 });

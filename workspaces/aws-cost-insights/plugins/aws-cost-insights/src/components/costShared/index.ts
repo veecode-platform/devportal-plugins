@@ -9,7 +9,7 @@ export { SectionError } from './SectionError';
 export { OpenMonthChip } from './OpenMonthChip';
 export { MonthSelect } from './MonthSelect';
 export { DeltaValue } from './DeltaValue';
-export { LineHelp } from './LineHelp';
+export { FigureHelp, LineHelp } from './LineHelp';
 export { CoverageNote } from './CoverageNote';
 export { ServiceBreakdownTooltip } from './ServiceBreakdownTooltip';
 export { ServiceLegend } from './ServiceLegend';

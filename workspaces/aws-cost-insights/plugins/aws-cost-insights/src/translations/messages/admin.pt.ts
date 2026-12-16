@@ -30,7 +30,7 @@ export const adminPtMessages = {
   'adminCost.tiles.bill': 'Conta AWS',
   'adminCost.tiles.assigned': 'Atribuído às aplicações',
   'adminCost.tiles.databaseAndFiles': 'Banco + arquivos, todas as aplicações',
-  'adminCost.tiles.cluster': 'Cluster, estimado',
+  'adminCost.tiles.cluster': 'Apps no cluster, estimado',
   'adminCost.tiles.ofBill': '{{percent}} da conta',
   'adminCost.incompleteOne': '1 aplicação tem linhas não medidas neste mês.',
   'adminCost.incompleteMany':
@@ -41,13 +41,14 @@ export const adminPtMessages = {
   'adminCost.columns.total': 'Total',
   'adminCost.line.clusterDirect': 'Aplicação no cluster',
   'adminCost.line.idle': 'Capacidade ociosa do cluster',
-  'adminCost.line.platformServices': 'Serviços da plataforma',
-  'adminCost.line.sharedAws': 'AWS compartilhada',
+  'adminCost.platform': 'Plataforma',
+  'adminCost.platformHelp':
+    'Serviços da plataforma e AWS compartilhada, mantidos com a plataforma em vez de divididos entre as apps.',
   'adminCost.expand': 'Mostrar as linhas de custo de {{app}}',
   'adminCost.collapse': 'Ocultar as linhas de custo de {{app}}',
   'adminCost.unassigned': 'Não atribuído',
   'adminCost.unassignedNote':
-    '{{amount}} da conta não está ligado a nenhuma aplicação: custo de máquinas do cluster que a estimativa do cluster não cobre, e serviços AWS fora das seis linhas.',
+    '{{amount}} da conta não está ligado a nenhuma aplicação nem à plataforma: custo de máquinas do cluster que a estimativa do cluster não cobre, e serviços AWS que nenhuma linha reivindica.',
   'adminCost.unassignedExceeds':
     'A estimativa do cluster excede a conta em {{amount}}.',
   'adminCost.filterPlaceholder': 'Filtrar aplicação...',

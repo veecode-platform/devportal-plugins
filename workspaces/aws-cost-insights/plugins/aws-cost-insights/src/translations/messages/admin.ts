@@ -34,7 +34,7 @@ export const adminMessages = {
       bill: 'AWS bill',
       assigned: 'Assigned to apps',
       databaseAndFiles: 'Database + files, all apps',
-      cluster: 'Cluster, estimated',
+      cluster: 'Apps in the cluster, estimated',
       ofBill: '{{percent}} of the bill',
     },
     incompleteOne: '1 app has unmeasured lines this month.',
@@ -48,14 +48,15 @@ export const adminMessages = {
     line: {
       clusterDirect: 'App in the cluster',
       idle: 'Idle cluster capacity',
-      platformServices: 'Platform services',
-      sharedAws: 'Shared AWS',
     },
+    platform: 'Platform',
+    platformHelp:
+      'Platform services and shared AWS, kept with the platform instead of divided among apps.',
     expand: 'Show the cost lines of {{app}}',
     collapse: 'Hide the cost lines of {{app}}',
     unassigned: 'Unassigned',
     unassignedNote:
-      '{{amount}} of the bill is not matched to any app: cluster machine cost the in-cluster estimate does not cover, and AWS services outside the six lines.',
+      '{{amount}} of the bill is not matched to any app or to the platform: cluster machine cost the in-cluster estimate does not cover, and AWS services that no line claims.',
     unassignedExceeds:
       'The in-cluster estimate exceeds the bill by {{amount}}.',
     filterPlaceholder: 'Filter application...',
