@@ -378,7 +378,7 @@ describe('fetchCostInputs', () => {
 });
 
 describe('createCostPerAppSource', () => {
-  it('builds each app from its own days, counts the platform once in platform services, and adds up to the bill', async () => {
+  it('builds each app from its own days, keeps the platform in its own line, and adds up to the bill', async () => {
     const send = jest.fn().mockResolvedValue(bill);
 
     const report = await createCostPerAppSource(
@@ -396,21 +396,24 @@ describe('createCostPerAppSource', () => {
       status: 'ok',
       amount: toMicros(60),
     });
-    const platform = report.rows.reduce(
-      (sum, row) =>
-        row.amounts.platformServices.status === 'ok'
-          ? sum + row.amounts.platformServices.amount
-          : sum,
-      0,
-    );
-    expect(platform).toBe(toMicros(22.5));
+    expect(report.platform.services).toEqual({
+      status: 'ok',
+      amount: toMicros(22.5),
+    });
+    expect(report.platform.sharedAws).toEqual({
+      status: 'ok',
+      amount: toMicros(6),
+    });
+    expect(report.platform.total).toBe(toMicros(28.5));
     expect(report.rows.every(row => row.total !== null)).toBe(true);
     const appTotals = report.rows.reduce(
       (sum, row) => sum + (row.total ?? 0),
       0,
     );
     expect(report.unassigned.total).not.toBeNull();
-    expect(appTotals + (report.unassigned.total ?? 0)).toBe(report.bill);
+    expect(
+      appTotals + (report.platform.total ?? 0) + (report.unassigned.total ?? 0),
+    ).toBe(report.bill);
   });
 
   it('reads every page of the bill, for the whole month', async () => {
@@ -534,9 +537,9 @@ describe('createCostPerAppSource', () => {
     expect(
       report.rows.every(row => row.amounts.clusterDirect.status === 'ok'),
     ).toBe(true);
-    expect(report.unassigned.amounts.sharedAws).toEqual({
+    expect(report.platform.sharedAws).toEqual({
       status: 'ok',
-      amount: toMicros(0),
+      amount: toMicros(6),
     });
   });
 

@@ -29,6 +29,7 @@ import {
   DatabaseDetail,
   DatabaseServer,
   LineValue,
+  PlatformCost,
   sortRows,
 } from './costPerApp';
 
@@ -127,6 +128,14 @@ function amountsJson(amounts: CostAmounts) {
   );
 }
 
+function platformJson(platform: PlatformCost) {
+  return {
+    services: valueJson(platform.services),
+    sharedAws: valueJson(platform.sharedAws),
+    total: nullableUsd(platform.total),
+  };
+}
+
 // The owner gets the app's own amounts and database size, which they can read
 // in the database anyway. The capacity share is the server amount divided by
 // the instance cost, and the average sessions give that share with the server's
@@ -210,6 +219,7 @@ export function tableJson(
       databaseAndFiles: nullableUsd(row.databaseAndFiles),
       total: nullableUsd(row.total),
     })),
+    platform: platformJson(report.platform),
     unassigned: {
       amounts: amountsJson(report.unassigned.amounts),
       databaseAndFiles: nullableUsd(report.unassigned.databaseAndFiles),

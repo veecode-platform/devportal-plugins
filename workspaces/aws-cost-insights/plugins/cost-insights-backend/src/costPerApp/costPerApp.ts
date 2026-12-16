@@ -18,10 +18,8 @@ import { DatabaseServerSplit } from './databaseServer';
 export const COST_LINE_KEYS = [
   'clusterDirect',
   'idle',
-  'platformServices',
   'database',
   'files',
-  'sharedAws',
 ] as const;
 
 export type CostLineKey = (typeof COST_LINE_KEYS)[number];
@@ -50,11 +48,6 @@ export const COST_LINE_DEFINITIONS: Record<CostLineKey, CostLineDefinition> = {
     source: 'opencost',
     split: 'weight',
   },
-  platformServices: {
-    label: 'Serviços da plataforma no cluster',
-    source: 'opencost',
-    split: 'weight',
-  },
   database: {
     label: 'Banco',
     source: 'aws-bill',
@@ -64,11 +57,6 @@ export const COST_LINE_DEFINITIONS: Record<CostLineKey, CostLineDefinition> = {
     label: 'Arquivos',
     source: 'aws-bill',
     split: 'usage',
-  },
-  sharedAws: {
-    label: 'Resto compartilhado da AWS',
-    source: 'aws-bill',
-    split: 'weight',
   },
 };
 
@@ -111,6 +99,7 @@ export type CostInputs = {
   clusterAvailable: boolean;
   clusterDirect: Readonly<Record<string, Micros>>;
   clusterWithIdle: Readonly<Record<string, Micros>>;
+  /** The platform namespaces' OpenCost cost; the platform line, not divided among apps. */
   platformServices: Micros;
   database: DatabaseInputs;
   files: {
@@ -118,6 +107,7 @@ export type CostInputs = {
     total: Micros;
     weights: Readonly<Record<string, number>>;
   };
+  /** The bill's shared services; the platform line, not divided among apps. */
   sharedAws: Micros;
   coverage: Coverage;
 };
@@ -156,9 +146,20 @@ export type AppCost = {
 
 export type UnassignedCost = Omit<AppCost, 'app' | 'database'>;
 
+/**
+ * The platform's own cost, kept apart from the apps: the platform namespaces'
+ * cluster cost and the bill's shared services. Neither is divided among apps.
+ */
+export type PlatformCost = {
+  services: LineValue;
+  sharedAws: LineValue;
+  total: Micros | null;
+};
+
 export type CostPerAppReport = {
   bill: Micros;
   rows: AppCost[];
+  platform: PlatformCost;
   unassigned: UnassignedCost;
   databaseServer: DatabaseServer | null;
   coverage: Coverage;
@@ -221,6 +222,16 @@ function serverReport(
   };
 }
 
+function platformCost(inputs: CostInputs): PlatformCost {
+  const services = valueWhen(inputs.clusterAvailable, inputs.platformServices);
+  const sharedAws = ok(inputs.sharedAws);
+  return {
+    services,
+    sharedAws,
+    total: sumWhenAvailable([services, sharedAws]),
+  };
+}
+
 export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
   const { database, files } = inputs;
   const server = database.server;
@@ -235,8 +246,6 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
     ]),
   ].sort(compareKeys);
 
-  const platform = splitByWeight(inputs.platformServices, inputs.clusterDirect);
-  const shared = splitByWeight(inputs.sharedAws, inputs.clusterDirect);
   const idle: Readonly<Record<string, Micros>> =
     server !== null && database.idleRule === 'share'
       ? splitByWeight(server.unused, server.usedByApp)
@@ -267,13 +276,11 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
     const amounts: CostAmounts = {
       clusterDirect: valueWhen(cluster, direct),
       idle: valueWhen(cluster, (withIdle - direct) as Micros),
-      platformServices: valueWhen(cluster, platform[app] ?? (0 as Micros)),
       database:
         detail === null
           ? UNAVAILABLE
           : ok(sumMicros([detail.server, detail.idle, detail.data])),
       files: valueWhen(files.available, filesByApp[app] ?? (0 as Micros)),
-      sharedAws: valueWhen(cluster, shared[app] ?? (0 as Micros)),
     };
 
     return {
@@ -288,17 +295,18 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
   const databaseKnown = server !== null;
   const databaseBill = (database.instance + database.storage) as Micros;
   const allTotalsKnown = rows.every(row => row.total !== null);
+  const platform = platformCost(inputs);
 
   return {
     bill: inputs.billTotal,
     coverage: inputs.coverage,
     rows,
+    platform,
     databaseServer: serverReport(database, server),
     unassigned: {
       amounts: {
         clusterDirect: UNAVAILABLE,
         idle: UNAVAILABLE,
-        platformServices: UNAVAILABLE,
         database: valueWhen(
           databaseKnown,
           (databaseBill - assignedTo(rows, 'database')) as Micros,
@@ -306,10 +314,6 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
         files: valueWhen(
           files.available,
           (files.total - assignedTo(rows, 'files')) as Micros,
-        ),
-        sharedAws: valueWhen(
-          cluster,
-          (inputs.sharedAws - assignedTo(rows, 'sharedAws')) as Micros,
         ),
       },
       databaseAndFiles:
@@ -320,9 +324,10 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
               assignedTo(rows, 'files')) as Micros)
           : null,
       total:
-        cluster && allTotalsKnown
+        allTotalsKnown && platform.total !== null
           ? ((inputs.billTotal -
-              sumMicros(rows.map(row => row.total as Micros))) as Micros)
+              sumMicros(rows.map(row => row.total as Micros)) -
+              platform.total) as Micros)
           : null,
     },
   };

@@ -15,7 +15,7 @@ export interface Config {
          */
         labelKey?: string;
         /**
-         * Namespaces of the platform itself, divided among apps by weight.
+         * Namespaces of the platform itself. Their cost is the platform line, not divided among apps.
          * @visibility backend
          */
         platformNamespaces?: string[];
@@ -67,7 +67,7 @@ export interface Config {
       /** Cost Explorer settings used by the per-app table. */
       costExplorer?: {
         /**
-         * AWS service names whose cost is divided among apps by weight.
+         * AWS service names whose cost is the platform's shared line, not divided among apps.
          * @visibility backend
          */
         sharedServices?: string[];
