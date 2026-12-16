@@ -1,3 +1,5 @@
+// Formato raiz: o plugin do front-end novo é o default export de "."; o antigo segue com os mesmos nomes.
+export { default, veecodeHomepageTranslationsModule } from './nfs';
 export * from './plugin';
 
 export * from './alpha';

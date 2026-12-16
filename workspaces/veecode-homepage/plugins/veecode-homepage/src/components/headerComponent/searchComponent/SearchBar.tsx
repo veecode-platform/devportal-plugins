@@ -26,7 +26,7 @@ import { useNavigate } from 'react-router-dom';
 import { SearchInput } from './SearchInput';
 import { SearchOption } from './SearchOption';
 import { useDebouncedCallback } from '../../../hooks/useDebouncedCallback';
-import { useTheme } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 
 interface SearchBarProps {
   query: SearchResultProps['query'];

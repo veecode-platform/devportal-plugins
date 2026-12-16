@@ -2,7 +2,9 @@
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Box from '@mui/material/Box';
-import { CardHeader, Divider, useTheme } from '@mui/material';
+import CardHeader from '@mui/material/CardHeader';
+import Divider from '@mui/material/Divider';
+import { useTheme } from '@mui/material/styles';
 import StatCard from './StatCards';
 import HighlightedCard from './HighLightedCard';
 import { useCatalog } from '../../hooks/useCatalog';

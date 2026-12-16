@@ -8,7 +8,7 @@ import { SearchComponent } from './searchComponent/SearchComponent';
 import { MenuItems } from './menuItems/MenuItems';
 import { Notifications } from './notifications/Notifications';
 import { Profile } from './profile/Profle';
-import { useTheme } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 
 export const HeaderComponent = () => {
   const theme = useTheme();

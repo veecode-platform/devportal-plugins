@@ -17,7 +17,7 @@
 import { SearchContextProvider } from '@backstage/plugin-search-react';
 import { useState } from 'react';
 import { SearchBar } from './SearchBar';
-import { Box } from '@mui/material';
+import Box from '@mui/material/Box';
 
 export const SearchComponent = () => {
   const [searchTerm, setSearchTerm] = useState<string>('');

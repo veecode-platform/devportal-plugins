@@ -22,7 +22,7 @@ export const VeeCodeHomePage = () => {
         width: '100%', 
         minHeight: '100vh' 
       }}>
-        {/*<HeaderComponent />*/}
+        {/* <HeaderComponent />*/}
         <HomeGreeting />
         <HomeContent />
       </Box>
