@@ -1,14 +1,12 @@
-import React from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from '@backstage/core-components';
-import {
-  IconButton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Tooltip,
-} from '@material-ui/core';
+import IconButton from '@material-ui/core/IconButton';
+import Table from '@material-ui/core/Table';
+import TableBody from '@material-ui/core/TableBody';
+import TableCell from '@material-ui/core/TableCell';
+import TableHead from '@material-ui/core/TableHead';
+import TableRow from '@material-ui/core/TableRow';
+import Tooltip from '@material-ui/core/Tooltip';
 import PlayArrowIcon from '@material-ui/icons/PlayArrow';
 import ReplayIcon from '@material-ui/icons/Replay';
 import CancelIcon from '@material-ui/icons/Cancel';
@@ -28,16 +26,16 @@ const isSafeUrl = (url: string): boolean => {
 
 export const PipelineJobs = ({ pipelineId }: { pipelineId: number }) => {
   const { listJobs, playJob, retryJob, cancelJob } = useGitlabPipelinesContext();
-  const [jobs, setJobs] = React.useState<JobDto[]>([]);
-  const [busy, setBusy] = React.useState<number | null>(null);
-  const [playing, setPlaying] = React.useState<JobDto | null>(null);
+  const [jobs, setJobs] = useState<JobDto[]>([]);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [playing, setPlaying] = useState<JobDto | null>(null);
 
-  const refresh = React.useCallback(
+  const refresh = useCallback(
     async () => setJobs(await listJobs(pipelineId)),
     [listJobs, pipelineId],
   );
 
-  React.useEffect(() => {
+  useEffect(() => {
     refresh();
   }, [refresh]);
 

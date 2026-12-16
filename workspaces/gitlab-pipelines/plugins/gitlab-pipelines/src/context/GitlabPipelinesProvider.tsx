@@ -1,4 +1,4 @@
-import React from 'react';
+import { FC, ReactNode, useContext, useReducer, useState } from 'react';
 import { errorApiRef, useApi } from '@backstage/core-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { PipelineVariable, TeardownOperationDto } from '@veecode-platform/gitlab-pipelines-common';
@@ -18,20 +18,20 @@ import {
 } from './state';
 
 interface GitlabPipelinesProviderProps {
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
-export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = ({ children }) => {
-  const [branch, setBranch] = React.useState<string>('');
-  const [pipelineListState, dispatchPipelines] = React.useReducer(
+export const GitlabPipelinesProvider: FC<GitlabPipelinesProviderProps> = ({ children }) => {
+  const [branch, setBranch] = useState<string>('');
+  const [pipelineListState, dispatchPipelines] = useReducer(
     PipelinesReducer,
     initialPipelinesState,
   );
-  const [latestPipelineState, dispachLatestPipeline] = React.useReducer(
+  const [latestPipelineState, dispachLatestPipeline] = useReducer(
     LatestPipelineReducer,
     initialLatestPipelineState,
   );
-  const [jobsByAnnotation, dispatchJobsByAnnotation] = React.useReducer(
+  const [jobsByAnnotation, dispatchJobsByAnnotation] = useReducer(
     JobsAnnotationReducer,
     initialJobsAnnotationState,
   );
@@ -194,4 +194,4 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
   );
 };
 
-export const useGitlabPipelinesContext = () => React.useContext(GitlabPipelinesContext);
+export const useGitlabPipelinesContext = () => useContext(GitlabPipelinesContext);

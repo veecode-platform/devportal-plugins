@@ -1,16 +1,14 @@
-import React from 'react';
-import {
-  Box,
-  Card,
-  CardContent,
-  CardHeader,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Typography,
-} from '@material-ui/core';
+import { FC, useEffect, useState } from 'react';
+import Box from '@material-ui/core/Box';
+import Card from '@material-ui/core/Card';
+import CardContent from '@material-ui/core/CardContent';
+import CardHeader from '@material-ui/core/CardHeader';
+import Table from '@material-ui/core/Table';
+import TableBody from '@material-ui/core/TableBody';
+import TableCell from '@material-ui/core/TableCell';
+import TableHead from '@material-ui/core/TableHead';
+import TableRow from '@material-ui/core/TableRow';
+import Typography from '@material-ui/core/Typography';
 import { TeardownOperationDto, TeardownState } from '@veecode-platform/gitlab-pipelines-common';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
@@ -36,7 +34,7 @@ const TEARDOWN_STATE_LABEL: Record<TeardownState, string> = {
   flagged: 'Flagged',
 };
 
-const TEARDOWN_STATE_ICON: Record<TeardownState, React.FC> = {
+const TEARDOWN_STATE_ICON: Record<TeardownState, FC> = {
   pending: ClockIcon,
   failed: CircleCloseOutline,
   superseded: CircleChevronsRight,
@@ -44,7 +42,7 @@ const TEARDOWN_STATE_ICON: Record<TeardownState, React.FC> = {
   flagged: WarningIcon,
 };
 
-const TeardownStateBadge: React.FC<{ state: TeardownState }> = ({ state }) => {
+const TeardownStateBadge: FC<{ state: TeardownState }> = ({ state }) => {
   const classes = useTeardownOperationsStyles();
   const Icon = TEARDOWN_STATE_ICON[state];
   return (
@@ -54,7 +52,7 @@ const TeardownStateBadge: React.FC<{ state: TeardownState }> = ({ state }) => {
   );
 };
 
-export const TeardownOperationsList: React.FC<TeardownOperationsProps> = ({ items }) => {
+export const TeardownOperationsList: FC<TeardownOperationsProps> = ({ items }) => {
   const classes = useTeardownOperationsStyles();
 
   const TitleBar = (
@@ -103,9 +101,9 @@ export const TeardownOperationsList: React.FC<TeardownOperationsProps> = ({ item
 
 export const TeardownOperations = () => {
   const { listTeardowns } = useGitlabPipelinesContext();
-  const [operations, setOperations] = React.useState<TeardownOperationDto[]>([]);
+  const [operations, setOperations] = useState<TeardownOperationDto[]>([]);
 
-  React.useEffect(() => {
+  useEffect(() => {
     listTeardowns().then(setOperations);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

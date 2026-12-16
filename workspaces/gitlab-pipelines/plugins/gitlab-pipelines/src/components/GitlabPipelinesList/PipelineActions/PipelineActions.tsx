@@ -1,9 +1,11 @@
-import React from 'react'
+import { FC, useState } from 'react';
 import PlayArrowIcon from '@material-ui/icons/PlayArrow';
 import RefreshIcon from '@material-ui/icons/Refresh';
 import CachedIcon from '@material-ui/icons/Cached';
 import AccessTimeIcon from '@material-ui/icons/AccessTime';
-import { Box, Button, Tooltip } from '@material-ui/core';
+import Box from '@material-ui/core/Box';
+import Button from '@material-ui/core/Button';
+import Tooltip from '@material-ui/core/Tooltip';
 import { ModalComponent } from '../../ModalComponent/ModalComponent';
 import { GitlabPipelinesStatus } from '../../../utils/enums/GitlabPipelinesStatus';
 import { Pipeline, VariablesParams } from '../../../utils/types';
@@ -13,9 +15,9 @@ import { PipelineActionsProps } from './types';
 import { addPipelines } from '../../../context/state';
 
 
-export const PipelineActions : React.FC<PipelineActionsProps> = (props) => {
+export const PipelineActions : FC<PipelineActionsProps> = (props) => {
 
-  const [showModal, setShowModal] = React.useState<boolean>(false);
+  const [showModal, setShowModal] = useState<boolean>(false);
   const { runNewPipeline, cancelPipeline , listAllPipelines, dispatchPipelines} = useGitlabPipelinesContext();
   const classes = usePipelineActionsStyles();
   const { status } = props;

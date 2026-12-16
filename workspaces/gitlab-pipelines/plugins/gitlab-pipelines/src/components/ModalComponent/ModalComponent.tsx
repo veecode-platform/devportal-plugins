@@ -1,19 +1,20 @@
-import React from 'react';
+import { FC, useState } from 'react';
 import Button from '@material-ui/core/Button';
 import TextField from '@material-ui/core/TextField';
 import Dialog from '@material-ui/core/Dialog';
 import DialogActions from '@material-ui/core/DialogActions';
 import DialogContent from '@material-ui/core/DialogContent';
 import DialogTitle from '@material-ui/core/DialogTitle';
-import { Box, IconButton } from '@material-ui/core';
+import Box from '@material-ui/core/Box';
+import IconButton from '@material-ui/core/IconButton';
 import RemoveIcon from '@material-ui/icons/Remove';
 import AddIcon from '@material-ui/icons/Add';
 import { PipelineVariable } from '@veecode-platform/gitlab-pipelines-common';
 import { useModalStyles } from './styles';
 import { ModalComponentProps } from './types';
 
-export const ModalComponent: React.FC<ModalComponentProps> = props => {
-  const [variables, setVariables] = React.useState<PipelineVariable[]>([
+export const ModalComponent: FC<ModalComponentProps> = props => {
+  const [variables, setVariables] = useState<PipelineVariable[]>([
     { key: '', value: '' },
   ]);
   const classes = useModalStyles();

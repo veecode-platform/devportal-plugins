@@ -1,4 +1,4 @@
-import { Grid } from '@material-ui/core';
+import Grid from '@material-ui/core/Grid';
 import { PipelinesTable } from './PipelinesTable';
 import { TeardownOperations } from './TeardownOperations';
 import { GitlabPipelinesProvider } from '../../context';

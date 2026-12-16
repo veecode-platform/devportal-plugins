@@ -1,4 +1,4 @@
-import React from 'react';
+import { useEffect, useState } from 'react';
 import { Select, SelectedItems } from '@backstage/core-components';
 import { useApi } from '@backstage/core-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
@@ -11,15 +11,15 @@ import { OptionsProps } from './types';
 
 export const SelectBranch = () => {
   
-  const [branches, setBranches] = React.useState<BranchDto[]>([]);
-  const [options, setOptions] = React.useState<OptionsProps[]>([]);
-  const [branchDefault, setBranchDefault ] = React.useState<string>('');
+  const [branches, setBranches] = useState<BranchDto[]>([]);
+  const [options, setOptions] = useState<OptionsProps[]>([]);
+  const [branchDefault, setBranchDefault ] = useState<string>('');
   const { branch, setBranchState } = useGitlabPipelinesContext();
   const api = useApi(gitlabPipelinesApiRef);
   const { entity } = useEntity();
   const { entityRef } = useEntityAnnotations(entity);
 
-  React.useEffect(() => {
+  useEffect(() => {
     const getBranches = async () => {
       const data = await api.listBranches(entityRef);
       if (data) {
@@ -32,12 +32,12 @@ export const SelectBranch = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, entityRef]);
 
-  React.useEffect(()=>{
+  useEffect(()=>{
     setBranchState(branchDefault)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[branchDefault])
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (branches) {
       const newOptions = branches.map((item) => {
         return {

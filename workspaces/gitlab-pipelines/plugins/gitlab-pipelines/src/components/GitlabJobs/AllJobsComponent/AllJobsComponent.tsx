@@ -1,6 +1,12 @@
-import React from 'react';
+import { FC, useEffect, useState } from 'react';
 import { ErrorBoundary, Progress, ResponseErrorPanel } from '@backstage/core-components';
-import { Box, Card, CardContent, CardHeader, CircularProgress, IconButton, Typography } from '@material-ui/core';
+import Box from '@material-ui/core/Box';
+import Card from '@material-ui/core/Card';
+import CardContent from '@material-ui/core/CardContent';
+import CardHeader from '@material-ui/core/CardHeader';
+import CircularProgress from '@material-ui/core/CircularProgress';
+import IconButton from '@material-ui/core/IconButton';
+import Typography from '@material-ui/core/Typography';
 import useAsync from 'react-use/lib/useAsync';
 import { MissingAnnotationEmptyState } from '@backstage/plugin-catalog-react';
 import { SelectBranch } from '../../SelectBranch';
@@ -14,9 +20,9 @@ import { GITLAB_JOBS_ANNOTATION } from '../../../utils/constants';
 import { addJobsAnnotation } from '../../../context/state';
 
 
-export const Cards : React.FC<JobItemProps> = (props) => {
+export const Cards : FC<JobItemProps> = (props) => {
 
-  const [loading, setLoading] = React.useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(false);
   const classes = useAllJobsComponentStyles();
   const { branch } = useGitlabPipelinesContext();
   const { items, updateData } = props;
@@ -94,7 +100,7 @@ export const AllJobsComponent = () => {
     else dispatchJobsByAnnotation(addJobsAnnotation(jobsAnnotations!));
   }
 
-  React.useEffect(() => {
+  useEffect(() => {
     updateData()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branch]);

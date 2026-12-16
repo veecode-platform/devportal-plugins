@@ -1,15 +1,15 @@
-import React from 'react';
+import { FC, ReactNode, useEffect, useState } from 'react';
 import Alert from '@material-ui/lab/Alert';
 
 
 interface ErrorBoundaryProps {
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
-const ErrorBoundary: React.FC<ErrorBoundaryProps> = ({ children }) => {
-  const [hasError, setHasError] = React.useState(false);
+const ErrorBoundary: FC<ErrorBoundaryProps> = ({ children }) => {
+  const [hasError, setHasError] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     const unhandledRejectionHandler = (event: PromiseRejectionEvent) => {
       // eslint-disable-next-line no-console
       console.error('Unhandled Promise Rejection:', event.reason);

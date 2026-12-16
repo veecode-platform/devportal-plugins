@@ -1,9 +1,10 @@
-import React from 'react';
+import { ComponentProps, FC, ReactNode, forwardRef, useEffect, useState } from 'react';
 import { Table, TableColumn,Progress,ResponseErrorPanel,Link,EmptyState} from '@backstage/core-components';
 import useAsync from 'react-use/lib/useAsync';
 import LanguageIcon from '@material-ui/icons/Language';
 import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
-import { Box, Typography } from '@material-ui/core';
+import Box from '@material-ui/core/Box';
+import Typography from '@material-ui/core/Typography';
 import { SelectBranch } from '../../SelectBranch';
 import ErrorBoundary from '../../ErrorBoundary/ErrorBoundary';
 import { MissingAnnotationEmptyState } from '@backstage/plugin-catalog-react';
@@ -30,19 +31,19 @@ dayjs.extend(duration);
 
 type PipelineTableRow = {
   id: number;
-  pipelineID: React.ReactNode;
-  status: React.ReactNode;
-  url: React.ReactNode;
-  createdAt: React.ReactNode;
+  pipelineID: ReactNode;
+  status: ReactNode;
+  url: ReactNode;
+  createdAt: ReactNode;
 };
 
-const ExpandMore = React.forwardRef<SVGSVGElement, React.ComponentProps<typeof ExpandMoreIcon>>(
+const ExpandMore = forwardRef<SVGSVGElement, ComponentProps<typeof ExpandMoreIcon>>(
   (props, ref) => <ExpandMoreIcon {...props} ref={ref} />,
 );
 
-export const DenseTable : React.FC<DenseTableProps> = (props) => {
+export const DenseTable : FC<DenseTableProps> = (props) => {
   
-  const [ loading, setLoading] = React.useState<boolean>(false);
+  const [ loading, setLoading] = useState<boolean>(false);
   const { listAllPipelines, dispatchPipelines } = useGitlabPipelinesContext();
   const classes = usePipelinesTableStyles();
   const { items } = props;
@@ -140,20 +141,20 @@ export const DenseTable : React.FC<DenseTableProps> = (props) => {
 
 export const PipelinesTable = () => {
 
-  const [ loadingState, setLoadingState ] = React.useState(true);
+  const [ loadingState, setLoadingState ] = useState(true);
   const { entity, branch, listAllPipelines, pipelineListState } = useGitlabPipelinesContext();
 
   const updateData = async ()=> {
     await listAllPipelines();
   }
 
-  React.useEffect(()=>{
+  useEffect(()=>{
     setTimeout(()=>{
       setLoadingState(false)
     },2000);
   },[])
 
-  React.useEffect(()=>{
+  useEffect(()=>{
     updateData();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[branch]);

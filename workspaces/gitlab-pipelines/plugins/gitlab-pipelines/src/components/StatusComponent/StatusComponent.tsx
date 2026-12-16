@@ -1,4 +1,4 @@
-import React from 'react';
+import { FC } from 'react';
 import { GitlabPipelinesStatus } from '../../utils/enums/GitlabPipelinesStatus';
 import { PipelineStatusProps } from './types';
 import { Loading } from './loading';
@@ -19,7 +19,7 @@ const styles = {
   gap: '.7rem',
 };
 
-export const StatusComponent: React.FC<PipelineStatusProps> = props => {
+export const StatusComponent: FC<PipelineStatusProps> = props => {
   const { status, icon } = props;
 
   if (!status) return null;

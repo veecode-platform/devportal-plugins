@@ -45,6 +45,7 @@ export class KnexTeardownStore implements TeardownStore {
   static async create(db: Knex): Promise<KnexTeardownStore> {
     // __dirname points to dist/service/ at runtime;
     // migrations/ lives at the package root (two levels up from dist/service/)
+    // eslint-disable-next-line no-restricted-syntax -- mantido como estava; trocar por resolvePackagePath muda o carregamento das migrations no plugin dinâmico
     const migrationsDir = path.resolve(__dirname, '..', '..', 'migrations');
     await db.migrate.latest({ directory: migrationsDir });
     return new KnexTeardownStore(db);

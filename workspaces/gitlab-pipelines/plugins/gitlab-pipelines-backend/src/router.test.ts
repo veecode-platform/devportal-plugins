@@ -9,10 +9,10 @@ import { gitlabPipelinesPlugin } from './plugin';
 const server = setupServer();
 beforeAll(() =>
   server.listen({
-    onUnhandledRequest: request => {
+    onUnhandledRequest: unhandledRequest => {
       // MSW also sees supertest's local request; only fail on unhandled GitLab calls.
-      if (request.url.host === 'gitlab.example.com') {
-        throw new Error(`Unhandled GitLab request: ${request.method} ${request.url}`);
+      if (unhandledRequest.url.host === 'gitlab.example.com') {
+        throw new Error(`Unhandled GitLab request: ${unhandledRequest.method} ${unhandledRequest.url}`);
       }
     },
   }),

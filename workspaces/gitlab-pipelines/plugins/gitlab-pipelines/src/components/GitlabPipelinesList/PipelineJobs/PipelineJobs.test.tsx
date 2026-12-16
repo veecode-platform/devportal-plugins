@@ -38,6 +38,7 @@ describe('PipelineJobs', () => {
   it('renders a job with an unsafe URL without an anchor', async () => {
     const c = ctx({
       listJobs: jest.fn(async () => [
+      // eslint-disable-next-line no-script-url -- o teste confere justamente que a URL javascript: não vira link
         { id: 7, name: 'unsafe job', stage: 'test', status: 'success', manual: false, allowFailure: false, webUrl: 'javascript:alert(1)', startedAt: null, finishedAt: null },
       ]),
     });

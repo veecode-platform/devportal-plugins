@@ -1,7 +1,7 @@
-import React from 'react'
+import { FC } from 'react';
 import PlayArrowIcon from '@material-ui/icons/PlayArrow';
 import RefreshIcon from '@material-ui/icons/Refresh';
-import {Tooltip } from '@material-ui/core';
+import Tooltip from '@material-ui/core/Tooltip';
 import { GitlabPipelinesStatus } from '../../../utils/enums/GitlabPipelinesStatus';
 import AccessTimeIcon from '@material-ui/icons/AccessTime';
 import { useGitlabPipelinesContext } from '../../../context';
@@ -10,7 +10,7 @@ import { useJobActionsStyles } from './styles';
 import { addJobsAnnotation } from '../../../context/state';
 
 
-export const JobActions : React.FC<JobActionsProps> = (props) => {
+export const JobActions : FC<JobActionsProps> = (props) => {
 
   const { runNewPipeline, cancelPipeline, jobsByAnnotation, dispatchJobsByAnnotation } = useGitlabPipelinesContext();
   const { inProgress } = useJobActionsStyles();
