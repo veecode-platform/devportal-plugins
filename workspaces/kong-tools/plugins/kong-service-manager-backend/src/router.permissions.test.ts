@@ -1,3 +1,4 @@
+/* eslint-disable no-loop-func -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
 import { mockErrorHandler, mockServices } from '@backstage/backend-test-utils';
 import {
   AuthorizeResult,

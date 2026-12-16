@@ -136,6 +136,7 @@ export class KnexPromotionStore implements PromotionStore {
   static async create(db: Knex): Promise<KnexPromotionStore> {
     // __dirname points to dist/services/ at runtime;
     // migrations/ lives at the package root (two levels up from dist/services/)
+    // eslint-disable-next-line no-restricted-syntax -- mantido como estava; trocar por resolvePackagePath muda o carregamento no plugin dinâmico
     const migrationsDir = path.resolve(__dirname, '..', '..', 'migrations');
     await db.migrate.latest({ directory: migrationsDir });
     return new KnexPromotionStore(db);

@@ -1,3 +1,5 @@
+// Formato raiz: o plugin do front-end novo é o default export de "."; o antigo segue com os mesmos nomes.
+export { default, kongServiceManagerTranslationsModule } from './nfs';
 export {
   kongServiceManagerPlugin,
   KongServiceManagerContent,

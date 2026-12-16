@@ -1,15 +1,14 @@
+/* eslint-disable consistent-return -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
 import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Typography,
-} from '@mui/material';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import CircularProgress from '@mui/material/CircularProgress';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import Typography from '@mui/material/Typography';
 import { useKongServiceManager } from '../../context/KongServiceManagerContext';
 import { useTranslation } from '../../hooks/useTranslation';
 import type { PromotionPreview } from '@veecode-platform/backstage-plugin-kong-service-manager-common';

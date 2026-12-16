@@ -338,11 +338,11 @@ describe('KongServiceManagerService', () => {
 
   // --- no instances configured ---
 
-  it('initializes with empty instances when none configured', () => {
+  it('initializes with empty instances when none configured', async () => {
     const config = new ConfigReader({});
     const svc = createService(config);
 
-    expect(() =>
+    await expect(() =>
       // Any call should fail with NotFoundError since no instances
       svc.getServiceInfo('default', 'my-service'),
     ).rejects.toThrow(NotFoundError);

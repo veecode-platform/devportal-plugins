@@ -1,5 +1,10 @@
+/* eslint-disable no-nested-ternary -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
 import { useState } from 'react';
-import { Box, Button, Chip, Link, Tooltip } from '@mui/material';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import Link from '@mui/material/Link';
+import Tooltip from '@mui/material/Tooltip';
 import type { PromotionBadge } from './promotionBadge';
 import { useTranslation } from '../../hooks/useTranslation';
 

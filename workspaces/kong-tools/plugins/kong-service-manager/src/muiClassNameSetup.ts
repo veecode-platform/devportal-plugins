@@ -6,6 +6,7 @@
 // making the workaround inert (proven live: prefix code shipped, DOM classes
 // stayed unprefixed). Importing via the barrel configures the SAME instance
 // the components use.
+// eslint-disable-next-line no-restricted-imports -- import pelo barril é o contorno do RHIDP-5170 descrito acima; não trocar pelo caminho profundo
 import { unstable_ClassNameGenerator as ClassNameGenerator } from '@mui/material';
 
 let configured = false;

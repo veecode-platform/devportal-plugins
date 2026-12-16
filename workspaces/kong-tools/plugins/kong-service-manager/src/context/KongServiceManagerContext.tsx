@@ -1,11 +1,4 @@
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useRef,
-  useReducer,
-} from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useReducer, ReactNode } from 'react';
 import { useApi } from '@backstage/core-plugin-api';
 import { kongServiceManagerApiRef } from '../api';
 import {
@@ -164,7 +157,7 @@ const KongServiceManagerContext =
 export function KongServiceManagerProvider({
   children,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const api = useApi(kongServiceManagerApiRef);
   const [state, dispatch] = useReducer(reducer, initialState);

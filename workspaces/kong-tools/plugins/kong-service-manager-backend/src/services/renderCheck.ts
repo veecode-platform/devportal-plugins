@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-shadow -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { isDeepStrictEqual } from 'util';

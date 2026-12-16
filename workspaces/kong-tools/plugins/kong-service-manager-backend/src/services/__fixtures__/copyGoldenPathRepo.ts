@@ -9,6 +9,7 @@ import * as path from 'path';
  * mutating the checked-in fixture.
  */
 export async function copyGoldenPathRepo(): Promise<string> {
+  // eslint-disable-next-line no-restricted-syntax -- mantido como estava; trocar por resolvePackagePath muda o carregamento no plugin dinâmico
   const source = path.join(__dirname, 'golden-path-repo');
   const dest = await fs.mkdtemp(path.join(os.tmpdir(), 'kong-promotion-fixture-'));
   await fs.cp(source, dest, { recursive: true });

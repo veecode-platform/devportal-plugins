@@ -1,14 +1,13 @@
+/* eslint-disable no-nested-ternary -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Box,
-  CircularProgress,
-  Drawer,
-  IconButton,
-  InputAdornment,
-  Skeleton,
-  TextField,
-  Typography,
-} from '@mui/material';
+import Box from '@mui/material/Box';
+import CircularProgress from '@mui/material/CircularProgress';
+import Drawer from '@mui/material/Drawer';
+import IconButton from '@mui/material/IconButton';
+import InputAdornment from '@mui/material/InputAdornment';
+import Skeleton from '@mui/material/Skeleton';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import CloseIcon from '@mui/icons-material/Close';
 import SearchIcon from '@mui/icons-material/Search';
 import {
