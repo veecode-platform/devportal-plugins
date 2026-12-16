@@ -80,11 +80,8 @@ describe('GlobalClusterCostCard', () => {
     expect(screen.queryByText('$305.00')).toBeNull();
   });
 
-  it('shows dashes and one alert, never $0.00, when the answer fails, and retries from the alert', async () => {
-    await renderCard([
-      { ok: false, status: 503, body: {} },
-      answered(allocations),
-    ]);
+  it('shows dashes and one alert, never $0.00, when the cluster answer fails', async () => {
+    await renderCard([{ ok: false, status: 503, body: {} }]);
 
     expect(
       await screen.findByText(
@@ -93,8 +90,27 @@ describe('GlobalClusterCostCard', () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText('—')).toHaveLength(2);
     expect(screen.queryByText('$0.00')).toBeNull();
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  it('treats an empty answer as unmeasured, not as zero', async () => {
+    await renderCard([{ ok: true, status: 200, body: { data: [] } }]);
+
+    expect(
+      await screen.findByText(
+        'Could not read the in-cluster spend for yesterday.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('$0.00')).toBeNull();
+  });
+
+  it('retries the cluster answer from the alert', async () => {
+    const replies: Reply[] = [
+      { ok: false, status: 503, body: {} },
+      answered(allocations),
+    ];
+    await renderCard(replies);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('$10.00')).toBeInTheDocument();
   });

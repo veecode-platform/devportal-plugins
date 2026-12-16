@@ -279,12 +279,16 @@ describe('sortRows', () => {
     const row = (app: string, total: Micros | null) =>
       ({ app, total, databaseAndFiles: total } as AppCost);
 
+    const order = (rows: AppCost[]) =>
+      sortRows(rows, 'total').map(sorted => sorted.app);
+
     expect(
-      sortRows(
-        [row('app-a', null), row('app-c', usd(5)), row('app-b', usd(5))],
-        'total',
-      ).map(sorted => sorted.app),
+      order([row('app-a', null), row('app-c', usd(5)), row('app-b', usd(5))]),
     ).toEqual(['app-b', 'app-c', 'app-a']);
+    expect(order([row('app-b', usd(5)), row('app-a', null)])).toEqual([
+      'app-b',
+      'app-a',
+    ]);
   });
 
   it('orders by total, largest first', () => {

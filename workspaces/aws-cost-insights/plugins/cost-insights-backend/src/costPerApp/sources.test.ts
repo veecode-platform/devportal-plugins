@@ -725,9 +725,9 @@ describe('createCostPerAppSource', () => {
       fakeGetter(() => ({ status: 'error' })),
     );
 
-    await expect(source.getReport(MONTH)).rejects.toMatchObject({
-      source: 'thanos',
-    });
+    const failure = source.getReport(MONTH);
+    await expect(failure).rejects.toBeInstanceOf(CostSourceError);
+    await expect(failure).rejects.toMatchObject({ source: 'thanos' });
   });
 
   it('refuses to build the month without the OpenCost address', async () => {

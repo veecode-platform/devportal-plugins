@@ -92,24 +92,31 @@ describe('owner receipt', () => {
     });
   });
 
-  it('hides the share column when a line is unmeasured', async () => {
-    await renderBreakdown(costWith(null, null, null));
+  it.each([
+    ['a line is unmeasured', costWith(null, null, null)],
+    ['the total is zero', costWith(9.5, DETAIL, 0)],
+  ])('hides the share column when %s', async (_, cost) => {
+    await renderBreakdown(cost);
 
-    expect(screen.queryByRole('columnheader', { name: 'Share' })).toBeNull();
-    expect(screen.queryByText(/%/)).toBeNull();
+    expect(
+      screen.queryByRole('columnheader', { name: 'Share' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
     expect(
       screen.getByRole('columnheader', { name: 'Amount' }),
     ).toBeInTheDocument();
   });
 
-  it('keeps the database collapsed until opened, then shows its server and data rows with no idle figure', async () => {
+  it('keeps the database collapsed until opened, then shows its server and data rows with notes and no idle figure', async () => {
     await renderBreakdown(costWith(9.5, DETAIL));
 
     expect(databaseButton()).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('Server')).toBeNull();
+    expect(screen.queryByText('Server')).not.toBeInTheDocument();
+    expect(screen.queryByText('Data')).not.toBeInTheDocument();
 
     fireEvent.click(databaseButton());
 
+    expect(databaseButton()).toHaveAttribute('aria-expanded', 'true');
     expect(within(rowWith('Server')).getByText('$6.00')).toBeInTheDocument();
     expect(
       within(rowWith('Server')).getByText(
@@ -120,26 +127,55 @@ describe('owner receipt', () => {
     expect(
       within(rowWith('Data')).getByText("Your app's database: 2.1 GiB."),
     ).toBeInTheDocument();
-    expect(screen.queryByText('$1.10')).toBeNull();
+    expect(screen.queryByText('Database details')).not.toBeInTheDocument();
+    expect(screen.queryByText('$1.10')).not.toBeInTheDocument();
+    expect(
+      within(rowWith('Server')).queryByText(/idle/i),
+    ).not.toBeInTheDocument();
   });
 
-  it('shows the server amount without a server note when the share and sessions are left out', async () => {
-    const { server, idle, data, sizeBytes } = DETAIL;
-    await renderBreakdown(costWith(9.5, { server, idle, data, sizeBytes }));
+  it('shows the server and data amounts without a server note when the share and sessions are left out', async () => {
+    const ownerDetail: AppDatabaseDetail = {
+      server: DETAIL.server,
+      idle: DETAIL.idle,
+      data: DETAIL.data,
+      sizeBytes: DETAIL.sizeBytes,
+    };
+    await renderBreakdown(costWith(9.5, ownerDetail));
 
     fireEvent.click(databaseButton());
 
     expect(within(rowWith('Server')).getByText('$6.00')).toBeInTheDocument();
     expect(
       within(rowWith('Server')).queryByText(/active sessions|capacity/),
-    ).toBeNull();
-    expect(screen.queryByText(/NaN|undefined/)).toBeNull();
+    ).not.toBeInTheDocument();
+    expect(within(rowWith('Data')).getByText('$2.40')).toBeInTheDocument();
+    expect(
+      within(rowWith('Data')).getByText("Your app's database: 2.1 GiB."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/NaN|undefined/)).not.toBeInTheDocument();
+  });
+
+  it('puts the note on what changes the amount in the database help, not under the rows', async () => {
+    await renderBreakdown(costWith(9.5, DETAIL));
+    const note = /What changes this amount/;
+
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'How Database is calculated' }),
+    );
+
+    expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   it('shows the database as a plain line, with no disclosure, when its detail is missing', async () => {
     await renderBreakdown(costWith(9.5, undefined as unknown as null));
 
-    expect(screen.queryByRole('button', { name: 'Database' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Database' }),
+    ).not.toBeInTheDocument();
     expect(within(rowWith('Database')).getByText('$9.50')).toBeInTheDocument();
+    expect(screen.queryByText('Server')).not.toBeInTheDocument();
   });
 });

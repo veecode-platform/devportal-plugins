@@ -17,6 +17,7 @@ import {
   CostPerAppLineKey,
   CostPerAppRow,
   CostPerAppTable,
+  LineAmount,
 } from '../../api/CostPerAppClient';
 
 // The month picker is built from the calendar, so the test fixes it:
@@ -24,60 +25,79 @@ import {
 const TODAY = new Date(2026, 11, 3);
 
 type Lines = Record<CostPerAppLineKey, number | null>;
-const ZERO = Object.fromEntries(
-  COST_PER_APP_LINE_KEYS.map(key => [key, 0]),
-) as Lines;
 type Reply = { status: number; body: unknown };
 
-const amountsOf = (lines: Lines) =>
-  Object.fromEntries(
-    COST_PER_APP_LINE_KEYS.map(key => [
-      key,
-      lines[key] === null
-        ? { status: 'unavailable', amount: null }
-        : { status: 'ok', amount: lines[key] },
-    ]),
-  ) as CostPerAppRow['amounts'];
+const ok = (amount: number): LineAmount => ({ status: 'ok', amount });
+const unavailable: LineAmount = { status: 'unavailable', amount: null };
+
+const ZERO: Lines = {
+  clusterDirect: 0,
+  idle: 0,
+  platformServices: 0,
+  database: 0,
+  files: 0,
+  sharedAws: 0,
+};
+
+function amountsOf(lines: Lines): CostPerAppRow['amounts'] {
+  const amounts = {} as CostPerAppRow['amounts'];
+  for (const key of COST_PER_APP_LINE_KEYS) {
+    const value = lines[key];
+    amounts[key] = value === null ? unavailable : ok(value);
+  }
+  return amounts;
+}
 
 // A row's total and database-plus-files are known only when their parts are.
 function app(name: string, values: Partial<Lines>): CostPerAppRow {
-  const lines = { ...ZERO, ...values } as Lines;
+  const lines = { ...ZERO, ...values };
   const parts = COST_PER_APP_LINE_KEYS.map(key => lines[key]);
+  const total = parts.includes(null)
+    ? null
+    : parts.reduce<number>((acc, value) => acc + (value ?? 0), 0);
+  const databaseAndFiles =
+    lines.database === null || lines.files === null
+      ? null
+      : lines.database + lines.files;
   return {
     app: name,
     amounts: amountsOf(lines),
-    databaseAndFiles:
-      lines.database === null || lines.files === null
-        ? null
-        : lines.database + lines.files,
-    total: parts.includes(null) ? null : parts.reduce((a, v) => a! + v!, 0),
+    databaseAndFiles,
+    total,
     database: null,
   };
 }
 
-const table = (
+// The unassigned cluster lines are unmeasured by default, as in the backend.
+function table(
   month: string,
   bill: number,
   rows: CostPerAppRow[],
   unassignedTotal: number,
-): CostPerAppTable => ({
-  month,
-  currency: 'USD',
-  bill,
-  rows,
-  // The unassigned cluster lines are unmeasured, as in the backend.
-  unassigned: {
-    amounts: amountsOf({
-      ...ZERO,
-      clusterDirect: null,
-      idle: null,
-      platformServices: null,
-    }),
-    databaseAndFiles: 0,
-    total: unassignedTotal,
-  },
-  databaseServer: null,
-});
+  unassignedValues: Partial<Lines> = {},
+): CostPerAppTable {
+  const lines: Lines = {
+    clusterDirect: null,
+    idle: null,
+    platformServices: null,
+    database: 0,
+    files: 0,
+    sharedAws: 0,
+    ...unassignedValues,
+  };
+  return {
+    month,
+    currency: 'USD',
+    bill,
+    rows,
+    unassigned: {
+      amounts: amountsOf(lines),
+      databaseAndFiles: (lines.database ?? 0) + (lines.files ?? 0),
+      total: unassignedTotal,
+    },
+    databaseServer: null,
+  };
+}
 
 // Totals: app-a 17.5, app-b 65.5, app-c 25; database plus files 7.5, 18.5, 20.
 const APP_A = app('app-a', { clusterDirect: 10, database: 7, files: 0.5 });
@@ -90,10 +110,10 @@ const APP_B = app('app-b', {
   sharedAws: 2,
 });
 const APP_C = app('app-c', { clusterDirect: 5, database: 19, files: 1 });
-// app-e has no cluster measure, so its total is unknown.
 const APP_E = app('app-e', { clusterDirect: null, database: 30 });
 
 const COMPLETE = table('2026-11', 120, [APP_A, APP_B, APP_C], 12);
+
 const PREVIOUS = table(
   '2026-10',
   100,
@@ -103,24 +123,45 @@ const PREVIOUS = table(
   ],
   60,
 );
-// The cluster source failed: every cluster figure is unknown.
+
+// app-e has no cluster measure, so its total is unknown and it has no bar by total.
+const INCOMPLETE = table('2026-11', 150, [APP_A, APP_B, APP_C, APP_E], 42);
+
+// The bill is smaller than the apps' sum, so Unassigned is negative.
+const NEGATIVE = table('2026-11', 104.8, [APP_A, APP_B, APP_C], -3.2);
+
 const NO_CLUSTER = table(
   '2026-11',
   120,
   [
     app('app-a', { clusterDirect: null, database: 7, files: 0.5 }),
+    app('app-b', { clusterDirect: null, database: 17, files: 1.5 }),
     app('app-c', { clusterDirect: null, database: 19, files: 1 }),
   ],
   12,
 );
-// The backend could not split the month, so Unassigned is unknown.
-const UNSPLIT: CostPerAppTable = (base => ({
-  ...base,
-  unassigned: { ...base.unassigned, total: null, databaseAndFiles: null },
-}))(table('2026-11', 150, [app('app-a', { database: null })], 0));
-const INCOMPLETE = table('2026-11', 150, [APP_A, APP_B, APP_C, APP_E], 42);
-// The bill is smaller than the apps' sum, so Unassigned is negative.
-const NEGATIVE = table('2026-11', 104.8, [APP_A, APP_B, APP_C], -3.2);
+
+const EMPTY = table('2026-11', 40, [], 40);
+
+// A month the backend cannot split: its Unassigned totals come back null.
+const UNSPLIT_BASE = table(
+  '2026-11',
+  150,
+  [app('app-a', { database: null }), app('app-b', { database: null })],
+  0,
+);
+const UNSPLIT: CostPerAppTable = {
+  ...UNSPLIT_BASE,
+  unassigned: {
+    ...UNSPLIT_BASE.unassigned,
+    total: null,
+    databaseAndFiles: null,
+  },
+};
+
+function simpleTable(month: string, bill: number): CostPerAppTable {
+  return table(month, bill, [], bill);
+}
 
 function reply(body: CostPerAppTable): Reply {
   return { status: 200, body };
@@ -186,14 +227,12 @@ function appOrder(): string[] {
   return screen.getAllByRole('link').map(link => link.textContent ?? '');
 }
 
-const withPrevious = (current: CostPerAppTable) => ({
-  [current.month]: reply(current),
-  '2026-10': reply(PREVIOUS),
-});
-
 describe('AppCostCard', () => {
-  it('shows the month totals reconciled with the bill, and the change per app', async () => {
-    await renderCard(withPrevious(COMPLETE));
+  it('shows the month totals in the tiles, with each share of the bill', async () => {
+    await renderCard({
+      '2026-11': reply(COMPLETE),
+      '2026-10': reply(PREVIOUS),
+    });
 
     expect(await screen.findByText('$108.00')).toBeInTheDocument();
     expect(within(tile('AWS bill')).getByText('$120.00')).toBeInTheDocument();
@@ -209,6 +248,14 @@ describe('AppCostCard', () => {
     expect(
       within(tile('Cluster, estimated')).getByText('$60.00'),
     ).toBeInTheDocument();
+  });
+
+  it('shows the change against the previous closed month in dollars, per app', async () => {
+    await renderCard({
+      '2026-11': reply(COMPLETE),
+      '2026-10': reply(PREVIOUS),
+    });
+
     expect(
       await within(tile('AWS bill')).findByText(
         '$20.00 more than October 2026',
@@ -217,24 +264,19 @@ describe('AppCostCard', () => {
     expect(
       within(rowOf('app-a')).getByText('+$2.50 vs Oct'),
     ).toBeInTheDocument();
-  });
-
-  it('says when Unassigned is negative, with a signed figure', async () => {
-    await renderCard(withPrevious(NEGATIVE));
-
     expect(
-      await screen.findByText(
-        'The in-cluster estimate exceeds the bill by $3.20.',
-      ),
+      within(rowOf('app-c')).getByText('≈ same as Oct'),
     ).toBeInTheDocument();
-    expect(within(tile('Unassigned')).getByText('-$3.20')).toBeInTheDocument();
+    expect(within(rowOf('app-b')).getByText('no Oct data')).toBeInTheDocument();
   });
 
-  it('sorts by the chosen metric, puts rows without it last, and alerts about an incomplete month', async () => {
-    await renderCard(withPrevious(INCOMPLETE));
+  it('sorts by the chosen metric, and puts rows without it last', async () => {
+    await renderCard({
+      '2026-11': reply(INCOMPLETE),
+      '2026-10': reply(PREVIOUS),
+    });
 
     await screen.findByText('1 app has unmeasured lines this month.');
-    expect(within(tile('Assigned to apps')).getByText('—')).toBeInTheDocument();
     expect(appOrder()).toEqual(['app-b', 'app-c', 'app-a', 'app-e']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Database + files' }));
@@ -244,12 +286,89 @@ describe('AppCostCard', () => {
     });
   });
 
-  it('shows a dash for Unassigned when the month cannot be split, never NaN', async () => {
+  it('explains an incomplete month with one alert, and never says the rows add up', async () => {
+    await renderCard({
+      '2026-11': reply(INCOMPLETE),
+      '2026-10': reply(PREVIOUS),
+    });
+
+    expect(
+      await screen.findByText('1 app has unmeasured lines this month.'),
+    ).toBeInTheDocument();
+    expect(within(tile('Assigned to apps')).getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText(/add up/i)).toBeNull();
+  });
+
+  it('shows the Unassigned amount in its figures row, and the explanation in a full-width row under it', async () => {
+    await renderCard({
+      '2026-11': reply(COMPLETE),
+      '2026-10': reply(PREVIOUS),
+    });
+
+    const note = await screen.findByText(/\$12\.00 of the bill is not matched/);
+    const explanationRow = note.closest('tr') as HTMLElement;
+    const cells = within(explanationRow).getAllByRole('cell');
+
+    expect(cells).toHaveLength(1);
+    expect(cells[0]).toHaveAttribute('colspan', '8');
+    expect(
+      within(explanationRow.previousElementSibling as HTMLElement).getByText(
+        '$12.00',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says when Unassigned is negative, in a row of its own, with a signed figure', async () => {
+    await renderCard({
+      '2026-11': reply(NEGATIVE),
+      '2026-10': reply(PREVIOUS),
+    });
+
+    const explanation = await screen.findByText(
+      'The in-cluster estimate exceeds the bill by $3.20.',
+    );
+    expect(
+      within(explanation.closest('tr') as HTMLElement).getAllByRole('cell'),
+    ).toHaveLength(1);
+    expect(within(tile('Unassigned')).getByText('-$3.20')).toBeInTheDocument();
+  });
+
+  it('shows a dash for Unassigned when the backend cannot split the month, never NaN', async () => {
     await renderCard({ '2026-11': reply(UNSPLIT), '2026-10': reply(PREVIOUS) });
 
-    await screen.findByText(/unmeasured lines this month/);
+    expect(
+      await screen.findByText('2 apps have unmeasured lines this month.'),
+    ).toBeInTheDocument();
     expect(within(tile('Unassigned')).getByText('—')).toBeInTheDocument();
     expect(screen.queryByText(/NaN/)).toBeNull();
+    expect(screen.queryByText(/is not matched to any app/)).toBeNull();
+  });
+
+  it('filters the apps, counts the matches, offers Clear when none match, and explains an empty month', async () => {
+    await renderCard({
+      '2026-11': reply(COMPLETE),
+      '2026-10': reply(PREVIOUS),
+    });
+    await screen.findByText('$108.00');
+
+    const search = screen.getByPlaceholderText('Filter application...');
+    fireEvent.change(search, { target: { value: 'app-b' } });
+    expect(screen.getByText('1 of 3 apps')).toBeInTheDocument();
+    expect(appOrder()).toEqual(['app-b']);
+
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    expect(screen.getByText('No apps match “zzz”')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(appOrder()).toEqual(['app-b', 'app-c', 'app-a']);
+  });
+
+  it('explains an empty month instead of listing apps', async () => {
+    await renderCard({ '2026-11': reply(EMPTY), '2026-10': reply(PREVIOUS) });
+
+    expect(
+      await screen.findByText('No application has cost in November 2026.'),
+    ).toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
   it('shows dashes, never $0.00, when the in-cluster source fails', async () => {
@@ -258,7 +377,7 @@ describe('AppCostCard', () => {
       '2026-10': reply(PREVIOUS),
     });
 
-    await screen.findByText(/apps have unmeasured lines/);
+    await screen.findByText(/3 apps have unmeasured lines/);
     expect(
       within(tile('Cluster, estimated')).getByText('—'),
     ).toBeInTheDocument();
@@ -269,14 +388,17 @@ describe('AppCostCard', () => {
   });
 
   it('shows an error with Retry, and dashes in the tiles, when the table fails', async () => {
-    const replies = withPrevious(COMPLETE);
-    replies['2026-11'] = { status: 500, body: { error: 'boom' } };
+    const replies: Record<string, Reply> = {
+      '2026-11': { status: 500, body: { error: 'boom' } },
+      '2026-10': reply(PREVIOUS),
+    };
     await renderCard(replies);
 
     expect(
       await screen.findByText('Could not load the cost per application: boom'),
     ).toBeInTheDocument();
     expect(within(tile('Assigned to apps')).getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText('$0.00')).toBeNull();
 
     replies['2026-11'] = reply(COMPLETE);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -286,15 +408,19 @@ describe('AppCostCard', () => {
 
   it('loads the six closed months only when the history view is opened', async () => {
     const fetchApi = await renderCard({
-      ...withPrevious(COMPLETE),
-      '2026-09': reply(table('2026-09', 80, [], 80)),
+      '2026-11': reply(COMPLETE),
+      '2026-10': reply(PREVIOUS),
+      '2026-09': reply(simpleTable('2026-09', 80)),
       '2026-08': { status: 500, body: { error: 'boom' } },
+      '2026-07': reply(simpleTable('2026-07', 60)),
+      '2026-06': reply(simpleTable('2026-06', 50)),
     });
     await screen.findByText('$108.00');
 
-    const requested = (month: string) =>
-      fetchApi.fetch.mock.calls.some(c => String(c[0]).includes(month));
-    expect(requested('month=2026-09')).toBe(false);
+    const requested = () =>
+      fetchApi.fetch.mock.calls.map(call => String(call[0]));
+    expect(requested().some(url => url.includes('month=2026-09'))).toBe(false);
+    expect(requested().some(url => url.includes('month=2026-06'))).toBe(false);
 
     fireEvent.click(screen.getByRole('button', { name: 'Last 6 months' }));
 
@@ -303,15 +429,57 @@ describe('AppCostCard', () => {
         name: 'August 2026: Could not load',
       }),
     ).toBeInTheDocument();
-    expect(requested('month=2026-09')).toBe(true);
+    expect(requested().some(url => url.includes('month=2026-06'))).toBe(true);
+    expect(requested().some(url => url.includes('month=2026-09'))).toBe(true);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'November 2026: $108.00' }),
+    );
+    expect(screen.queryByRole('button', { name: /^June 2026/ })).toBeNull();
+    expect(
+      within(tile('Assigned to apps')).getByText('$108.00'),
+    ).toBeInTheDocument();
   });
 
   it('links each app to its owner tab with the selected month', async () => {
-    await renderCard(withPrevious(COMPLETE));
+    await renderCard({
+      '2026-11': reply(COMPLETE),
+      '2026-10': reply(PREVIOUS),
+    });
 
-    expect(await screen.findByRole('link', { name: 'app-b' })).toHaveAttribute(
+    const link = await screen.findByRole('link', { name: 'app-b' });
+    expect(link).toHaveAttribute(
       'href',
       '/catalog/default/component/app-b/costs?month=2026-11',
     );
+  });
+
+  it('shows the shared database server below the ranking table', async () => {
+    await renderCard({
+      '2026-11': reply({
+        ...COMPLETE,
+        databaseServer: {
+          instanceCost: 100,
+          dataCost: 25,
+          usedByApps: 0,
+          usedByOther: 10,
+          unused: 90,
+          unusedShare: 0.9,
+          vcpus: 2,
+          idleRule: 'platform',
+          totalSizeBytes: 0,
+        },
+      }),
+      '2026-10': reply(PREVIOUS),
+    });
+
+    const ranking = await screen.findByRole('link', { name: 'app-b' });
+    const heading = screen.getByRole('heading', {
+      name: 'Shared database server',
+    });
+    expect(
+      ranking.compareDocumentPosition(heading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });
