@@ -78,3 +78,6 @@ site
 
 # exported/packed files
 *.tgz
+
+# Playwright HTML report
+e2e-test-report/
