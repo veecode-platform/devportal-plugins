@@ -8,27 +8,20 @@ export const sharedMessages = {
     line: {
       clusterDirect: 'Your app in the cluster',
       idle: 'Your share of idle cluster capacity',
-      platformServices: 'Your share of platform services',
       database: 'Database',
       files: 'Files',
-      sharedAws: 'Your share of shared AWS costs',
     },
     lineHelp: {
       clusterDirect:
         'Processor, memory and disk that the app’s own containers used in the cluster, priced at what the cluster machines cost.',
       idle: 'Cluster capacity that was paid for but not used, divided among the apps in proportion to what each one uses.',
-      platformServices:
-        'Services the platform runs in the cluster for every app, such as routing and monitoring, divided in proportion to each app’s cluster cost.',
       database:
         'The time your app’s queries kept the shared database server busy, at the server’s hourly cost, plus disk and backups divided by each app’s database size.',
       files: 'File storage divided by the space each app’s files use.',
-      sharedAws:
-        'AWS costs that serve every app, such as load balancing and networking, divided in proportion to each app’s cluster cost.',
     },
     group: {
       running: 'Running your app',
       data: 'Your data',
-      shared: 'Shared platform',
     },
     source: {
       opencost: 'cluster usage',

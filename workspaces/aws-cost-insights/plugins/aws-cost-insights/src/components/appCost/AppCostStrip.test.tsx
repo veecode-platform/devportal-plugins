@@ -19,8 +19,8 @@ function lineOf(key: CostPerAppLineKey, amount: number | null): AppLine {
     : { ...base, status: 'ok', amount };
 }
 
-// Running is 13, data is 10 and shared is 3, so the total is 26.
-function costWith(database: number | null, total: number | null = 26): AppCost {
+// Running is 12 and data is 10, so the total is 22.
+function costWith(database: number | null, total: number | null = 22): AppCost {
   return {
     app: 'app-a',
     month: '2026-11',
@@ -28,10 +28,8 @@ function costWith(database: number | null, total: number | null = 26): AppCost {
     lines: [
       lineOf('clusterDirect', 10),
       lineOf('idle', 2),
-      lineOf('platformServices', 1),
       lineOf('database', database),
       lineOf('files', 0.5),
-      lineOf('sharedAws', 3),
     ],
     databaseAndFiles: null,
     total,
@@ -52,14 +50,18 @@ describe('owner cost strip', () => {
     await renderStrip(costWith(9.5));
 
     expect(screen.getByText('Running your app')).toBeInTheDocument();
-    expect(screen.getByText('$13.00')).toBeInTheDocument();
-    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getByText('$12.00')).toBeInTheDocument();
+    expect(screen.getByText('54.5%')).toBeInTheDocument();
     expect(screen.getByText('Your data')).toBeInTheDocument();
     expect(screen.getByText('$10.00')).toBeInTheDocument();
-    expect(screen.getByText('38.5%')).toBeInTheDocument();
-    expect(screen.getByText('Shared platform')).toBeInTheDocument();
-    expect(screen.getByText('$3.00')).toBeInTheDocument();
-    expect(screen.getByText('11.5%')).toBeInTheDocument();
+    expect(screen.getByText('45.5%')).toBeInTheDocument();
+  });
+
+  it('has no shared platform group', async () => {
+    await renderStrip(costWith(9.5));
+
+    expect(screen.queryByText('Shared platform')).not.toBeInTheDocument();
+    expect(screen.queryByText('$3.00')).not.toBeInTheDocument();
   });
 
   it.each([

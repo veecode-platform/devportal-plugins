@@ -78,4 +78,16 @@ describe('owner hero', () => {
 
     expect(screen.queryByText(/of the total/)).not.toBeInTheDocument();
   });
+
+  it('says under the total that platform costs are kept out of the app cost', async () => {
+    await renderHero(costWith(13.47, 26.55));
+
+    const total = screen.getByText('$26.55');
+    const note = screen.getByText(
+      'Platform costs (platform services and shared AWS) are kept in their own line in the admin view, not in your app’s cost.',
+    );
+    expect(
+      total.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

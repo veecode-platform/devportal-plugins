@@ -77,6 +77,13 @@ export const AppCostHero: FC<{
         <AppCostDelta entityRef={entityRef} month={month} total={cost.total} />
       )}
       <CoverageNote coverage={cost.coverage} style={{ marginTop: 8 }} />
+      <Typography
+        variant="body2"
+        color="textSecondary"
+        style={{ marginTop: 8 }}
+      >
+        {t('appCost.platformNote')}
+      </Typography>
       {cost.total === null && (
         <Box mt={1}>
           <Alert severity="warning">

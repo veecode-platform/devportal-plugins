@@ -26,6 +26,8 @@ export const ownerPtMessages = {
   'appCost.databaseAndFilesHint':
     'Use este valor para comparar o armazenamento de banco de dados e de arquivos com um serviço gerenciado.',
   'appCost.percentOfTotal': '{{percent}} do total',
+  'appCost.platformNote':
+    'Os custos da plataforma (serviços da plataforma e AWS compartilhada) ficam numa linha própria na visão do admin, fora do custo da sua app.',
   'appCost.columns.share': 'Parte',
   'appCost.columns.amount': 'Valor',
   'appCost.viewLabel': 'Visualização',

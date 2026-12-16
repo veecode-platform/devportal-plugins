@@ -29,7 +29,7 @@ import {
   formatUsd,
   sortRows,
 } from '../../api/CostPerAppClient';
-import { DeltaValue, LineHelp, formatMonth } from '../costShared';
+import { DeltaValue, FigureHelp, LineHelp, formatMonth } from '../costShared';
 import { AmountText, formatShare, formatSignedUsd } from './AmountText';
 import { Load } from './useCostLoad';
 import { clusterOf, shareOf, unassignedRemainder } from './appCostModel';
@@ -37,10 +37,8 @@ import { clusterOf, shareOf, unassignedRemainder } from './appCostModel';
 const ADMIN_LINE_LABEL_KEYS = {
   clusterDirect: 'adminCost.line.clusterDirect',
   idle: 'adminCost.line.idle',
-  platformServices: 'adminCost.line.platformServices',
   database: 'costShared.line.database',
   files: 'costShared.line.files',
-  sharedAws: 'adminCost.line.sharedAws',
 } as const;
 
 // The row sits outside the sorted list, so a rule separates it from the apps.
@@ -50,8 +48,9 @@ const SET_APART = { borderTop: '2px solid currentColor' } as const;
 // the window is narrower than the columns.
 const TOTAL_COLUMN = { whiteSpace: 'nowrap', minWidth: 170 } as const;
 
-// The table's column count: the expand control, then the seven figure columns.
-const TABLE_COLUMNS = 8;
+// The table's column count: the expand control, the application, then the
+// cluster, database, files, database + files and total columns.
+const TABLE_COLUMNS = 7;
 
 // The owner tab opens on the month shown here, so the figures match.
 export function ownerTabLink(app: string, month: string): string {
@@ -136,7 +135,7 @@ export const AppCostTable: FC<Props> = ({
     </TableSortLabel>
   );
 
-  const { unassigned } = table;
+  const { unassigned, platform } = table;
   const remainder = unassignedRemainder(table);
   // The explanation gets a row of its own under the figures, so it wraps across the table.
   let explanation: string | null = null;
@@ -197,9 +196,6 @@ export const AppCostTable: FC<Props> = ({
               </TableCell>
               <TableCell align="right">{t('costShared.line.files')}</TableCell>
               <TableCell align="right">
-                {t('adminCost.line.sharedAws')}
-              </TableCell>
-              <TableCell align="right">
                 {sortHeader(
                   'databaseAndFiles',
                   t('adminCost.columns.databaseAndFiles'),
@@ -237,7 +233,6 @@ export const AppCostTable: FC<Props> = ({
                       clusterOf(row),
                       amountValue(row.amounts.database),
                       amountValue(row.amounts.files),
-                      amountValue(row.amounts.sharedAws),
                       row.databaseAndFiles,
                     ].map((value, index) => (
                       <TableCell key={index} align="right">
@@ -280,6 +275,42 @@ export const AppCostTable: FC<Props> = ({
             })}
           </TableBody>
           <TableFooter>
+            {platform !== undefined && (
+              <TableRow>
+                <TableCell style={SET_APART} />
+                <TableCell style={SET_APART}>
+                  <Box display="flex" alignItems="center" style={{ gap: 4 }}>
+                    <Typography variant="body2" component="span">
+                      {t('adminCost.platform')}
+                    </Typography>
+                    <FigureHelp
+                      label={t('adminCost.platform')}
+                      help={t('adminCost.platformHelp')}
+                    />
+                  </Box>
+                </TableCell>
+                <TableCell align="right" style={SET_APART}>
+                  <AmountText value={amountValue(platform.services)} />
+                </TableCell>
+                {/* The platform has no database or files figure. */}
+                <TableCell align="right" style={SET_APART}>
+                  —
+                </TableCell>
+                <TableCell align="right" style={SET_APART}>
+                  —
+                </TableCell>
+                <TableCell align="right" style={SET_APART}>
+                  —
+                </TableCell>
+                <TableCell
+                  align="right"
+                  style={{ ...SET_APART, ...TOTAL_COLUMN }}
+                >
+                  <AmountText value={platform.total} bold />
+                  {ofBill(platform.total)}
+                </TableCell>
+              </TableRow>
+            )}
             <TableRow>
               <TableCell style={SET_APART} />
               <TableCell style={SET_APART}>
@@ -291,7 +322,6 @@ export const AppCostTable: FC<Props> = ({
               {[
                 amountValue(unassigned.amounts.database),
                 amountValue(unassigned.amounts.files),
-                amountValue(unassigned.amounts.sharedAws),
                 unassigned.databaseAndFiles,
               ].map((value, index) => (
                 <TableCell key={index} align="right" style={SET_APART}>

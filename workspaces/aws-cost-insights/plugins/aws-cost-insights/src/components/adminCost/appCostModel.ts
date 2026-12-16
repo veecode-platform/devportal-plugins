@@ -5,11 +5,7 @@ import {
   amountValue,
 } from '../../api/CostPerAppClient';
 
-const CLUSTER_LINE_KEYS = [
-  'clusterDirect',
-  'idle',
-  'platformServices',
-] as const;
+const CLUSTER_LINE_KEYS = ['clusterDirect', 'idle'] as const;
 
 // A sum is known only when every part is measured. One unmeasured part makes
 // the whole unknown, never a smaller number.
@@ -31,7 +27,8 @@ export function clusterOf(row: CostPerAppRow): number | null {
 }
 
 // The part of Unassigned that no measured line explains: cluster cost the
-// in-cluster estimate does not cover, and AWS services outside the six lines.
+// in-cluster estimate does not cover, and AWS services that neither an app nor
+// the platform claims. The platform is already out of Unassigned's total.
 export function unassignedRemainder(table: CostPerAppTable): number | null {
   const { unassigned } = table;
   if (unassigned.total === null) return null;

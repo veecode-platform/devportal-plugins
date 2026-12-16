@@ -15,6 +15,7 @@ import { AppCostCard } from './AppCostCard';
 import {
   COST_PER_APP_LINE_KEYS,
   CostPerAppLineKey,
+  CostPerAppPlatform,
   CostPerAppRow,
   CostPerAppTable,
   LineAmount,
@@ -33,10 +34,8 @@ const unavailable: LineAmount = { status: 'unavailable', amount: null };
 const ZERO: Lines = {
   clusterDirect: 0,
   idle: 0,
-  platformServices: 0,
   database: 0,
   files: 0,
-  sharedAws: 0,
 };
 
 function amountsOf(lines: Lines): CostPerAppRow['amounts'] {
@@ -68,6 +67,14 @@ function app(name: string, values: Partial<Lines>): CostPerAppRow {
   };
 }
 
+// The platform's cluster services and shared AWS for the month, kept apart from
+// the apps: 5 + 2.
+const PLATFORM: CostPerAppPlatform = {
+  services: ok(5),
+  sharedAws: ok(2),
+  total: 7,
+};
+
 // The unassigned cluster lines are unmeasured by default, as in the backend.
 function table(
   month: string,
@@ -75,14 +82,13 @@ function table(
   rows: CostPerAppRow[],
   unassignedTotal: number,
   unassignedValues: Partial<Lines> = {},
+  platform: CostPerAppPlatform | undefined = PLATFORM,
 ): CostPerAppTable {
   const lines: Lines = {
     clusterDirect: null,
     idle: null,
-    platformServices: null,
     database: 0,
     files: 0,
-    sharedAws: 0,
     ...unassignedValues,
   };
   return {
@@ -90,6 +96,7 @@ function table(
     currency: 'USD',
     bill,
     rows,
+    platform,
     unassigned: {
       amounts: amountsOf(lines),
       databaseAndFiles: (lines.database ?? 0) + (lines.files ?? 0),
@@ -99,15 +106,14 @@ function table(
   };
 }
 
-// Totals: app-a 17.5, app-b 65.5, app-c 25; database plus files 7.5, 18.5, 20.
+// Totals: app-a 17.5, app-b 58.5, app-c 25, so the apps add up to 101. Database
+// plus files 7.5, 18.5, 20.
 const APP_A = app('app-a', { clusterDirect: 10, database: 7, files: 0.5 });
 const APP_B = app('app-b', {
   clusterDirect: 30,
   idle: 10,
-  platformServices: 5,
   database: 17,
   files: 1.5,
-  sharedAws: 2,
 });
 const APP_C = app('app-c', { clusterDirect: 5, database: 19, files: 1 });
 const APP_E = app('app-e', { clusterDirect: null, database: 30 });
@@ -121,7 +127,9 @@ const PREVIOUS = table(
     app('app-a', { clusterDirect: 5, database: 10 }),
     app('app-c', { clusterDirect: 5, database: 20 }),
   ],
-  60,
+  56,
+  {},
+  { services: ok(3), sharedAws: ok(1), total: 4 },
 );
 
 // app-e has no cluster measure, so its total is unknown and it has no bar by total.
@@ -130,7 +138,9 @@ const INCOMPLETE = table('2026-11', 150, [APP_A, APP_B, APP_C, APP_E], 42);
 // The bill is smaller than the apps' sum, so Unassigned is negative.
 const NEGATIVE = table('2026-11', 104.8, [APP_A, APP_B, APP_C], -3.2);
 
-const NO_CLUSTER = table(
+// Without cluster data the platform's services are unmeasured, so its total and
+// Unassigned's total are unknown too.
+const NO_CLUSTER_BASE = table(
   '2026-11',
   120,
   [
@@ -139,9 +149,15 @@ const NO_CLUSTER = table(
     app('app-c', { clusterDirect: null, database: 19, files: 1 }),
   ],
   12,
+  {},
+  { services: unavailable, sharedAws: ok(2), total: null },
 );
+const NO_CLUSTER: CostPerAppTable = {
+  ...NO_CLUSTER_BASE,
+  unassigned: { ...NO_CLUSTER_BASE.unassigned, total: null },
+};
 
-const EMPTY = table('2026-11', 40, [], 40);
+const EMPTY = table('2026-11', 40, [], 33);
 
 // A month the backend cannot split: its Unassigned totals come back null.
 const UNSPLIT_BASE = table(
@@ -160,7 +176,7 @@ const UNSPLIT: CostPerAppTable = {
 };
 
 function simpleTable(month: string, bill: number): CostPerAppTable {
-  return table(month, bill, [], bill);
+  return table(month, bill, [], bill - 7);
 }
 
 function reply(body: CostPerAppTable): Reply {
@@ -223,6 +239,14 @@ function rowOf(name: string): HTMLElement {
   return screen.getByText(name).closest('tr') as HTMLElement;
 }
 
+// The Platform row, found by its label. The tile has the same word, outside the table.
+function platformRow(): HTMLElement {
+  const label = screen
+    .getAllByText('Platform', { exact: true })
+    .find(element => element.closest('tr') !== null);
+  return label?.closest('tr') as HTMLElement;
+}
+
 function appOrder(): string[] {
   return screen.getAllByRole('link').map(link => link.textContent ?? '');
 }
@@ -255,11 +279,14 @@ describe('AppCostCard', () => {
       '2026-10': reply(PREVIOUS),
     });
 
-    expect(await screen.findByText('$108.00')).toBeInTheDocument();
+    expect(await screen.findByText('$101.00')).toBeInTheDocument();
     expect(within(tile('AWS bill')).getByText('$120.00')).toBeInTheDocument();
     const assigned = tile('Assigned to apps');
-    expect(within(assigned).getByText('$108.00')).toBeInTheDocument();
-    expect(within(assigned).getByText('90% of the bill')).toBeInTheDocument();
+    expect(within(assigned).getByText('$101.00')).toBeInTheDocument();
+    expect(within(assigned).getByText('84.2% of the bill')).toBeInTheDocument();
+    const platform = tile('Platform');
+    expect(within(platform).getByText('$7.00')).toBeInTheDocument();
+    expect(within(platform).getByText('5.8% of the bill')).toBeInTheDocument();
     const unassigned = tile('Unassigned');
     expect(within(unassigned).getByText('$12.00')).toBeInTheDocument();
     expect(within(unassigned).getByText('10% of the bill')).toBeInTheDocument();
@@ -267,7 +294,86 @@ describe('AppCostCard', () => {
       within(tile('Database + files, all apps')).getByText('$46.00'),
     ).toBeInTheDocument();
     expect(
-      within(tile('Cluster, estimated')).getByText('$60.00'),
+      within(tile('Cluster, estimated')).getByText('$55.00'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the platform in its own row, with services in the cluster column and no database or files', async () => {
+    await renderCard({
+      '2026-11': reply(COMPLETE),
+      '2026-10': reply(PREVIOUS),
+    });
+    await screen.findByText('$101.00');
+
+    const cells = within(platformRow()).getAllByRole('cell');
+    expect(cells).toHaveLength(7);
+    expect(cells[1]).toHaveTextContent('Platform');
+    expect(cells[2]).toHaveTextContent('$5.00');
+    expect(cells[3]).toHaveTextContent('—');
+    expect(cells[4]).toHaveTextContent('—');
+    expect(cells[5]).toHaveTextContent('—');
+    expect(cells[6]).toHaveTextContent('$7.00');
+    expect(
+      screen.queryByRole('columnheader', { name: 'Shared AWS' }),
+    ).toBeNull();
+  });
+
+  it('explains the platform line from its help button', async () => {
+    await renderCard({
+      '2026-11': reply(COMPLETE),
+      '2026-10': reply(PREVIOUS),
+    });
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'How Platform is calculated' }),
+    );
+
+    expect(
+      screen.getByText(
+        'Platform services and shared AWS, kept with the platform instead of divided among apps.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('hides the Platform row and tile when the backend sends no platform', async () => {
+    const older: CostPerAppTable = { ...COMPLETE, platform: undefined };
+    await renderCard({
+      '2026-11': reply(older),
+      '2026-10': reply(PREVIOUS),
+    });
+
+    await screen.findByText('$101.00');
+    expect(screen.queryByText('Platform')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'How Platform is calculated' }),
+    ).toBeNull();
+    expect(within(tile('Unassigned')).getByText('$12.00')).toBeInTheDocument();
+  });
+
+  it('shows dashes for the platform figures when the in-cluster source fails', async () => {
+    await renderCard({
+      '2026-11': reply(NO_CLUSTER),
+      '2026-10': reply(PREVIOUS),
+    });
+
+    await screen.findByText(/3 apps have unmeasured lines/);
+    expect(within(tile('Platform')).getByText('—')).toBeInTheDocument();
+    const cells = within(platformRow()).getAllByRole('cell');
+    expect(cells[2]).toHaveTextContent('—');
+    expect(cells[6]).toHaveTextContent('—');
+    expect(cells[6]).not.toHaveTextContent('$');
+  });
+
+  it('explains only the part of Unassigned that no line claims, without counting the platform again', async () => {
+    await renderCard({
+      '2026-11': reply(
+        table('2026-11', 120, [APP_A, APP_B, APP_C], 12, { database: 2 }),
+      ),
+      '2026-10': reply(PREVIOUS),
+    });
+
+    expect(
+      await screen.findByText(/^\$10\.00 of the bill is not matched/),
     ).toBeInTheDocument();
   });
 
@@ -331,7 +437,7 @@ describe('AppCostCard', () => {
     const cells = within(explanationRow).getAllByRole('cell');
 
     expect(cells).toHaveLength(1);
-    expect(cells[0]).toHaveAttribute('colspan', '8');
+    expect(cells[0]).toHaveAttribute('colspan', '7');
     expect(
       within(explanationRow.previousElementSibling as HTMLElement).getByText(
         '$12.00',
@@ -370,7 +476,7 @@ describe('AppCostCard', () => {
       '2026-11': reply(COMPLETE),
       '2026-10': reply(PREVIOUS),
     });
-    await screen.findByText('$108.00');
+    await screen.findByText('$101.00');
 
     const search = screen.getByPlaceholderText('Filter application...');
     fireEvent.change(search, { target: { value: 'app-b' } });
@@ -402,7 +508,7 @@ describe('AppCostCard', () => {
     expect(
       within(tile('Cluster, estimated')).getByText('—'),
     ).toBeInTheDocument();
-    // Cells: expand, application, cluster, database, files, shared, database + files, total.
+    // Cells: expand, application, cluster, database, files, database + files, total.
     const clusterCell = within(rowOf('app-a')).getAllByRole('cell')[2];
     expect(clusterCell).toHaveTextContent('—');
     expect(clusterCell).not.toHaveTextContent('$0.00');
@@ -424,7 +530,7 @@ describe('AppCostCard', () => {
     replies['2026-11'] = reply(COMPLETE);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByText('$108.00')).toBeInTheDocument();
+    expect(await screen.findByText('$101.00')).toBeInTheDocument();
   });
 
   it('loads the six closed months only when the history view is opened', async () => {
@@ -436,7 +542,7 @@ describe('AppCostCard', () => {
       '2026-07': reply(simpleTable('2026-07', 60)),
       '2026-06': reply(simpleTable('2026-06', 50)),
     });
-    await screen.findByText('$108.00');
+    await screen.findByText('$101.00');
 
     const requested = () =>
       fetchApi.fetch.mock.calls.map(call => String(call[0]));
@@ -454,11 +560,11 @@ describe('AppCostCard', () => {
     expect(requested().some(url => url.includes('month=2026-09'))).toBe(true);
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'November 2026: $108.00' }),
+      screen.getByRole('button', { name: 'November 2026: $101.00' }),
     );
     expect(screen.queryByRole('button', { name: /^June 2026/ })).toBeNull();
     expect(
-      within(tile('Assigned to apps')).getByText('$108.00'),
+      within(tile('Assigned to apps')).getByText('$101.00'),
     ).toBeInTheDocument();
   });
 

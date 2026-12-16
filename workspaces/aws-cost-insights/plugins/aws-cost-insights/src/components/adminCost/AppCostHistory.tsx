@@ -38,6 +38,7 @@ export const AppCostHistory: FC<Props> = ({ months, onSelect }) => {
       month: entry.month,
       label: formatMonth(entry.month, locale),
       assigned: table ? measuredAssigned(table.rows) : null,
+      platform: table?.platform?.total ?? null,
       unassigned: table ? table.unassigned.total : null,
     };
   });
@@ -81,6 +82,7 @@ export const AppCostHistory: FC<Props> = ({ months, onSelect }) => {
                 if (bar.payload?.month) onSelect(bar.payload.month);
               }}
             />
+            <Bar dataKey="platform" stackId="cost" fill={colors.platform} />
             <Bar dataKey="unassigned" stackId="cost" fill={colors.unassigned} />
           </BarChart>
         </ResponsiveContainer>

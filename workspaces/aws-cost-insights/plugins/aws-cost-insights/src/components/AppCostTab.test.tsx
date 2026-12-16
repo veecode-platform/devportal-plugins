@@ -73,14 +73,6 @@ const MEASURED_LINES = [
     amount: 4,
   },
   {
-    key: 'platformServices',
-    label: 'Plataforma',
-    source: 'opencost',
-    split: 'weight',
-    status: 'ok',
-    amount: 2,
-  },
-  {
     key: 'database',
     label: 'Banco',
     source: 'aws-bill',
@@ -96,17 +88,10 @@ const MEASURED_LINES = [
     status: 'ok',
     amount: 0.5,
   },
-  {
-    key: 'sharedAws',
-    label: 'Resto',
-    source: 'aws-bill',
-    split: 'weight',
-    status: 'ok',
-    amount: 1.5,
-  },
 ];
 
-function measuredCost(month: string, total = 25) {
+// Cluster 10 + idle 4 + database 7 + files 0.5.
+function measuredCost(month: string, total = 21.5) {
   return {
     app: 'sample-app',
     month,
@@ -254,7 +239,7 @@ describe('EntityAppCostContent', () => {
     expect(
       await screen.findByRole('heading', { name: 'Cost of sample-app' }),
     ).toBeInTheDocument();
-    expect(await screen.findByText('$25.00')).toBeInTheDocument();
+    expect(await screen.findByText('$21.50')).toBeInTheDocument();
     expect(screen.getByText('in November 2026')).toBeInTheDocument();
     expect(
       within(
@@ -269,6 +254,21 @@ describe('EntityAppCostContent', () => {
     );
   });
 
+  it('says the platform costs are in the admin view, and shows the owner no platform or shared line', async () => {
+    renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }));
+
+    expect(await screen.findByText('$21.50')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Platform costs (platform services and shared AWS) are kept in their own line in the admin view, not in your app’s cost.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Shared platform')).toBeNull();
+    expect(
+      screen.queryByText(/^Your share of (platform|shared AWS)/),
+    ).toBeNull();
+  });
+
   it('shows the change from the previous month in dollars', async () => {
     renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }), {
       route: routeCosts({
@@ -277,7 +277,7 @@ describe('EntityAppCostContent', () => {
     });
 
     expect(
-      await screen.findByText('$5.00 more than October 2026'),
+      await screen.findByText('$1.50 more than October 2026'),
     ).toBeInTheDocument();
   });
 
@@ -337,7 +337,7 @@ describe('EntityAppCostContent', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByText('$25.00')).toBeInTheDocument();
+    expect(await screen.findByText('$21.50')).toBeInTheDocument();
     const november = fetchApi.fetch.mock.calls.filter(([url]) =>
       String(url).includes('month=2026-11'),
     );
@@ -371,7 +371,7 @@ describe('EntityAppCostContent', () => {
   it('loads the six-month history only when it is opened', async () => {
     const fetchApi = renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }));
 
-    expect(await screen.findByText('$25.00')).toBeInTheDocument();
+    expect(await screen.findByText('$21.50')).toBeInTheDocument();
     const before = fetchApi.fetch.mock.calls.map(([url]) => String(url));
     expect(before.some(url => url.includes('month=2026-06'))).toBe(false);
 
@@ -457,7 +457,7 @@ describe('EntityAppCostContent', () => {
       entityWith({ [LABEL_SELECTOR]: LABEL, [TAGS]: 'Name=sample-app' }),
     );
 
-    expect(await screen.findByText('$25.00')).toBeInTheDocument();
+    expect(await screen.findByText('$21.50')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /Technical details/ }),
     ).toBeNull();
