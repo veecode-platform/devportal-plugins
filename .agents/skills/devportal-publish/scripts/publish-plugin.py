@@ -335,7 +335,7 @@ spec:
   appConfigExamples: []
   backstage:
     role: {role}
-    supportedVersions: {backstage_version}
+    supportedVersions: {backstage_line}
   author: VeeCode
   support: community
   lifecycle: active
@@ -344,7 +344,11 @@ spec:
 """
 
 
-def render_new_metadata(facts: PluginFacts, flattened: str, repo_url: str, dynamic_artifact: str) -> str:
+def render_new_metadata(facts: PluginFacts, flattened: str, repo_url: str, dynamic_artifact: str,
+                        backstage_line: str) -> str:
+    """supportedVersions is the Backstage line the artifact is built for, the
+    same value as the tag's bs_ segment (versions.json .backstage) -- not the
+    source workspace's backstage.json, which can lag it."""
     return PACKAGE_METADATA_TEMPLATE.format(
         flattened=flattened,
         repo_url=repo_url,
@@ -354,7 +358,7 @@ def render_new_metadata(facts: PluginFacts, flattened: str, repo_url: str, dynam
         dynamic_artifact=dynamic_artifact,
         version=facts.version,
         role=facts.role or "TODO-role",
-        backstage_version=facts.backstage_version,
+        backstage_line=backstage_line,
     )
 
 
@@ -364,10 +368,16 @@ SUPPORTED_VERSIONS_LINE_RE = re.compile(r"^(\s*supportedVersions:\s*)(\S+)\s*$",
 
 
 def bump_existing_metadata(text: str, new_version: str, migrate_to_per_plugin: bool,
-                            flattened: str, backstage_version: str) -> tuple[str, list[str]]:
+                            flattened: str) -> tuple[str, list[str]]:
     """Targeted text edits only -- never a full YAML re-dump, so the hand-
     written explanatory comments in these files (see ai-resources' and
-    mcp-integrations' techdocs-mcp-extras metadata) survive untouched."""
+    mcp-integrations' techdocs-mcp-extras metadata) survive untouched.
+
+    A bump moves the plugin's version, not its Backstage line: the tag keeps
+    its bs_ segment, and supportedVersions follows that segment, which corrects
+    a stale value (veecode-homepage 1.0.3: 1.49.2 to bs_1.52.0) without
+    lowering a current one to a source workspace that lags the overlay.
+    /override-backstage moves the line itself."""
     notes: list[str] = []
 
     m = DYNAMIC_ARTIFACT_LINE_RE.search(text)
@@ -380,9 +390,11 @@ def bump_existing_metadata(text: str, new_version: str, migrate_to_per_plugin: b
     new_text = VERSION_LINE_RE.sub(lambda mm: f"{mm.group(1)}{new_version}", text, count=1)
 
     sv = SUPPORTED_VERSIONS_LINE_RE.search(new_text)
-    if sv and sv.group(2) != backstage_version:
-        new_text = SUPPORTED_VERSIONS_LINE_RE.sub(lambda mm: f"{mm.group(1)}{backstage_version}", new_text, count=1)
-        notes.append(f"set spec.backstage.supportedVersions from {sv.group(2)} to {backstage_version}")
+    if sv and info.backstage_segment and sv.group(2) != info.backstage_segment:
+        new_text = SUPPORTED_VERSIONS_LINE_RE.sub(
+            lambda mm: f"{mm.group(1)}{info.backstage_segment}", new_text, count=1)
+        notes.append(f"set spec.backstage.supportedVersions from {sv.group(2)} to "
+                     f"{info.backstage_segment}, the tag's bs_ segment")
 
     if info.form == "per-plugin":
         new_tag = f"oci://quay.io/veecode/{flattened}:bs_{info.backstage_segment}__{new_version}"
@@ -582,7 +594,7 @@ def main() -> int:
     if metadata_path.is_file():
         old_text = metadata_path.read_text()
         new_text, notes = bump_existing_metadata(
-            old_text, facts.version, args.migrate_to_per_plugin, flattened, facts.backstage_version)
+            old_text, facts.version, args.migrate_to_per_plugin, flattened)
         for n in notes:
             print(f"  - {n}")
         if new_text != old_text:
@@ -593,7 +605,7 @@ def main() -> int:
             print(f"unchanged: {metadata_path}")
         metadata_text_for_check = new_text
     else:
-        new_text = render_new_metadata(facts, flattened, repo_url, default_tag)
+        new_text = render_new_metadata(facts, flattened, repo_url, default_tag, registry_bs)
         print(f"{'wrote' if args.write else 'would create'}: {metadata_path} (NEW -- has TODO placeholders for "
               f"title/links/support/appConfigExamples; fill those in before opening the PR)")
         if args.write:
