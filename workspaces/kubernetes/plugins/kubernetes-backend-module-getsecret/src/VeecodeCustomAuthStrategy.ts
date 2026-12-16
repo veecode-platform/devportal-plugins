@@ -148,7 +148,7 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
       });
       */
 
-      const caDataPreview = cluster?.caData ? cluster.caData.substring(0, 10) + '...' : 'UNDEFINED';
+      const caDataPreview = cluster?.caData ? `${cluster.caData.substring(0, 10)  }...` : 'UNDEFINED';
       this.logger.debug('VEECODE: Current kube config used to fetch secret', {
         server: cluster?.server,
         caData: caDataPreview,
@@ -231,9 +231,9 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
       }
       const cluster = kc.getCurrentCluster();
       const user = kc.getCurrentUser();
-      const caDataSample = cluster?.caData ? cluster.caData.substring(0, 10) + '...' + cluster.caData.slice(-10) : 'UNDEFINED';
-      const userCertSample = user?.certData ? user.certData.substring(0, 10) + '...' + user.certData.slice(-10) : 'UNDEFINED';
-      const userKeySample = user?.keyData ? user.keyData.substring(0, 10) + '...' + user.keyData.slice(-10) : 'UNDEFINED';
+      const caDataSample = cluster?.caData ? `${cluster.caData.substring(0, 10)  }...${  cluster.caData.slice(-10)}` : 'UNDEFINED';
+      const userCertSample = user?.certData ? `${user.certData.substring(0, 10)  }...${  user.certData.slice(-10)}` : 'UNDEFINED';
+      const userKeySample = user?.keyData ? `${user.keyData.substring(0, 10)  }...${  user.keyData.slice(-10)}` : 'UNDEFINED';
 
       // desperate debugging
       /*
@@ -320,9 +320,9 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
         // ca: tlsOptions.ca ? tlsOptions.ca.toString() : undefined,
         // cert: tlsOptions.cert ? tlsOptions.cert.toString() : undefined,
         // key: tlsOptions.key ? tlsOptions.key.toString() : undefined,
-        ca: tlsOptions.ca ? tlsOptions.ca.toString().substring(0, 35) + '...' + tlsOptions.ca.toString().slice(-35) : undefined,
-        cert: tlsOptions.cert ? tlsOptions.cert.toString().substring(0, 35) + '...' + tlsOptions.cert.toString().slice(-35) : undefined,
-        key: tlsOptions.key ? tlsOptions.key.toString().substring(0, 35) + '...' + tlsOptions.key.toString().slice(-35) : undefined,
+        ca: tlsOptions.ca ? `${tlsOptions.ca.toString().substring(0, 35)  }...${  tlsOptions.ca.toString().slice(-35)}` : undefined,
+        cert: tlsOptions.cert ? `${tlsOptions.cert.toString().substring(0, 35)  }...${  tlsOptions.cert.toString().slice(-35)}` : undefined,
+        key: tlsOptions.key ? `${tlsOptions.key.toString().substring(0, 35)  }...${  tlsOptions.key.toString().slice(-35)}` : undefined,
       });
 
       const agent = new https.Agent(tlsOptions);

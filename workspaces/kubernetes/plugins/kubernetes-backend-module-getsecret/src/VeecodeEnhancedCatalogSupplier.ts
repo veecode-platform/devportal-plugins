@@ -138,11 +138,11 @@ export class VeecodeEnhancedCatalogSupplier implements KubernetesClustersSupplie
             ...configCluster.authMetadata,
           },
         };
-      } else {
+      } 
         // Case 1: Catalog-only - use as-is
         this.logger.debug(`VEECODE: Using catalog-only cluster: ${catalogCluster.name}`);
         return catalogCluster;
-      }
+      
     });
     
     // Case 2: Add config-only clusters (not in catalog)
