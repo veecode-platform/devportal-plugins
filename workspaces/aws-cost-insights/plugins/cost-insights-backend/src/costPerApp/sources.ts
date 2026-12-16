@@ -54,7 +54,14 @@ export type CostPerAppDeps = {
    * Keeps each month's bill, since every Cost Explorer request is charged. The
    * report itself is not cached: the stored days change every hour.
    */
-  billCache?: { cache: Pick<CacheService, 'get' | 'set'>; ttlMs: number };
+  billCache?: {
+    cache: Pick<CacheService, 'get' | 'set'>;
+    ttlMs: number;
+    /** A cache read slower than this counts as a miss. */
+    readTimeoutMs: number;
+    /** The account whose credentials read the bill; another account's bill is kept apart. */
+    account: string;
+  };
   /** Epoch milliseconds for "now"; a month still in progress is measured up to this hour. */
   now?: () => number;
 };
@@ -415,16 +422,41 @@ function isBillLines(value: unknown): value is BillLine[] {
   );
 }
 
+/** The value, or undefined when the read fails or takes longer than `ms`. */
+async function readWithin(
+  read: Promise<unknown>,
+  ms: number,
+): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>(resolve => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  try {
+    return await Promise.race([read.catch(() => undefined), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function cachedBillLines(
   deps: CostPerAppDeps,
   window: MonthWindow,
   costMetric: string,
 ): Promise<BillLine[]> {
   const { linkedAccountId } = deps.config;
-  const key = `cost-per-app:bill:${costMetric}:${linkedAccountId ?? 'all'}:${
-    window.start
-  }`;
-  const cached = await deps.billCache?.cache.get(key).catch(() => undefined);
+  const key = [
+    'cost-per-app:bill',
+    deps.billCache?.account,
+    costMetric,
+    linkedAccountId ?? 'all',
+    window.start,
+  ].join(':');
+  const cached = deps.billCache
+    ? await readWithin(
+        deps.billCache.cache.get(key),
+        deps.billCache.readTimeoutMs,
+      )
+    : undefined;
   if (isBillLines(cached)) {
     return cached;
   }

@@ -57,6 +57,23 @@ describe('combineDays', () => {
     });
   });
 
+  it("keeps an app's direct cost as its cost with idle on a day the shared-idle answer left it out, so idle never goes negative", () => {
+    const period = combineDays([
+      dayUsage('2026-12-01', {
+        openCostDirect: { 'app-a-dev/app-a': 10 },
+        openCostWithIdle: { 'app-b-dev/app-b': 1 },
+      }),
+      dayUsage('2026-12-02', {
+        openCostDirect: { 'app-a-dev/app-a': 10 },
+        openCostWithIdle: { 'app-a-dev/app-a': 12 },
+      }),
+    ]);
+
+    expect(period.openCostDirect['app-a-dev/app-a']).toBe(20);
+    expect(period.openCostWithIdle['app-a-dev/app-a']).toBe(22);
+    expect(period.openCostWithIdle['app-b-dev/app-b']).toBe(1);
+  });
+
   it('counts a day for the cluster only when OpenCost answered both without and with shared idle', () => {
     const period = combineDays([
       dayUsage('2026-12-01', {

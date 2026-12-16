@@ -53,6 +53,8 @@ export function usageSourceKey(
   return createHash('sha256')
     .update(
       JSON.stringify([
+        config.opencostBaseUrl,
+        config.thanosBaseUrl,
         config.opencostLabelKey,
         config.environments,
         config.databaseMetricSelector,

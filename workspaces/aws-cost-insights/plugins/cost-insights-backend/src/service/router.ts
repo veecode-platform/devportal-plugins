@@ -167,7 +167,8 @@ export async function createRouter(
     router.use((req, res, next) => {
       // The cost per app reads days the hourly task keeps adding, so a cached
       // answer would hide them; its source caches the Cost Explorer bill instead.
-      if (req.path.startsWith('/v1/cost-per-app')) {
+      // Express matches routes without regard to case, so the check does too.
+      if (req.path.toLowerCase().startsWith('/v1/cost-per-app')) {
         next();
         return;
       }

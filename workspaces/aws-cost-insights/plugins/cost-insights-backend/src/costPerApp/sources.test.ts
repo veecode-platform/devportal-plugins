@@ -116,6 +116,13 @@ function fullMonth(
   );
 }
 
+function billCacheWith(
+  cache: NonNullable<CostPerAppDeps['billCache']>['cache'],
+  account = '111111111111',
+): NonNullable<CostPerAppDeps['billCache']> {
+  return { cache, ttlMs: 60_000, readTimeoutMs: 1_000, account };
+}
+
 function depsWith(
   send: jest.Mock,
   overrides: Partial<CostInsightsAwsConfigCostPerApp> = {},
@@ -589,7 +596,7 @@ describe('createCostPerAppSource', () => {
     const send = jest.fn().mockResolvedValue(bill);
     const cache = memoryCache(new Map());
     const source = createCostPerAppSource(
-      { ...depsWith(send), billCache: { cache, ttlMs: 60_000 } },
+      { ...depsWith(send), billCache: billCacheWith(cache) },
       memoryUsageStore(fullMonth()),
     );
 
@@ -607,7 +614,7 @@ describe('createCostPerAppSource', () => {
     const source = createCostPerAppSource(
       {
         ...depsWith(send),
-        billCache: { cache: memoryCache(entries), ttlMs: 60_000 },
+        billCache: billCacheWith(memoryCache(entries)),
       },
       memoryUsageStore(fullMonth()),
     );
@@ -634,12 +641,59 @@ describe('createCostPerAppSource', () => {
     };
 
     const report = await createCostPerAppSource(
-      { ...depsWith(send), billCache: { cache: broken, ttlMs: 60_000 } },
+      { ...depsWith(send), billCache: billCacheWith(broken) },
       memoryUsageStore(fullMonth()),
     ).getReport(MONTH);
 
     expect(report.bill).toBe(toMicros(100));
     expect(report.rows.map(row => row.app)).toEqual(['app-a', 'app-b']);
+  });
+
+  it("keeps another credentials account's bill apart in a shared cache", async () => {
+    const cache = memoryCache(new Map());
+    const otherBill = {
+      ResultsByTime: [
+        {
+          Groups: [
+            billGroup('Amazon Elastic File System', 'TimedStorage', '37'),
+          ],
+        },
+      ],
+    };
+    const first = jest.fn().mockResolvedValue(bill);
+    const second = jest.fn().mockResolvedValue(otherBill);
+
+    const firstReport = await createCostPerAppSource(
+      { ...depsWith(first), billCache: billCacheWith(cache, '111111111111') },
+      memoryUsageStore(fullMonth()),
+    ).getReport(MONTH);
+    const secondReport = await createCostPerAppSource(
+      { ...depsWith(second), billCache: billCacheWith(cache, '222222222222') },
+      memoryUsageStore(fullMonth()),
+    ).getReport(MONTH);
+
+    expect(firstReport.bill).toBe(toMicros(100));
+    expect(secondReport.bill).toBe(toMicros(37));
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the bill from Cost Explorer when the cache does not answer in time', async () => {
+    const send = jest.fn().mockResolvedValue(bill);
+    const stalled = {
+      get: () => new Promise<undefined>(() => {}),
+      set: async () => {},
+    };
+
+    const report = await createCostPerAppSource(
+      {
+        ...depsWith(send),
+        billCache: { ...billCacheWith(stalled), readTimeoutMs: 10 },
+      },
+      memoryUsageStore(fullMonth()),
+    ).getReport(MONTH);
+
+    expect(report.bill).toBe(toMicros(100));
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('answers with the source that failed when the bill cannot be read', async () => {

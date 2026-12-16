@@ -53,19 +53,28 @@ async function usageStoreFor(
     timeout: { minutes: 30 },
     initialDelay: { minutes: 1 },
     fn: async signal => {
-      const result = await refreshUsageDays({
-        store,
-        fetchDay: day => fetchDayUsage(config, day),
-        now: Date.now(),
-        logger,
-        signal,
-      });
-      logger.info('cost per app: usage days refreshed', {
-        stored: result.stored.join(',') || 'none',
-        empty: result.empty.join(',') || 'none',
-        failed: result.failed ?? 'none',
-        aborted: result.aborted ? 'yes' : 'no',
-      });
+      // An error thrown here would be shown by the scheduler's task status to
+      // any signed-in user, and a database error can carry a stored day; it
+      // goes to the log instead, and the next run tries again.
+      try {
+        const result = await refreshUsageDays({
+          store,
+          fetchDay: day => fetchDayUsage(config, day),
+          now: Date.now(),
+          logger,
+          signal,
+        });
+        logger.info('cost per app: usage days refreshed', {
+          stored: result.stored.join(',') || 'none',
+          empty: result.empty.join(',') || 'none',
+          failed: result.failed ?? 'none',
+          aborted: result.aborted ? 'yes' : 'no',
+        });
+      } catch (error) {
+        logger.error('cost per app: usage refresh failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     },
   });
   return store;
@@ -100,7 +109,12 @@ export async function createCostPerAppSourceFromConfig(
       costMetric,
       costExplorer,
       billCache: config.cache.enable
-        ? { cache: services.cache, ttlMs: config.cache.defaultTtl }
+        ? {
+            cache: services.cache,
+            ttlMs: config.cache.defaultTtl,
+            readTimeoutMs: config.cache.readTimeout,
+            account: accountId ?? 'default',
+          }
         : undefined,
     },
     await usageStoreFor(config.costPerApp, services),

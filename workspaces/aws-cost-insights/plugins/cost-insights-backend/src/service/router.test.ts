@@ -463,6 +463,31 @@ describe('createRouter', () => {
       expect(mockCostInsightsAwsService.getOrgDailyCost).not.toHaveBeenCalled();
     });
 
+    it('does not serve a cost per app answer from the cache when the path is written in another case', async () => {
+      const get = jest.fn(async () => JSON.stringify({ stale: true }));
+      const cache = mockServices.cache.mock({
+        withOptions: jest.fn().mockReturnValue({
+          get,
+          set: jest.fn().mockResolvedValue(undefined),
+          delete: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+      const costPerApp = fixtureSource();
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        cacheEnable: true,
+        cache,
+        costPerApp,
+      });
+
+      const response = await request(app).get('/V1/Cost-Per-App?month=2026-11');
+
+      expect(response.body.stale).toBeUndefined();
+      expect(costPerApp.getReport).toHaveBeenCalledWith('2026-11');
+    });
+
     it.each([
       ['does not own the entity', OWNER_ROUTE, NOT_OWNER, undefined],
       [

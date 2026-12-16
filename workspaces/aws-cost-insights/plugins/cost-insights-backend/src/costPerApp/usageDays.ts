@@ -93,7 +93,12 @@ export function combineDays(days: readonly DayUsage[]): PeriodUsage {
   };
   for (const day of measured) {
     addInto(period.openCostDirect, day.openCostDirect);
-    addInto(period.openCostWithIdle, day.openCostWithIdle);
+    // A key the shared-idle answer left out keeps its direct cost that day,
+    // so idle is never the difference of two different sets of days.
+    addInto(period.openCostWithIdle, {
+      ...day.openCostDirect,
+      ...day.openCostWithIdle,
+    });
     if (day.databaseMeasured) {
       addInto(period.databaseByteHours, day.databaseByteHours);
       for (const sample of day.databaseLoad) {

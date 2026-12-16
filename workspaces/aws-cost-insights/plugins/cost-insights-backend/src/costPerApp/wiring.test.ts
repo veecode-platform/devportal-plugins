@@ -178,7 +178,7 @@ describe('createCostPerAppSourceFromConfig', () => {
     expect(scheduledTask(scheduler).scope).not.toBe('local');
   });
 
-  it('when the scheduler has already cancelled the refresh, reads nothing, stores nothing, and logs it as aborted', async () => {
+  it('when the scheduler has already cancelled the refresh, asks no source, stores nothing, and logs it as aborted', async () => {
     const knex = await databases.init('SQLITE_3');
     const { services, scheduler } = servicesWith({
       getClient: async () => knex,
@@ -199,6 +199,47 @@ describe('createCostPerAppSourceFromConfig', () => {
     expect(services.logger.info).toHaveBeenCalledWith(
       'cost per app: usage days refreshed',
       expect.objectContaining({ stored: 'none', aborted: 'yes' }),
+    );
+  });
+
+  it('logs a failed refresh instead of throwing it to the scheduler, whose task status any signed-in user can read', async () => {
+    const knex = await databases.init('SQLITE_3');
+    const { services, scheduler } = servicesWith({
+      getClient: async () => knex,
+    });
+    await createCostPerAppSourceFromConfig(
+      configWith({}),
+      credentialsStub() as unknown as AwsCredentialsManager,
+      services,
+    );
+    await knex.schema.dropTable('cost_per_app_days');
+
+    await expect(
+      scheduledTask(scheduler).fn(new AbortController().signal),
+    ).resolves.toBeUndefined();
+    expect(services.logger.error).toHaveBeenCalledWith(
+      'cost per app: usage refresh failed',
+      expect.objectContaining({ error: expect.any(String) }),
+    );
+  });
+
+  it("does not serve one credentials account's cached bill to another sharing the cache", async () => {
+    const cache = memoryCache(new Map());
+    const sourceFor = async (accountId: string) => {
+      const knex = await databases.init('SQLITE_3');
+      const { services } = servicesWith({ getClient: async () => knex }, cache);
+      return createCostPerAppSourceFromConfig(
+        configWith({ accountId }),
+        credentialsStub() as unknown as AwsCredentialsManager,
+        services,
+      );
+    };
+
+    await (await sourceFor('111111111111')).getReport(MONTH);
+    await (await sourceFor('222222222222')).getReport(MONTH);
+
+    expect(costExplorerMock.commandCalls(GetCostAndUsageCommand)).toHaveLength(
+      2,
     );
   });
 

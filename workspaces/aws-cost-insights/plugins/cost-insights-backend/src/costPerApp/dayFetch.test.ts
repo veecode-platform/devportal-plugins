@@ -291,6 +291,8 @@ describe('usageSourceKey', () => {
   });
 
   it.each([
+    ['the OpenCost address', { opencostBaseUrl: 'http://other-opencost' }],
+    ['the Thanos address', { thanosBaseUrl: 'http://other-thanos' }],
     ['the OpenCost label key', { opencostLabelKey: 'team' }],
     ['the environments', { environments: ['prod'] }],
     ['the database metric selector', { databaseMetricSelector: 'job="pg"' }],
