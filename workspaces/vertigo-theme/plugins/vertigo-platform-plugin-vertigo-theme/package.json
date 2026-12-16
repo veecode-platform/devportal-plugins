@@ -34,9 +34,10 @@
     "export-dynamic:clean": "run export-dynamic --clean"
   },
   "dependencies": {
-    "@backstage/core-plugin-api": "^1.12.7",
+    "@backstage/core-plugin-api": "^1.12.9",
     "@backstage/theme": "^0.7.3",
-    "@fontsource/geist-sans": "^5.2.5"
+    "@fontsource/geist-sans": "^5.2.5",
+    "@mui/material": "^5.18.0"
   },
   "peerDependencies": {
     "@material-ui/core": "^4.12.2",
@@ -44,9 +45,9 @@
     "react-dom": "^18"
   },
   "devDependencies": {
-    "@backstage/cli": "^0.36.3",
+    "@backstage/cli": "^0.36.5",
     "@red-hat-developer-hub/cli": "1.11.2",
-    "typescript": "~5.8.0"
+    "typescript": "~5.9.3"
   },
   "files": [
     "dist"
