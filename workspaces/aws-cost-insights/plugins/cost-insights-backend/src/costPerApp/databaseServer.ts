@@ -37,7 +37,7 @@ export type DatabaseServerSplit = {
 };
 
 export type DatabaseServerInput = {
-  /** Hours of the month so far: all of them for a month that has ended. */
+  /** Hours measured in the period: 24 for each day with cluster data. */
   hours: number;
   vcpus: number;
   instanceCost: Micros;

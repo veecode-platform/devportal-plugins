@@ -12,11 +12,60 @@
  */
 
 import { CostExplorerClient } from '@aws-sdk/client-cost-explorer';
+import {
+  DatabaseService,
+  LoggerService,
+  SchedulerService,
+} from '@backstage/backend-plugin-api';
 import { AwsCredentialsManager } from '@backstage/integration-aws-node';
 import { AWS_SDK_CUSTOM_USER_AGENT } from '@aws/aws-core-plugin-for-backstage-common';
 import { CostInsightsAwsConfig } from '../config';
 import { CostPerAppSource } from './router';
+import { fetchDayUsage } from './dayFetch';
+import { refreshUsageDays } from './refresh';
 import { createCostPerAppSource } from './sources';
+import { EMPTY_USAGE_STORE, KnexUsageStore, UsageStore } from './usageStore';
+
+export type CostPerAppServices = {
+  database: DatabaseService;
+  scheduler: SchedulerService;
+  logger: LoggerService;
+};
+
+/**
+ * With OpenCost and Thanos configured, the plugin keeps one row per closed day
+ * in its database and a task fills in the missing days every hour. Without
+ * them, nothing is stored and every cluster line is unmeasured.
+ */
+async function usageStoreFor(
+  config: CostInsightsAwsConfig['costPerApp'],
+  { database, scheduler, logger }: CostPerAppServices,
+): Promise<UsageStore> {
+  if (!config.opencostBaseUrl || !config.thanosBaseUrl) {
+    return EMPTY_USAGE_STORE;
+  }
+  const store = await KnexUsageStore.create(database);
+  await scheduler.scheduleTask({
+    id: 'cost-per-app-usage-days',
+    frequency: { hours: 1 },
+    timeout: { minutes: 30 },
+    initialDelay: { minutes: 1 },
+    fn: async () => {
+      const result = await refreshUsageDays({
+        store,
+        fetchDay: day => fetchDayUsage(config, day),
+        now: Date.now(),
+        logger,
+      });
+      logger.info('cost per app: usage days refreshed', {
+        stored: result.stored.join(',') || 'none',
+        empty: result.empty.join(',') || 'none',
+        failed: result.failed ?? 'none',
+      });
+    },
+  });
+  return store;
+}
 
 /**
  * The per-app source. It calls Cost Explorer with the same credentials as the
@@ -26,6 +75,7 @@ import { createCostPerAppSource } from './sources';
 export async function createCostPerAppSourceFromConfig(
   config: CostInsightsAwsConfig,
   credentialsManager: AwsCredentialsManager,
+  services: CostPerAppServices,
 ): Promise<CostPerAppSource> {
   const { region, accountId, costMetric } = config.costExplorer;
 
@@ -40,9 +90,8 @@ export async function createCostPerAppSourceFromConfig(
     credentialDefaultProvider: () => sdkCredentialProvider,
   });
 
-  return createCostPerAppSource({
-    config: config.costPerApp,
-    costMetric,
-    costExplorer,
-  });
+  return createCostPerAppSource(
+    { config: config.costPerApp, costMetric, costExplorer },
+    await usageStoreFor(config.costPerApp, services),
+  );
 }

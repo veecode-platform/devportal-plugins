@@ -93,8 +93,18 @@ export type DatabaseInputs = {
   idleRule: DatabaseIdleRule;
 };
 
+/** How many days of the period the cluster side covers. */
+export type Coverage = {
+  /** Days with stored cluster data. */
+  measuredDays: number;
+  /** Days of the period: the whole month once it has closed, up to yesterday while it is open. */
+  periodDays: number;
+};
+
 export type CostInputs = {
   billTotal: Micros;
+  /** False when no day of the period has cluster data; the cluster-weighted lines are then unknown, never zero. */
+  clusterAvailable: boolean;
   clusterDirect: Readonly<Record<string, Micros>>;
   clusterWithIdle: Readonly<Record<string, Micros>>;
   platformServices: Micros;
@@ -105,6 +115,7 @@ export type CostInputs = {
     weights: Readonly<Record<string, number>>;
   };
   sharedAws: Micros;
+  coverage: Coverage;
 };
 
 /** One app's part of the database line, in micros; the parts add up to the line. */
@@ -146,6 +157,7 @@ export type CostPerAppReport = {
   rows: AppCost[];
   unassigned: UnassignedCost;
   databaseServer: DatabaseServer | null;
+  coverage: Coverage;
 };
 
 const UNAVAILABLE: LineValue = { status: 'unavailable' };
@@ -228,6 +240,7 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
   const data = splitByWeight(database.storage, database.sizeBytes);
   const filesByApp = splitByWeight(files.total, files.weights);
 
+  const cluster = inputs.clusterAvailable;
   const rows = apps.map((app): AppCost => {
     const direct = inputs.clusterDirect[app] ?? (0 as Micros);
     const withIdle = inputs.clusterWithIdle[app] ?? direct;
@@ -248,15 +261,15 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
           };
 
     const amounts: CostAmounts = {
-      clusterDirect: ok(direct),
-      idle: ok((withIdle - direct) as Micros),
-      platformServices: ok(platform[app] ?? (0 as Micros)),
+      clusterDirect: valueWhen(cluster, direct),
+      idle: valueWhen(cluster, (withIdle - direct) as Micros),
+      platformServices: valueWhen(cluster, platform[app] ?? (0 as Micros)),
       database:
         detail === null
           ? UNAVAILABLE
           : ok(sumMicros([detail.server, detail.idle, detail.data])),
       files: valueWhen(files.available, filesByApp[app] ?? (0 as Micros)),
-      sharedAws: ok(shared[app] ?? (0 as Micros)),
+      sharedAws: valueWhen(cluster, shared[app] ?? (0 as Micros)),
     };
 
     return {
@@ -274,6 +287,7 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
 
   return {
     bill: inputs.billTotal,
+    coverage: inputs.coverage,
     rows,
     databaseServer: serverReport(database, server),
     unassigned: {
@@ -289,7 +303,8 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
           files.available,
           (files.total - assignedTo(rows, 'files')) as Micros,
         ),
-        sharedAws: ok(
+        sharedAws: valueWhen(
+          cluster,
           (inputs.sharedAws - assignedTo(rows, 'sharedAws')) as Micros,
         ),
       },

@@ -25,6 +25,7 @@ import {
   CostLineKey,
   CostPerAppReport,
   CostPerAppSort,
+  Coverage,
   DatabaseDetail,
   DatabaseServer,
   LineValue,
@@ -169,11 +170,17 @@ function serverJson(server: DatabaseServer | null) {
 // The whole server's totals would let an owner subtract the other apps' costs,
 // so this response never carries them. A caller without the cost read
 // permission also gets no ratio of the server: see ownerDetailJson.
-export function appJson(row: AppCost, month: string, access: CostPerAppAccess) {
+export function appJson(
+  row: AppCost,
+  month: string,
+  access: CostPerAppAccess,
+  coverage: Coverage,
+) {
   return {
     app: row.app,
     month,
     currency: 'USD',
+    coverage,
     lines: COST_LINE_KEYS.map(key => ({
       ...lineMeta(key),
       ...valueJson(row.amounts[key]),
@@ -193,6 +200,7 @@ export function tableJson(
   return {
     month,
     currency: 'USD',
+    coverage: report.coverage,
     bill: fromMicros(report.bill),
     columns: COST_LINE_KEYS.map(lineMeta),
     rows: rows.map(row => ({
@@ -294,7 +302,9 @@ export function createCostPerAppRouter(options: {
         return;
       }
 
-      response.json(appJson(row, month, costPerAppAccessOf(response)));
+      response.json(
+        appJson(row, month, costPerAppAccessOf(response), report.coverage),
+      );
     },
   );
 

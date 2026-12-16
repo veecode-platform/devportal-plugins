@@ -33,6 +33,8 @@ export const sharedPtMessages = {
   'costShared.unmeasuredHelp':
     'Esta linha não teve medição no mês, então fica de fora em vez de contar como zero.',
   'costShared.incomplete': 'Incompleto: {{lines}} sem medição',
+  'costShared.coverage':
+    'Uso de cluster, banco e arquivos medido em {{measured}} dos {{period}} dias do período.',
   'costShared.sourceError': 'Não foi possível ler {{source}} neste mês.',
   'costShared.loadError': 'Não foi possível carregar esta parte.',
   'costShared.retry': 'Tentar de novo',

@@ -318,3 +318,45 @@ describe('sortRows', () => {
     ).toEqual(['app-a', 'app-b']);
   });
 });
+
+describe('buildCostPerApp without cluster data', () => {
+  it("leaves an app's cluster lines unavailable, never zero, and keeps its database and files lines", () => {
+    const report = buildCostPerApp(
+      fixtureInputs({
+        clusterAvailable: false,
+        clusterDirect: {},
+        clusterWithIdle: {},
+      }),
+    );
+
+    const appA = rowFor(report, 'app-a');
+    expect(appA.amounts).toEqual({
+      clusterDirect: UNAVAILABLE,
+      idle: UNAVAILABLE,
+      platformServices: UNAVAILABLE,
+      database: ok(usd(7)),
+      files: ok(usd(0.5)),
+      sharedAws: UNAVAILABLE,
+    });
+    expect(appA.databaseAndFiles).toBe(usd(7.5));
+    expect(appA.total).toBeNull();
+    expect(report.unassigned.total).toBeNull();
+    expect(report.unassigned.amounts.sharedAws).toEqual(UNAVAILABLE);
+  });
+
+  it('splits the platform services to the micro, not rounded to cents', () => {
+    const report = buildCostPerApp(
+      fixtureInputs({
+        platformServices: usd(10),
+        clusterDirect: { 'app-a': usd(1), 'app-b': usd(2) },
+      }),
+    );
+
+    expect(rowFor(report, 'app-a').amounts.platformServices).toEqual(
+      ok(3_333_333 as Micros),
+    );
+    expect(rowFor(report, 'app-b').amounts.platformServices).toEqual(
+      ok(6_666_667 as Micros),
+    );
+  });
+});
