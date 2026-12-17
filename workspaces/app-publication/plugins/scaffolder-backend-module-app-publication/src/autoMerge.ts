@@ -3,12 +3,12 @@ import {
   InputError,
   NotAllowedError,
   NotFoundError,
-  ServiceUnavailableError,
 } from '@backstage/errors';
 import { z } from 'zod/v3';
 import { type AutoMergeSettings, PROJECT_PATH_PATTERN } from './config';
 import type { Clock, GitlabIntegrations } from './dependencies';
-import { type FetchFunction, MSG_UNAVAILABLE } from './gitlab';
+import type { FetchFunction } from './gitlab';
+import { discard, readBody, readOk, sendToGitlab } from './gitlabRequest';
 
 /** The states GitLab reports while it prepares a request, when a merge may still be refused with a 405. */
 export const PREPARING_STATUSES: readonly string[] = [
@@ -21,7 +21,6 @@ export const PREPARING_STATUSES: readonly string[] = [
 export const MAX_PREPARING_RETRIES = 3;
 export const PREPARING_RETRY_MILLISECONDS = 3000;
 
-const REQUEST_TIMEOUT_MILLISECONDS = 30000;
 const MERGE_REQUEST_SEPARATOR = '/-/merge_requests/';
 const IID_PATTERN = /^[1-9][0-9]*$/;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
@@ -134,8 +133,8 @@ export async function armAutoMerge(
 
   let retries = 0;
   for (;;) {
-    const response = await send(
-      deps,
+    const response = await sendToGitlab(
+      deps.fetch,
       token,
       'PUT',
       `${requestUrl}/merge?${new URLSearchParams({
@@ -253,7 +252,12 @@ async function readUserId(
   apiBase: string,
   token: string,
 ): Promise<number> {
-  const response = await send(deps, token, 'GET', `${apiBase}/user`);
+  const response = await sendToGitlab(
+    deps.fetch,
+    token,
+    'GET',
+    `${apiBase}/user`,
+  );
   if (response.status === 401 || response.status === 403) {
     await discard(response);
     throw new NotAllowedError(
@@ -269,7 +273,7 @@ async function readRequest(
   token: string,
   requestUrl: string,
 ): Promise<MergeRequestBody> {
-  const response = await send(deps, token, 'GET', requestUrl);
+  const response = await sendToGitlab(deps.fetch, token, 'GET', requestUrl);
   if (response.status === 404) {
     await discard(response);
     throw new NotFoundError(
@@ -394,7 +398,7 @@ async function readGitlab<T>(
   schema: z.ZodType<T>,
   refused: string,
 ): Promise<T> {
-  const response = await send(deps, token, 'GET', url);
+  const response = await sendToGitlab(deps.fetch, token, 'GET', url);
   if (response.status === 401 || response.status === 403) {
     await discard(response);
     throw new NotAllowedError(refused);
@@ -405,57 +409,4 @@ async function readGitlab<T>(
 /** A GitLab status word, shown only when it has the shape of one. Anything else is "unknown". */
 function shownStatus(status: string): string {
   return STATUS_WORD_PATTERN.test(status) ? status : 'unknown';
-}
-
-async function send(
-  deps: AutoMergeDependencies,
-  token: string,
-  method: 'GET' | 'PUT',
-  url: string,
-): Promise<Response> {
-  let response: Response;
-  try {
-    response = await deps.fetch(url, {
-      method,
-      headers: { 'PRIVATE-TOKEN': token },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MILLISECONDS),
-    });
-  } catch {
-    throw new ServiceUnavailableError(MSG_UNAVAILABLE);
-  }
-  if (response.status >= 500) {
-    await discard(response);
-    throw new ServiceUnavailableError(MSG_UNAVAILABLE);
-  }
-  return response;
-}
-
-async function readOk<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
-  if (!response.ok) {
-    await discard(response);
-    throw new ServiceUnavailableError(MSG_UNAVAILABLE);
-  }
-  const body = await readBody(response, schema);
-  if (body === undefined) {
-    throw new ServiceUnavailableError(MSG_UNAVAILABLE);
-  }
-  return body;
-}
-
-async function readBody<T>(
-  response: Response,
-  schema: z.ZodType<T>,
-): Promise<T | undefined> {
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return undefined;
-  }
-  const parsed = schema.safeParse(body);
-  return parsed.success ? parsed.data : undefined;
-}
-
-async function discard(response: Response): Promise<void> {
-  await response.body?.cancel().catch(() => undefined);
 }
