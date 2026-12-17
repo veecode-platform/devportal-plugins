@@ -1,5 +1,11 @@
 # @veecode-platform/plugin-veecode-homepage
 
+## 1.0.5
+
+### Patch Changes
+
+- Accept one `app.branding.fullLogo` for each theme (`light` and `dark`), besides a single text. The plugin declared the field as text only, and the portal refused to start when the logo had one version for each theme.
+
 ## 1.0.4
 
 ### Patch Changes

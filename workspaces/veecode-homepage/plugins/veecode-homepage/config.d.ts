@@ -18,10 +18,10 @@ export interface Config {
   app?: {
     branding?: {
       /**
-       * Base64 URI for the full logo
-       * @visibility frontend
+       * Base64 URI for the full logo: one for all themes, or one for each theme (light/dark)
+       * @deepVisibility frontend
        */
-      fullLogo?: string;
+      fullLogo?: string | { [themeIdOrVariant: string]: string };
       /**
        * Base64 URI for the full log DarkMode
        * @visibility frontend
