@@ -96,7 +96,7 @@ function featuresWith(
 }
 
 describe('scaffolderModuleAppPublication', () => {
-  it('registers both actions in the actions registry, read-only and idempotent', async () => {
+  it('registers the three actions in the actions registry, read-only and idempotent', async () => {
     const actionsRegistry = { register: jest.fn() };
 
     await startTestBackend({
@@ -107,7 +107,11 @@ describe('scaffolderModuleAppPublication', () => {
     });
 
     const names = actionsRegistry.register.mock.calls.map(call => call[0].name);
-    expect(names).toEqual(['get-app-status', 'wait-for-app-publication']);
+    expect(names).toEqual([
+      'get-app-status',
+      'wait-for-app-publication',
+      'get-commit-checks',
+    ]);
     for (const call of actionsRegistry.register.mock.calls) {
       expect(call[0].attributes).toEqual({ readOnly: true, idempotent: true });
     }
@@ -175,7 +179,7 @@ describe('scaffolderModuleAppPublication', () => {
       ),
     );
     expect(scaffolder.addActions.mock.calls[0]).toHaveLength(2);
-    expect(actionsRegistry.register).toHaveBeenCalledTimes(2);
+    expect(actionsRegistry.register).toHaveBeenCalledTimes(3);
   });
 
   it('keeps both status actions registered when the auto-merge block is set', async () => {
@@ -192,7 +196,11 @@ describe('scaffolderModuleAppPublication', () => {
     });
 
     const names = actionsRegistry.register.mock.calls.map(call => call[0].name);
-    expect(names).toEqual(['get-app-status', 'wait-for-app-publication']);
+    expect(names).toEqual([
+      'get-app-status',
+      'wait-for-app-publication',
+      'get-commit-checks',
+    ]);
   });
 
   it('logs why an invalid auto-merge block is refused, and keeps the status actions', async () => {
@@ -213,7 +221,7 @@ describe('scaffolderModuleAppPublication', () => {
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining('appPublication.autoMerge.allowedProjects.0'),
     );
-    expect(actionsRegistry.register).toHaveBeenCalledTimes(2);
+    expect(actionsRegistry.register).toHaveBeenCalledTimes(3);
     expect(scaffolder.addActions).toHaveBeenCalledTimes(1);
   });
 
@@ -228,10 +236,12 @@ describe('scaffolderModuleAppPublication', () => {
     expect(scaffolder.addActions.mock.calls[0][0].id).toBe(
       'gitlab:merge-request:auto-merge',
     );
-    expect(actionsRegistry.register).not.toHaveBeenCalled();
+    expect(
+      actionsRegistry.register.mock.calls.map(call => call[0].name),
+    ).toEqual(['get-commit-checks']);
   });
 
-  it('starts without the actions when the required prefix is missing, and logs why', async () => {
+  it('starts without the app status actions when the required prefix is missing, and logs why', async () => {
     const actionsRegistry = { register: jest.fn() };
     const logger = fakeLogger();
 
@@ -245,13 +255,15 @@ describe('scaffolderModuleAppPublication', () => {
       }),
     ).resolves.toBeDefined();
 
-    expect(actionsRegistry.register).not.toHaveBeenCalled();
+    expect(
+      actionsRegistry.register.mock.calls.map(call => call[0].name),
+    ).toEqual(['get-commit-checks']);
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining('projectPathPrefix'),
     );
   });
 
-  it('starts without the actions when the block is absent altogether', async () => {
+  it('starts without the app status actions when the block is absent altogether', async () => {
     const actionsRegistry = { register: jest.fn() };
     const logger = fakeLogger();
 
@@ -261,7 +273,30 @@ describe('scaffolderModuleAppPublication', () => {
       }),
     ).resolves.toBeDefined();
 
-    expect(actionsRegistry.register).not.toHaveBeenCalled();
+    expect(
+      actionsRegistry.register.mock.calls.map(call => call[0].name),
+    ).toEqual(['get-commit-checks']);
     expect(logger.error).toHaveBeenCalled();
+  });
+
+  it('logs why an invalid commit-checks block is refused, and keeps every action registered', async () => {
+    const actionsRegistry = { register: jest.fn() };
+    const logger = fakeLogger();
+
+    await startTestBackend({
+      features: featuresWith(
+        {
+          projectPathPrefix: 'example-org',
+          commitChecks: { allowedGroups: ['example-org/'] },
+        },
+        actionsRegistry,
+        logger,
+      ),
+    });
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('appPublication.commitChecks.allowedGroups.0'),
+    );
+    expect(actionsRegistry.register).toHaveBeenCalledTimes(3);
   });
 });

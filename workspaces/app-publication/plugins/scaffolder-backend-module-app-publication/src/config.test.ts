@@ -3,6 +3,7 @@ import {
   readAppPublicationConfig,
   readAutoMergeConfig,
   readInitiatorMaintainerConfig,
+  readCommitChecksConfig,
 } from './config';
 
 const read = (appPublication: Record<string, unknown>) =>
@@ -235,6 +236,34 @@ describe('readInitiatorMaintainerConfig', () => {
   ])('refuses %s', (_label, value) => {
     expect(() => readInitiatorMaintainer(value)).toThrow(
       /appPublication\.initiatorMaintainer/,
+    );
+  });
+});
+
+const readCommitChecks = (commitChecks: unknown) =>
+  readCommitChecksConfig(
+    new ConfigReader({ appPublication: { commitChecks } } as never),
+  );
+
+describe('readCommitChecksConfig', () => {
+  it('has no group when the block is absent', () => {
+    expect(readCommitChecksConfig(new ConfigReader({}))).toEqual({
+      allowedGroups: [],
+    });
+  });
+
+  it('takes the listed group paths as written', () => {
+    expect(readCommitChecks({ allowedGroups: ['example-org/skills'] })).toEqual(
+      { allowedGroups: ['example-org/skills'] },
+    );
+  });
+
+  it.each([
+    ['a group path with a trailing slash', { allowedGroups: ['example-org/'] }],
+    ['an unknown key', { allowedGroups: ['example-org'], logLines: 10 }],
+  ])('refuses %s', (_label, value) => {
+    expect(() => readCommitChecks(value)).toThrow(
+      /appPublication\.commitChecks/,
     );
   });
 });

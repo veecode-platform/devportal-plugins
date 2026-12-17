@@ -28,6 +28,8 @@ export interface GitlabClientOptions {
   fetch: FetchFunction;
   /** Milliseconds a single request may still take; a request never outlives the call's deadline. */
   remainingMs(): number;
+  /** Sentences that replace MSG_NO_ACCESS and MSG_PROJECT_MISSING for a project that is not an app. */
+  messages?: { noAccess: string; projectMissing: string };
 }
 
 /**
@@ -38,9 +40,15 @@ export interface GitlabClientOptions {
 export class GitlabClient {
   private readonly base: string;
 
+  private readonly noAccess: string;
+  private readonly projectMissing: string;
+
   constructor(private readonly options: GitlabClientOptions) {
+    this.noAccess = options.messages?.noAccess ?? MSG_NO_ACCESS;
+    this.projectMissing =
+      options.messages?.projectMissing ?? MSG_PROJECT_MISSING;
     if (!options.connection.token) {
-      throw new ServiceUnavailableError(MSG_NO_ACCESS);
+      throw new ServiceUnavailableError(this.noAccess);
     }
     this.base = `${options.connection.apiBaseUrl}/projects/${encodeURIComponent(
       options.projectSlug,
@@ -64,7 +72,7 @@ export class GitlabClient {
     }
     if (response.status === 401 || response.status === 403) {
       await discard(response);
-      throw new ServiceUnavailableError(MSG_NO_ACCESS);
+      throw new ServiceUnavailableError(this.noAccess);
     }
     if (response.status >= 500) {
       await discard(response);
@@ -78,7 +86,7 @@ export class GitlabClient {
     const response = await this.get('');
     if (response.status === 404) {
       await discard(response);
-      throw new NotFoundError(MSG_PROJECT_MISSING);
+      throw new NotFoundError(this.projectMissing);
     }
     return parseBody(response, schema);
   }
