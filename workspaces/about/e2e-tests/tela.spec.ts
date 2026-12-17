@@ -11,6 +11,7 @@ test('About: item de menu e página com os dados do backend', async ({ page }) =
   await expect(page.getByText('NodeJS Version')).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Support' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'About' }).first()).toBeVisible();
+  await expect(page.getByText(/undefined|N\/A/)).toHaveCount(0);
   await page.screenshot({ path: shot('info') });
   await page.getByRole('tab', { name: 'Support' }).click();
   await expect(page).toHaveURL(/\/about\/support$/);

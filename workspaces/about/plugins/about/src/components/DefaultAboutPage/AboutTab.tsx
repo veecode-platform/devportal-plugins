@@ -11,6 +11,11 @@ import Alert from '@mui/material/Alert';
 import { VeecodeLogoIcon } from './DevportalIcon';
 import { BackstageLogoIcon } from './BackstageLogoIcon';
 import { useInfo, useSpec } from '../../hooks';
+import {
+  devportalVersionText,
+  hasUpdate,
+  versionOrNotReported,
+} from './versionText';
 import DescriptionIcon from '@mui/icons-material/Description';
 import MemoryIcon from '@mui/icons-material/Memory';
 import DeveloperBoardIcon from '@mui/icons-material/DeveloperBoard';
@@ -23,12 +28,6 @@ export const AboutTab = () => {
     return <Progress />;
   } else if (error) {
     return <Alert severity="error">{error.message}</Alert>;
-  }
-
-  const textDevportalVersion = (): string => {
-    return (about?.devportalVersion !== lastVersion)
-      ? `Its current version is ${about?.devportalVersion}. Update to version ${lastVersion}`
-      : `You are using the latest available version: ${about?.devportalVersion}`;
   }
 
   return (
@@ -54,9 +53,12 @@ export const AboutTab = () => {
               <Box sx={{ display: 'flex', alignItems: 'center' }}>
                 <ListItemText
                   primary="Devportal Version"
-                  secondary={textDevportalVersion()}
+                  secondary={devportalVersionText(
+                    about?.devportalVersion,
+                    lastVersion,
+                  )}
                 />
-                {about?.devportalVersion !== lastVersion && (
+                {hasUpdate(about?.devportalVersion, lastVersion) && (
                   <Chip label="New" sx={{
                     height: '24px',
                     minWidth: '24px',
@@ -118,7 +120,7 @@ export const AboutTab = () => {
               </ListItemAvatar>
               <ListItemText
                 primary="Backstage Version"
-                secondary={about?.backstageVersion}
+                secondary={versionOrNotReported(about?.backstageVersion)}
               />
             </ListItem>
           </List>
