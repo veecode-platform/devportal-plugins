@@ -341,7 +341,19 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
     },
     BackstageSidebar: {
       styleOverrides: {
-        drawer: { borderRight: 'none' },
+        drawer: {
+          borderRight: 'none',
+          /*
+           * The shell's menu box sets `scrollbar-color` for Firefox, so Chrome
+           * 121+ ignores its 6px `::-webkit-scrollbar` rules and draws a 15px
+           * scrollbar when the menu overflows (opening Administration on a
+           * short screen); the content-sized drawer then grows by 15px over
+           * the page. Hiding the scrollbar, as Backstage does on the drawer
+           * itself, keeps one width; the wheel and keyboard still scroll. A
+           * reserved gutter cannot be limited to the open state from here.
+           */
+          '& > div > div': { scrollbarWidth: 'none' },
+        },
       },
     },
 
