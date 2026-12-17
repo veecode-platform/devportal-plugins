@@ -8,19 +8,23 @@ import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { scaffolderActionsExtensionPoint } from '@backstage/plugin-scaffolder-node';
 import { registerAppPublicationActions } from './actions/appPublication';
 import { createMergeRequestAutoMergeAction } from './actions/mergeRequestAutoMerge';
+import { createProjectInitiatorMaintainerAction } from './actions/projectInitiatorMaintainer';
 import {
   type AutoMergeSettings,
+  type InitiatorMaintainerSettings,
   readAppPublicationConfig,
   readAutoMergeConfig,
+  readInitiatorMaintainerConfig,
 } from './config';
 import { systemClock } from './dependencies';
 
 /**
  * Registers the two actions when `appPublication` is valid. When it is missing
  * or invalid, the module logs the reason and registers nothing, so the rest of
- * the scaffolder keeps working. The auto-merge template action is added whatever
- * the block says. It reads only `appPublication.autoMerge`, and when that is
- * missing or invalid it refuses every request.
+ * the scaffolder keeps working. The two template actions are added whatever the
+ * block says. Each reads only its own block, `appPublication.autoMerge` or
+ * `appPublication.initiatorMaintainer`, and when that is missing or invalid it
+ * refuses every request.
  */
 export const scaffolderModuleAppPublication = createBackendModule({
   pluginId: 'scaffolder',
@@ -56,6 +60,18 @@ export const scaffolderModuleAppPublication = createBackendModule({
             }. Fix the appPublication.autoMerge block of the app configuration; the other scaffolder actions are unaffected.`,
           );
         }
+        let initiatorMaintainer: InitiatorMaintainerSettings = {
+          allowedGroups: [],
+        };
+        try {
+          initiatorMaintainer = readInitiatorMaintainerConfig(config);
+        } catch (error) {
+          logger.error(
+            `The initiator-maintainer template action refuses every request: ${
+              error instanceof Error ? error.message : 'invalid configuration'
+            }. Fix the appPublication.initiatorMaintainer block of the app configuration; the other scaffolder actions are unaffected.`,
+          );
+        }
         scaffolderActions.addActions(
           createMergeRequestAutoMergeAction({
             auth,
@@ -63,6 +79,14 @@ export const scaffolderModuleAppPublication = createBackendModule({
             autoMerge,
             fetch: globalThis.fetch,
             clock: systemClock,
+          }),
+          createProjectInitiatorMaintainerAction({
+            auth,
+            userInfo,
+            catalog,
+            gitlabIntegrations,
+            initiatorMaintainer,
+            fetch: globalThis.fetch,
           }),
         );
 

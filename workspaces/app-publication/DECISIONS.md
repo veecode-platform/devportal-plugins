@@ -333,3 +333,37 @@ goes through the export overlay, as the module's earlier versions did.
 
 **Residual risks:** A push that replaces the request's only commit after the run pushed it, and before the first read, is not detected unless the
 run passes `expectedHeadSha`. The retries after a 405 re-read the request's state and head, not its commit list.
+
+## PDR-017: The initiator-maintainer action opens only the project its run created, and only to the caller
+
+**Status:** Proposed, 2026-12-17
+
+**Context:** A template that creates a repository for a person must give that person write access, so they can merge into
+it without the platform team. The only grant `publish:gitlab` offers is `ownerUsername`, which makes the person Owner;
+an Owner can delete the project and change its settings. The upstream `gitlab:group:access` action grants roles on a
+whole group, to any user ids the template passes. The portal's GitLab token can add members to every project its role
+reaches.
+
+**Decision:** The action is a scaffolder template action, not an actions-registry action, so the portal's tools do not
+expose it. Its only input is the run's `repoUrl`. It grants Maintainer, a fixed role, to the run's initiator, whose
+GitLab user id it reads from the `<host>/user-id` annotation the GitLab org provider writes on the User entity. The
+entity is read with the module's own credentials, because a role whose catalog read is conditional may not read its own
+User entity. It writes only when all of these hold:
+
+- the project sits directly in a group listed in `appPublication.initiatorMaintainer.allowedGroups`; an absent or empty list refuses every request;
+- GitLab returns the path and group the `repoUrl` names, and the project's creator is the portal's GitLab user;
+- the project holds at most one commit.
+
+A person with Maintainer or Owner in the project, directly or inherited, is left as they are, which makes a retried step
+safe. A direct membership below Maintainer is not raised. The caller must be a signed-in user. The action does not
+support dry runs.
+
+**Consequences:** The action lives in this module beside the auto-merge action because both are GitLab template actions
+for the portal's own templates, and one export and one install serve both; the module's name no longer describes all of
+it. A signed-in user who can run a template with this step can become Maintainer only of a project the portal created in
+a listed group, while that project holds at most one commit. A template that pushes a second commit before this step
+cannot use it.
+
+**Residual risks:** A user who runs such a template against an existing project that still holds one commit, in a listed
+group, becomes its Maintainer; `publish:gitlab` fails on an existing project first, so this needs a template that reaches
+the step without creating the project. The User entity's GitLab id is trusted as the GitLab org provider wrote it.

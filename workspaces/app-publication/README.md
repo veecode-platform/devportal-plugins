@@ -65,6 +65,42 @@ Residual risks:
 
 The reasons for these choices are in [DECISIONS.md](DECISIONS.md) (PDR-016).
 
+## Initiator-maintainer template action
+
+`gitlab:project:add-initiator-as-maintainer` is a scaffolder template action. A template calls it right after
+`publish:gitlab`, so the person who ran the template becomes a Maintainer of the project the run created. Without it,
+only Owner is available, through the `ownerUsername` input of `publish:gitlab`, and an Owner can delete the project.
+
+Input:
+
+- `repoUrl` (required): the `repoUrl` the `publish:gitlab` step of the same run used, `<host>?owner=<group>&repo=<project>`.
+
+Output:
+
+- `status`: `added` when the action added the person, or `already` when they already had Maintainer or Owner there.
+- `username`: the person's GitLab user name.
+- `projectPath`: the project's path, `<group>/<project>`.
+
+Before it writes anything, the action checks that:
+
+- the caller is a signed-in user;
+- `repoUrl` has exactly the form above, on a host the portal has a GitLab integration with a token for;
+- the project's group is listed in `appPublication.initiatorMaintainer.allowedGroups`, compared exactly: a project in a
+  subgroup of a listed group is refused;
+- the caller's User entity carries the GitLab user id that the GitLab org provider writes, `<host>/user-id`; the entity
+  is read with the module's own credentials;
+- GitLab returns the same project path and group, and the project's creator is the portal's GitLab user;
+- the project holds at most one commit, so a repository already in use is never opened to someone else.
+
+A person who already has Maintainer or Owner in the project, directly or through a group, is left as they are and the
+step reports `already`, so a retried step changes nothing. Otherwise the action adds the person with the Maintainer role.
+It never grants Owner and never adds anyone other than the caller. When GitLab reports that the person is already a direct
+member below Maintainer, the action leaves the role as it is and fails with a sentence that says so. It does not support
+dry runs, so a dry run skips it.
+
+The portal's GitLab user must be able to add members to the project, which takes Maintainer on its group. The reasons
+for these choices are in [DECISIONS.md](DECISIONS.md) (PDR-017).
+
 ## Configuration
 
 `appPublication.projectPathPrefix` is required: the GitLab group path under which every app project must sit, for
@@ -85,6 +121,16 @@ appPublication:
 ```
 
 `allowedProjects` is required for auto-merge. An empty `sourceBranchPrefixes` list is refused.
+
+The initiator-maintainer action reads its own block, `appPublication.initiatorMaintainer`. A missing or invalid block,
+or an empty list, refuses every request and leaves the other actions registered:
+
+```yaml
+appPublication:
+  initiatorMaintainer:
+    allowedGroups:
+      - example-org/skills
+```
 
 ## Development
 
