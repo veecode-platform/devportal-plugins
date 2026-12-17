@@ -66,6 +66,8 @@ export const adminMessages = {
     noRows: 'No application has cost in {{month}}.',
     tableError: 'Could not load the cost per application: {{error}}',
     tableErrorFallback: 'Could not load the cost per application.',
+    tableForbidden:
+      'You do not have permission to see AWS costs. Ask an administrator for the cost-insights-aws.cost.read permission.',
   },
   globalCluster: {
     title: 'In-cluster spend yesterday',

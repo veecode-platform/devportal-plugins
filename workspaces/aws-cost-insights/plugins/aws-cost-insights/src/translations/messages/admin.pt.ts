@@ -60,6 +60,8 @@ export const adminPtMessages = {
     'Não foi possível carregar o custo por aplicação: {{error}}',
   'adminCost.tableErrorFallback':
     'Não foi possível carregar o custo por aplicação.',
+  'adminCost.tableForbidden':
+    'Você não tem permissão para ver os custos da AWS. Peça a um administrador a permissão cost-insights-aws.cost.read.',
   'globalCluster.title': 'Gasto no cluster ontem',
   'globalCluster.subtitle':
     'O que as aplicações usaram no cluster da plataforma ontem. Um dia, não um mês.',

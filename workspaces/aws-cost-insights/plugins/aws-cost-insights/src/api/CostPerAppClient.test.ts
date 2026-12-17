@@ -78,6 +78,22 @@ describe('CostPerAppClient requests', () => {
     ).rejects.toBeInstanceOf(CostPerAppError);
   });
 
+  it.each([
+    [{ name: 'NotAllowedError', message: 'no access' }, 'no access'],
+    [{ name: 'NotAllowedError', message: '' }, 'Forbidden'],
+  ])('reads the text of a Backstage error body %j', async (error, message) => {
+    const fetchApi = fetchReturning({
+      ok: false,
+      status: 403,
+      statusText: 'Forbidden',
+      json: async () => ({ error, response: { statusCode: 403 } }),
+    });
+
+    await expect(
+      fetchAppCost(discoveryApi, fetchApi, APP_A, '2026-11'),
+    ).rejects.toMatchObject({ status: 403, message });
+  });
+
   it('sends the chosen sort with the table request', async () => {
     const fetchApi = fetchReturning({
       ok: true,

@@ -533,6 +533,21 @@ describe('AppCostCard', () => {
     expect(await screen.findByText('$101.00')).toBeInTheDocument();
   });
 
+  it('names the missing permission when the backend refuses the table', async () => {
+    await renderCard({
+      '2026-11': {
+        status: 403,
+        body: { error: { name: 'NotAllowedError', message: '' } },
+      },
+      '2026-10': reply(PREVIOUS),
+    });
+
+    expect(
+      await screen.findByText(/You do not have permission to see AWS costs/),
+    ).toHaveTextContent('cost-insights-aws.cost.read');
+    expect(screen.queryByText(/object Object/)).toBeNull();
+  });
+
   it('loads the six closed months only when the history view is opened', async () => {
     const fetchApi = await renderCard({
       '2026-11': reply(COMPLETE),

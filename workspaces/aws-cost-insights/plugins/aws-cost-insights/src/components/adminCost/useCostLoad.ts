@@ -11,7 +11,11 @@ import {
   fetchCostPerAppTable,
 } from '../../api/CostPerAppClient';
 
-export type LoadError = { message: string; source?: string };
+export type LoadError = {
+  message: string;
+  source?: string;
+  status?: number;
+};
 
 export type Load<T> =
   | { status: 'idle' }
@@ -25,6 +29,7 @@ function toLoadError(err: unknown): LoadError {
   return {
     message: err instanceof Error ? err.message : '',
     source: err instanceof CostPerAppError ? err.source : undefined,
+    status: err instanceof CostPerAppError ? err.status : undefined,
   };
 }
 

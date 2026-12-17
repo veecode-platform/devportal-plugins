@@ -26,7 +26,7 @@ import { AppCostHistory } from './AppCostHistory';
 import { AppCostTable } from './AppCostTable';
 import { AppCostTiles } from './AppCostTiles';
 import { incompleteRowCount } from './appCostModel';
-import { useCostTable } from './useCostLoad';
+import { LoadError, useCostTable } from './useCostLoad';
 
 type View = 'month' | 'history';
 
@@ -55,6 +55,12 @@ export const AppCostCard: FC<{ today?: Date }> = ({ today: todayOverride }) => {
 
   const table = current.status === 'ok' ? current.value : null;
   const error = current.status === 'error' ? current.error : null;
+  const errorMessage = ({ status, message }: LoadError) => {
+    if (status === 403) return t('adminCost.tableForbidden');
+    return message
+      ? t('adminCost.tableError' as any, { error: message })
+      : t('adminCost.tableErrorFallback');
+  };
   const incomplete = table ? incompleteRowCount(table.rows) : 0;
 
   return (
@@ -161,11 +167,7 @@ export const AppCostCard: FC<{ today?: Date }> = ({ today: todayOverride }) => {
             {error && (
               <SectionError
                 source={error.source}
-                message={
-                  error.message
-                    ? t('adminCost.tableError' as any, { error: error.message })
-                    : t('adminCost.tableErrorFallback')
-                }
+                message={errorMessage(error)}
                 onRetry={() => setReloadKey(key => key + 1)}
               />
             )}

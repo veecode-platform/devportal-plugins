@@ -130,12 +130,16 @@ async function getJson<T>(
 
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as {
-      error?: string;
+      error?: string | { message?: string };
       source?: string;
     };
+    // The cost routes answer `error` as text; Backstage errors, such as the
+    // one for a missing permission, answer it as an object.
+    const message =
+      typeof body.error === 'string' ? body.error : body.error?.message;
     throw new CostPerAppError(
       response.status,
-      body.error ?? response.statusText,
+      message || response.statusText,
       body.source,
     );
   }
