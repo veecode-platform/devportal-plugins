@@ -11,14 +11,13 @@ import {
 } from '@backstage/errors';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
 import { z } from 'zod/v3';
-import type { InitiatorMaintainerSettings } from './config';
+import { GROUP_PATH_PATTERN, type InitiatorMaintainerSettings } from './config';
 import type { GitlabIntegrations } from './dependencies';
 import type { FetchFunction } from './gitlab';
 import { discard, readBody, readOk, sendToGitlab } from './gitlabRequest';
 
 export const MAINTAINER_ACCESS_LEVEL = 40;
 
-const GROUP_PATH_PATTERN = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
 const PROJECT_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 const USER_ID_PATTERN = /^[1-9][0-9]*$/;
 const SETTING = 'appPublication.initiatorMaintainer.allowedGroups';
@@ -52,6 +51,7 @@ const projectShape = z
     id: z.number().int(),
     path_with_namespace: z.string(),
     creator_id: z.number().int(),
+    empty_repo: z.boolean(),
     namespace: z.object({ full_path: z.string() }).passthrough(),
   })
   .passthrough();
@@ -110,8 +110,8 @@ export function projectPath(address: ProjectAddress): string {
  * Makes the person who ran the template a Maintainer of the project the run
  * created. Every check runs before the one write. The project must sit directly
  * in a listed group, have been created by the portal's GitLab user, and hold at
- * most one commit, so a repository already in use is never opened to someone
- * else. A person who is already a Maintainer or Owner, directly or through a
+ * most one commit across all its branches, so a repository with history is not
+ * opened to someone else. A person who is already a Maintainer or Owner, directly or through a
  * group, is left as they are, which also makes a retry safe.
  */
 export async function addInitiatorAsMaintainer(
@@ -189,13 +189,17 @@ export async function addInitiatorAsMaintainer(
     return { status: 'already', username: current.username, projectPath: path };
   }
 
-  const commits = await gitlab(
-    'GET',
-    `${projectUrl}/repository/commits?per_page=2`,
-  );
-  if (commits.status === 404) {
-    await discard(commits);
-  } else {
+  // An empty repository has no commit to count. Any other repository must list
+  // its commits, on every branch: a 404 here can mean a disabled repository.
+  if (!project.empty_repo) {
+    const commits = await gitlab(
+      'GET',
+      `${projectUrl}/repository/commits?all=true&per_page=2`,
+    );
+    if (commits.status === 404) {
+      await discard(commits);
+      throw refusal(path, 'GitLab did not list the commits of the project.');
+    }
     const list = await readOk(
       await refuseIfTokenRefused(commits, path),
       commitListShape,

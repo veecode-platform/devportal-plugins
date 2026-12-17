@@ -27,7 +27,7 @@ const PERSON_ID = 77;
 const PERSON = 'example.user';
 const MEMBER_PATH = `/members/all/${PERSON_ID}`;
 const ADD_PATH = '/members';
-const COMMITS_PATH = '/repository/commits?per_page=2';
+const COMMITS_PATH = '/repository/commits?all=true&per_page=2';
 const USER_CREDENTIALS = {
   principal: { type: 'user', userEntityRef: USER_REF },
 } as unknown as BackstageCredentials;
@@ -49,6 +49,7 @@ const project = (overrides: Record<string, unknown> = {}) => ({
   id: 1,
   path_with_namespace: PROJECT_PATH,
   creator_id: TOKEN_USER_ID,
+  empty_repo: false,
   namespace: { full_path: GROUP },
   ...overrides,
 });
@@ -187,13 +188,34 @@ describe('gitlab:project:add-initiator-as-maintainer', () => {
     expect(w.output).toHaveBeenCalledWith('status', 'added');
   });
 
-  it('adds the person to a project whose repository is still empty', async () => {
+  it('adds the person to a project whose repository is still empty, without listing commits', async () => {
     const w = harness();
-    w.gitlab.reply(COMMITS_PATH, status(404));
+    w.gitlab.reply('', json(project({ empty_repo: true })));
 
     await w.run();
 
     expect(posts(w.gitlab)).toHaveLength(1);
+    expect(w.gitlab.calls.map(call => call.path)).not.toContain(COMMITS_PATH);
+  });
+
+  it('counts the commits of every branch, not only the default one', async () => {
+    const w = harness();
+
+    await w.run();
+
+    expect(w.gitlab.calls.map(call => call.path)).toContain(
+      '/repository/commits?all=true&per_page=2',
+    );
+  });
+
+  it('refuses a repository that is not empty when GitLab does not list its commits, and adds no one', async () => {
+    const w = harness();
+    w.gitlab.reply(COMMITS_PATH, status(404));
+
+    await expect(w.run()).rejects.toThrow(
+      /GitLab did not list the commits of the project/,
+    );
+    expect(posts(w.gitlab)).toEqual([]);
   });
 
   it('refuses a caller who is not a signed-in user before reading the catalog or GitLab', async () => {

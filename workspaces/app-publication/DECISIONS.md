@@ -352,7 +352,7 @@ User entity. It writes only when all of these hold:
 
 - the project sits directly in a group listed in `appPublication.initiatorMaintainer.allowedGroups`; an absent or empty list refuses every request;
 - GitLab returns the path and group the `repoUrl` names, and the project's creator is the portal's GitLab user;
-- the project holds at most one commit.
+- the project's repository is empty, or GitLab lists at most one commit across all its branches; a project GitLab reports as not empty whose commits it does not list is refused.
 
 A person with Maintainer or Owner in the project, directly or inherited, is left as they are, which makes a retried step
 safe. A direct membership below Maintainer is not raised. The caller must be a signed-in user. The action does not

@@ -4,7 +4,7 @@ import { z } from 'zod/v3';
 const JOB_OR_ARTIFACT_PATTERN = /^[A-Za-z0-9._:/-]{1,255}$/;
 const KEY_PATTERN = /^[A-Za-z0-9._/-]{1,253}$/;
 const ENVIRONMENT_PATTERN = /^[a-z][a-z0-9-]{0,30}$/;
-const GROUP_PATH_PATTERN = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+export const GROUP_PATH_PATTERN = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
 export const PROJECT_PATH_PATTERN = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/;
 export const DEFAULT_DEPLOY_JOB = 'deploy';
 export const DEFAULT_DEPLOY_ARTIFACT = 'smoke-result.json';

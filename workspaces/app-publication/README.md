@@ -90,13 +90,18 @@ Before it writes anything, the action checks that:
 - the caller's User entity carries the GitLab user id that the GitLab org provider writes, `<host>/user-id`; the entity
   is read with the module's own credentials;
 - GitLab returns the same project path and group, and the project's creator is the portal's GitLab user;
-- the project holds at most one commit, so a repository already in use is never opened to someone else.
+- the project's repository is empty, or holds at most one commit across all its branches, so a repository with
+  history is not opened to someone else. A project that GitLab reports as not empty but whose commits it does not list
+  is refused.
 
 A person who already has Maintainer or Owner in the project, directly or through a group, is left as they are and the
 step reports `already`, so a retried step changes nothing. Otherwise the action adds the person with the Maintainer role.
-It never grants Owner and never adds anyone other than the caller. When GitLab reports that the person is already a direct
-member below Maintainer, the action leaves the role as it is and fails with a sentence that says so. It does not support
-dry runs, so a dry run skips it.
+It never grants Owner and never adds anyone other than the caller. When GitLab reports that the person is already a
+direct member below Maintainer, the action leaves the role as it is and fails with a sentence that says so. It does not
+support dry runs, so a dry run skips it.
+
+These checks do not tie the project to the run. A template that reaches this step without creating the project could
+open an existing project in a listed group whose repository holds one commit (PDR-017).
 
 The portal's GitLab user must be able to add members to the project, which takes Maintainer on its group. The reasons
 for these choices are in [DECISIONS.md](DECISIONS.md) (PDR-017).
