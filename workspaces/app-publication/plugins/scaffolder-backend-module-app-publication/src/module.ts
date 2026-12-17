@@ -9,22 +9,26 @@ import { scaffolderActionsExtensionPoint } from '@backstage/plugin-scaffolder-no
 import { registerAppPublicationActions } from './actions/appPublication';
 import { createMergeRequestAutoMergeAction } from './actions/mergeRequestAutoMerge';
 import { createProjectInitiatorMaintainerAction } from './actions/projectInitiatorMaintainer';
+import { registerCommitChecksAction } from './actions/commitChecks';
 import {
   type AutoMergeSettings,
   type InitiatorMaintainerSettings,
+  type CommitChecksSettings,
   readAppPublicationConfig,
   readAutoMergeConfig,
   readInitiatorMaintainerConfig,
+  readCommitChecksConfig,
 } from './config';
 import { systemClock } from './dependencies';
 
 /**
- * Registers the two actions when `appPublication` is valid. When it is missing
- * or invalid, the module logs the reason and registers nothing, so the rest of
- * the scaffolder keeps working. The two template actions are added whatever the
- * block says. Each reads only its own block, `appPublication.autoMerge` or
- * `appPublication.initiatorMaintainer`, and when that is missing or invalid it
- * refuses every request.
+ * Registers the two app status actions when `appPublication` is valid. When it is
+ * missing or invalid, the module logs the reason and registers neither, so the
+ * rest of the scaffolder keeps working. The two template actions and the
+ * get-commit-checks action are registered whatever that block says. Each reads
+ * only its own block, `appPublication.autoMerge`,
+ * `appPublication.initiatorMaintainer` or `appPublication.commitChecks`, and when
+ * that is missing or invalid it refuses every request.
  */
 export const scaffolderModuleAppPublication = createBackendModule({
   pluginId: 'scaffolder',
@@ -99,17 +103,38 @@ export const scaffolderModuleAppPublication = createBackendModule({
               error instanceof Error ? error.message : 'invalid configuration'
             }. Fix the appPublication block of the app configuration; the other scaffolder actions are unaffected.`,
           );
-          return;
         }
-        registerAppPublicationActions(actionsRegistry, {
+        if (settings !== undefined) {
+          registerAppPublicationActions(actionsRegistry, {
+            auth,
+            catalog,
+            userInfo,
+            settings,
+            gitlabIntegrations,
+            fetch: globalThis.fetch,
+            clock: systemClock,
+            appBaseUrl: config.getOptionalString('app.baseUrl'),
+          });
+        }
+
+        let commitChecks: CommitChecksSettings = { allowedGroups: [] };
+        try {
+          commitChecks = readCommitChecksConfig(config);
+        } catch (error) {
+          logger.error(
+            `The get-commit-checks action refuses every request: ${
+              error instanceof Error ? error.message : 'invalid configuration'
+            }. Fix the appPublication.commitChecks block of the app configuration; the other scaffolder actions are unaffected.`,
+          );
+        }
+        registerCommitChecksAction(actionsRegistry, {
           auth,
-          catalog,
           userInfo,
-          settings,
+          catalog,
           gitlabIntegrations,
+          commitChecks,
           fetch: globalThis.fetch,
           clock: systemClock,
-          appBaseUrl: config.getOptionalString('app.baseUrl'),
         });
       },
     });

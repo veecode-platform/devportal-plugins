@@ -106,6 +106,39 @@ open an existing project in a listed group whose repository holds one commit (PD
 The portal's GitLab user must be able to add members to the project, which takes Maintainer on its group. The reasons
 for these choices are in [DECISIONS.md](DECISIONS.md) (PDR-017).
 
+## Commit checks
+
+`get-commit-checks` is an actions-registry action, so the portal's MCP server exposes it as the tool
+`scaffolder_get-commit-checks`. Claude calls it after it pushes a branch to a GitLab project with GitLab's push options
+(`-o merge_request.create -o merge_request.target=main -o merge_request.auto_merge`), when the person's git sign-in
+cannot read pipelines or job logs. It reads once and never waits: Claude calls it again about 30 seconds later while `done`
+is false.
+
+Input:
+
+- `repository`: the project's address as `git remote get-url origin` prints it, `https://<host>/<group>/<project>`
+  with or without `.git`.
+- `commit`: the full SHA of the pushed commit.
+
+Output: `done`, a `state`, a `nextStep` sentence, and, when they exist, `mergeRequest`, `pipeline` and `failedChecks`
+(at most five failed jobs that may not fail, each with the last 60 cleaned lines of its log in `untrustedJobOutput`, with
+e-mail addresses replaced by `[email]`).
+
+| State      | `done` | Meaning                                                                                                                                                     |
+| ---------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checking` | false  | No merge request holds the commit yet, its pipeline has not started or is running, or it passed and auto-merge is about to merge.                           |
+| `failed`   | true   | The request's pipeline for this commit failed.                                                                                                              |
+| `blocked`  | true   | The request does not merge by itself: auto-merge is off, it conflicts with the default branch, it needs a rebase, or the pipeline stopped without a result. |
+| `merged`   | true   | The commit is on the default branch, through a merged request or a direct push. The tool does not read what the project does after a merge.                 |
+| `closed`   | true   | The only request that held the commit was closed.                                                                                                           |
+| `outdated` | true   | The open request ends at another commit.                                                                                                                    |
+
+Before it reads anything of the project, the action checks that the caller is a signed-in user, that `repository` has
+the form above on a host with a GitLab integration, that the project sits directly in a group listed in
+`appPublication.commitChecks.allowedGroups`, and that the caller has the Developer role or higher in it, directly or
+through a group. The caller's GitLab user id comes from the `<host>/user-id` annotation of their User entity, as for the
+initiator-maintainer action. The reasons are in [DECISIONS.md](DECISIONS.md) (PDR-018).
+
 ## Configuration
 
 `appPublication.projectPathPrefix` is required: the GitLab group path under which every app project must sit, for
@@ -133,6 +166,15 @@ or an empty list, refuses every request and leaves the other actions registered:
 ```yaml
 appPublication:
   initiatorMaintainer:
+    allowedGroups:
+      - example-org/skills
+```
+
+The commit checks action reads `appPublication.commitChecks` the same way:
+
+```yaml
+appPublication:
+  commitChecks:
     allowedGroups:
       - example-org/skills
 ```

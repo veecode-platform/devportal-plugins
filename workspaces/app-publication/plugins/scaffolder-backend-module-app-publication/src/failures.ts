@@ -18,7 +18,7 @@ import {
 } from './resultFiles';
 
 export const MAX_FAILED = 5;
-const LOG_READ_BYTES = 262144;
+export const LOG_READ_BYTES = 262144;
 const LOG_LINE_LIMIT = 500;
 const REASON_PATTERN = /^[a-z_]{1,64}$/;
 /** A job or stage name that may appear in a sentence: a closed label of plain characters. */
@@ -492,7 +492,7 @@ function refusedConfigs(
  * first line is dropped too. A trace without the runner's prefix goes through
  * the same steps, minus the prefix.
  */
-function cleanLines(
+export function cleanLines(
   tail: { text: string; truncated: boolean } | undefined,
 ): string[] {
   if (tail === undefined) {

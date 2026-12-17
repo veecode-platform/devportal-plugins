@@ -136,5 +136,19 @@ export interface Config {
        */
       allowedGroups?: string[];
     };
+    /**
+     * Settings of the get-commit-checks action. Without this block, and with an
+     * empty allowedGroups, the action refuses every request.
+     */
+    commitChecks?: {
+      /**
+       * GitLab group paths whose direct projects the action may read, written
+       * exactly as GitLab writes them, case included. A project in a subgroup
+       * of a listed group is refused. Absent or empty refuses every request.
+       * Default: none.
+       * @visibility backend
+       */
+      allowedGroups?: string[];
+    };
   };
 }

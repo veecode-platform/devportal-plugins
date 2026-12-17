@@ -367,3 +367,26 @@ cannot use it.
 **Residual risks:** A user who runs such a template against an existing project that still holds one commit, in a listed
 group, becomes its Maintainer; `publish:gitlab` fails on an existing project first, so this needs a template that reaches
 the step without creating the project. The User entity's GitLab id is trusted as the GitLab org provider wrote it.
+
+## PDR-018: Claude reads a pushed commit's checks through one read-only tool
+
+**Status:** Proposed, 2026-12-17
+
+**Context:** Claude can work on a GitLab project from a person's computer with the person's git sign-in, which can push
+but cannot read pipelines or job logs. A project that is not an app's catalog System cannot use `get-app-status` or
+`wait-for-app-publication`. Without a way to read the merge request's checks, Claude cannot tell a slow check from a
+refusal, nor explain why a change was refused. The first user is the portal's template for Claude skills repositories.
+
+**Decision:** `get-commit-checks` takes the project's address and the pushed commit and reads, once, the commit's merge
+request into the default branch, that request's pipeline for the commit, and whether the commit reached the default
+branch. It returns one of six states, the failed jobs with the end of their logs, and the next step. It does not wait, so
+it needs no progress messages and fits within the gateway's idle limit; Claude calls it again. Access: the project sits
+directly in a group of `appPublication.commitChecks.allowedGroups`, and the caller has the Developer role or higher in it,
+which is who can push to it. The GitLab user id comes from the User entity, as in PDR-017. The tool names no project kind
+and no job: what a project does after a merge, and what a given check means, belong to that project's own instructions,
+so the `merged` sentence says only that the change went in.
+
+**Consequences:** One more read-only tool in the MCP server. A Developer of a listed project can read its job logs through
+the tool, which GitLab already shows that person. The log lines are data from the job, returned as `untrustedJobOutput`.
+
+**Residual risks:** The tool trusts the User entity's GitLab id as the GitLab org provider wrote it.

@@ -110,10 +110,11 @@ const settingsSchema = z
       .string()
       .regex(KEY_PATTERN, 'may contain only letters, digits and . _ / -')
       .default(DEFAULT_DASHBOARD_ANNOTATION),
-    // Read by readAutoMergeConfig and readInitiatorMaintainerConfig, so a wrong
-    // block stops only its own action.
+    // Read by readAutoMergeConfig, readInitiatorMaintainerConfig and
+    // readCommitChecksConfig, so a wrong block stops only its own action.
     autoMerge: z.unknown().optional(),
     initiatorMaintainer: z.unknown().optional(),
+    commitChecks: z.unknown().optional(),
   })
   .strict()
   .refine(settings => settings.pollIntervalSeconds < settings.maxWaitSeconds, {
@@ -181,26 +182,24 @@ export function readAutoMergeConfig(config: Config): AutoMergeSettings {
   return parsed.data;
 }
 
-const initiatorMaintainerSchema = z
-  .object({
-    allowedGroups: z
-      .array(
-        z
-          .string()
-          .regex(
-            GROUP_PATH_PATTERN,
-            'must be a GitLab group path such as example-org/skills, with no leading or trailing slash',
-          )
-          .refine(
-            path =>
-              !path
-                .split('/')
-                .some(segment => segment === '..' || segment === '.'),
-            'must not contain a . or .. segment',
-          ),
+const allowedGroupsSchema = z
+  .array(
+    z
+      .string()
+      .regex(
+        GROUP_PATH_PATTERN,
+        'must be a GitLab group path such as example-org/skills, with no leading or trailing slash',
       )
-      .default([]),
-  })
+      .refine(
+        path =>
+          !path.split('/').some(segment => segment === '..' || segment === '.'),
+        'must not contain a . or .. segment',
+      ),
+  )
+  .default([]);
+
+const initiatorMaintainerSchema = z
+  .object({ allowedGroups: allowedGroupsSchema })
   .strict();
 
 export type InitiatorMaintainerSettings = z.infer<
@@ -220,6 +219,28 @@ export function readInitiatorMaintainerConfig(
   if (!parsed.success) {
     throw new Error(
       describeIssues('appPublication.initiatorMaintainer', parsed.error.issues),
+    );
+  }
+  return parsed.data;
+}
+
+const commitChecksSchema = z
+  .object({ allowedGroups: allowedGroupsSchema })
+  .strict();
+
+export type CommitChecksSettings = z.infer<typeof commitChecksSchema>;
+
+/**
+ * Reads `appPublication.commitChecks`: the groups whose direct projects the
+ * get-commit-checks tool may read. A missing block, or a missing or empty list,
+ * allows no group.
+ */
+export function readCommitChecksConfig(config: Config): CommitChecksSettings {
+  const raw = config.getOptional('appPublication.commitChecks') ?? {};
+  const parsed = commitChecksSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(
+      describeIssues('appPublication.commitChecks', parsed.error.issues),
     );
   }
   return parsed.data;
