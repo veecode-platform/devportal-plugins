@@ -320,6 +320,15 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
         iconContainer: {},
       },
     },
+
+    // Chrome 121+ honours scrollbar-color and ignores ::-webkit-scrollbar, so the
+    // menu scroll box shows a classic 15px bar on overflow and the drawer widens.
+    // Hide it, as Backstage's own drawer already does (Sidebar/Bar.esm.js).
+    BackstageSidebar: {
+      styleOverrides: {
+        drawer: { '& > div > div': { scrollbarWidth: 'none' } },
+      },
+    },
     // Cast: BackstageInfoCard / BackstageSidebarItem are valid Backstage override
     // keys applied at runtime (verified in the spike), but they are not present in
     // the MUI Components type that UnifiedThemeOptions['components'] resolves to.
