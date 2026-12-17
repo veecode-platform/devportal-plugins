@@ -115,6 +115,7 @@ export const LdapSignInPage = (props: LdapSignInPageProps) => {
                 onSubmit={onSubmit}
                 onSignInError={onSignInError}
                 error={error}
+                initialUsername={username}
                 {...props.options}
             />
         </>

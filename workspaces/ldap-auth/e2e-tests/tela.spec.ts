@@ -69,6 +69,7 @@ async function abrirEntrada(page: Page) {
 test('LDAP: página de entrada aparece no lugar do portal', async ({ page }) => {
   await abrirEntrada(page);
   await expect(page.getByLabel('Password', { exact: false })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Login', exact: true }),
   ).toBeVisible();
@@ -86,6 +87,11 @@ test('LDAP: senha errada mantém na entrada, senha certa abre o portal', async (
   await expect(
     page.getByRole('textbox', { name: 'LDAP Name' }),
   ).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('alert')).toContainText('Sign-in failed');
+  await expect(page.getByRole('textbox', { name: 'LDAP Name' })).toHaveValue(
+    'jsmith',
+  );
+  await page.screenshot({ path: shot('recusado') });
 
   await page.getByRole('textbox', { name: 'LDAP Name' }).fill('jsmith');
   await page.getByLabel('Password', { exact: false }).fill('senha-certa');

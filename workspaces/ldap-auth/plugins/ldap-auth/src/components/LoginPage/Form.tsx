@@ -4,12 +4,14 @@ import Paper from '@mui/material/Paper';
 import TextField from '@mui/material/TextField';
 import Container from '@mui/material/Container';
 import Button from '@mui/material/Button';
+import Alert from '@mui/material/Alert';
 import PasswordValidator from 'password-validator';
 
 export type LoginFormProps = {
     onSubmit: (username: string, password: string) => void;
     onSignInError?: (error: Error) => void;
     error?: Error;
+    initialUsername?: string;
     helperTextUsername?: string;
     helperTextPassword?: string;
     validateUsername?: (usr: string) => boolean;
@@ -24,10 +26,16 @@ const usernameSchema = new PasswordValidator();
 passwordSchema.is().min(4).not().spaces();
 usernameSchema.is().min(4).is().max(40).not().spaces();
 
+// The backend answers 401 only when the credentials are missing; a refusal by
+// the LDAP server and a server out of reach both arrive as another error.
+const SIGN_IN_FAILED =
+    'Sign-in failed. Check the user name and the password. If they are correct, the LDAP server may be unavailable: contact the administrator.';
+
 export const LoginForm = ({
     onSubmit,
     onSignInError,
     error,
+    initialUsername = '',
     helperTextUsername,
     helperTextPassword,
     validatePassword,
@@ -39,7 +47,7 @@ export const LoginForm = ({
     const validateUsern =
         validateUsername || usernameSchema.validate.bind(usernameSchema);
 
-    const [username, setUsername] = useState('');
+    const [username, setUsername] = useState(initialUsername);
     const [password, setPassword] = useState('');
     const [uError, setUError] = useState(Boolean(error));
     const [pError, setPError] = useState(Boolean(error));
@@ -90,6 +98,14 @@ export const LoginForm = ({
                         }}
                     >
                         <form onSubmit={(e) => e.preventDefault()}>
+                            {error && (
+                                <Alert
+                                    severity="error"
+                                    sx={{ mb: 1, textAlign: 'left' }}
+                                >
+                                    {SIGN_IN_FAILED}
+                                </Alert>
+                            )}
                             <TextField
                                 required
                                 label={usernameLabel || 'LDAP Name'}
