@@ -20,9 +20,10 @@ command to run in `devportal-local` for proof 2.
 
 ## Configuration
 
-The module reads the `appSecrets` key once at start. A missing key, or a value that does not
-parse, stops the backend before any action runs, and the error names the setting, for example
-`appSecrets.writerRoleArn must be an IAM role ARN`.
+The module reads the `appSecrets` key once at start. With a missing key, or a value that does not
+parse, the module registers none of its actions and logs an error that names the setting, for
+example `appSecrets.writerRoleArn must be an IAM role ARN`. The rest of the portal starts as usual,
+so turning the module on before configuring it never takes the portal down.
 
 | Key                | Meaning                                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
@@ -103,7 +104,8 @@ of 60 minutes, refresh through the token only (`ALLOW_REFRESH_TOKEN_AUTH`), user
 hidden, token revocation on, the callback URL `<appUrl>/oauth2/callback` and the sign-out URL
 `<appUrl>/`. The scope `aws.cognito.signin.user.admin` is never requested, because it lets a user
 change their own e-mail address and the proxy trusts that address. A `scopes` key, or any other key
-the table does not list, stops the backend at start.
+the table does not list, is refused at start like any other invalid value: the module registers no
+action and logs the setting.
 
 The three secrets sit at the same paths the register action uses, under the names
 `OAUTH2_PROXY_CLIENT_ID`, `OAUTH2_PROXY_CLIENT_SECRET` and `OAUTH2_PROXY_COOKIE_SECRET`. The cookie

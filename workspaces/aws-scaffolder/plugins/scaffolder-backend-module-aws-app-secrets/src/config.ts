@@ -285,8 +285,8 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * Reads `appSecrets` once at start. A missing or malformed entry stops the
- * backend before any template or action runs.
+ * Reads `appSecrets` once at start. A missing or malformed entry throws; the
+ * module then logs the reason and registers none of its actions.
  */
 export function readAppSecretsConfig(config: Config): AppSecretsSettings {
   const raw = config.getOptional('appSecrets');
