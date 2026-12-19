@@ -171,6 +171,14 @@ template step failed or the System has simply not been discovered yet. Two first
 new app at the same moment can leave two clients of one name; the action then refuses until one is
 removed.
 
+### When the portal has no AWS identity
+
+Every action run starts with `AssumeRole` on the writer role, signed with the portal's own AWS
+identity from the default credential chain. A backend pod with no identity at all (no IAM Roles for
+Service Accounts, EKS Pod Identity, instance role or `AWS_*` variables) fails there with
+`Could not assume the writer role: CredentialsProviderError`, followed by a sentence that says so.
+Nothing is written. An identity that exists but may not assume the role fails with `AccessDenied`.
+
 ### Session policy
 
 The action assumes the writer role with a session name `task-<task id>` and the user as source

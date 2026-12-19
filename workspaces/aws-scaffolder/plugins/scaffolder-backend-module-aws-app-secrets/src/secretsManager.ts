@@ -34,6 +34,13 @@ export interface WriterCredentials {
 }
 
 /**
+ * Added to the AssumeRole failure when the SDK found no credentials at all, so
+ * the message points at the portal's own AWS identity and not at the role.
+ */
+export const NO_PORTAL_IDENTITY =
+  '. The portal itself has no AWS identity to call STS with: give the backend pod one (IAM Roles for Service Accounts, EKS Pod Identity, an instance role, or AWS_* environment variables), allowed to assume appSecrets.writerRoleArn';
+
+/**
  * Assumes the writer role for one call. The session name ties the call to its
  * task in CloudTrail and the source identity names the user who started it.
  */
@@ -50,7 +57,12 @@ export async function assumeWriterRole(
       }),
     )
     .catch((error: unknown) => {
-      throw new Error(`Could not assume the writer role: ${errorName(error)}`);
+      const name = errorName(error);
+      throw new Error(
+        `Could not assume the writer role: ${name}${
+          name === 'CredentialsProviderError' ? NO_PORTAL_IDENTITY : ''
+        }`,
+      );
     });
 
   const credentials = response.Credentials;
