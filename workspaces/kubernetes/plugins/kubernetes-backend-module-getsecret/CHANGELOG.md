@@ -7,6 +7,9 @@
 - Register the same strategy also as `veecodeauth`, besides `serviceAccount`. A cluster with
   `authProvider: veecodeauth` needs the frontend module `@veecode-platform/plugin-kubernetes-module-veecode-auth`,
   which resolves that provider on the server. Clusters with `authProvider: serviceAccount` are unchanged.
+  Under `veecodeauth` the strategy is strict: a cluster without `secretName`, or with an unsupported `source`, is
+  refused instead of falling back to the portal pod's own service account token. The 4.x kubernetes backend refuses
+  `serviceAccount` on catalog-defined clusters for that reason, and a catalog Resource can name `veecodeauth`.
 
 ### Patch Changes
 
