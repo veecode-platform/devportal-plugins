@@ -1,3 +1,5 @@
+import { createMockActionContext } from '@backstage/plugin-scaffolder-node-test-utils';
+import { exec } from 'child_process';
 import { createDeckSyncAction } from './deckSync';
 import { ConfigReader } from '@backstage/config';
 import { resolveKongInstance } from './kongConfig';
@@ -109,5 +111,57 @@ describe('resolveKongInstance (sync context)', () => {
 
     const result = resolveKongInstance(config, 'slashed');
     expect(result.kongAddr).toBe('http://kong:8001/ws');
+  });
+});
+
+jest.mock('child_process', () => ({
+  exec: jest.fn((cmd: string, cb: (e: Error | null, r: { stdout: string; stderr: string }) => void) =>
+    cb(null, { stdout: `ran: ${cmd}`, stderr: '' }),
+  ),
+}));
+
+describe('deck sync input validation', () => {
+  const execMock = exec as unknown as jest.Mock;
+  // the handler fills the defaults itself, so a partial input is enough here
+  const context = (input: Record<string, string>) =>
+    createMockActionContext({ input, workspacePath: '/tmp/k2-ws' }) as any;
+  const config = new ConfigReader({
+    kong: { instances: [{ id: 'default', apiBaseUrl: 'http://kong:8001' }] },
+  });
+  const run = (input: Record<string, string>) =>
+    createDeckSyncAction({ config }).handler(context(input));
+
+  beforeEach(() => execMock.mockClear());
+
+  it('runs the default command against the configured instance', async () => {
+    await run({ kongInstance: 'default', kongConfigPath: 'kong.yaml', deckTag: 'veecode-x' });
+    expect(execMock.mock.calls[0][0]).toBe(
+      'deck gateway sync /tmp/k2-ws/kong.yaml --kong-addr http://kong:8001  --select-tag veecode-x',
+    );
+  });
+
+  it('refuses a deckCommand that is not allowed', async () => {
+    await expect(run({ deckCommand: 'touch /tmp/pwned; deck gateway sync' })).rejects.toThrow(
+      'Invalid deck command',
+    );
+    expect(execMock).not.toHaveBeenCalled();
+  });
+
+  it('accepts a deckCommand listed in config', async () => {
+    const custom = new ConfigReader({
+      scaffolder: { actions: { veecode: { kong: { deck: { allowedSyncCommands: ['deck gateway diff'] } } } } },
+    });
+    await createDeckSyncAction({ config: custom }).handler(context({ deckCommand: 'deck gateway diff' }));
+    expect(execMock.mock.calls[0][0]).toMatch(/^deck gateway diff \/tmp\/k2-ws\/kong.yaml/);
+  });
+
+  it.each([
+    ['kong.yaml; touch /tmp/pwned', 'forbidden characters'],
+    ['$(id).yaml', 'forbidden characters'],
+    ['/etc/passwd', 'must be relative'],
+    ['../outside.yaml', 'within the workspace'],
+  ])('refuses kongConfigPath %s', async (kongConfigPath, message) => {
+    await expect(run({ kongConfigPath })).rejects.toThrow(message);
+    expect(execMock).not.toHaveBeenCalled();
   });
 });
