@@ -229,3 +229,24 @@ app:
 
 Without this, both pages claim the path `/adoption-insights` when Adoption Insights is
 installed. Without Adoption Insights, the tab says that it is not available.
+
+Red Hat's page is enabled only for users who have the `adoption-insights.events.read`
+permission (its `page:adoption-insights` extension declares
+`if: { permissions: { $contains: adoption-insights.events.read } }`). When the
+permission framework is on and the user does not have it, the page is left out, so
+nothing reaches the Adoption tab and it says that Adoption Insights is not available.
+Grant the permission to the roles that should see the tab, for example in the RBAC
+policy file:
+
+```csv
+p, role:default/admin, adoption-insights.events.read, read, allow
+```
+
+The Value tab needs `platform-value.read` in the same way:
+
+```csv
+p, role:default/admin, platform-value.read, read, allow
+```
+
+With the permission framework off (`permission.enabled: false`), every user sees both
+tabs.
