@@ -7,7 +7,8 @@
 
 import { createApp } from '@backstage/frontend-defaults';
 import '@backstage/ui/css/styles.css';
-// import { veecodeKubernetesAuthModule } from './veecodeKubernetesAuthModule';
+// The veecodeauth frontend module is the package @veecode-platform/plugin-kubernetes-module-veecode-auth
+// (plugins/kubernetes-module-veecode-auth); add it to this app's dependencies to load it by feature discovery.
 
 /**
  * Create the Backstage app instance with the new frontend system.
