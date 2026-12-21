@@ -63,7 +63,11 @@ const veecodeHomepageNfsPlugin = createFrontendPlugin({
 
 export default veecodeHomepageNfsPlugin;
 
-/** Traduções da homepage, registradas no app (pluginId app), como pede a skill. */
+/**
+ * Traduções da homepage, registradas no app (pluginId app): a entrada de traduções do app é interna e descarta
+ * tradução vinda de outro plugin. O portal dinâmico só lê o default export de cada módulo exposto, então este módulo
+ * chega a ele pelo segundo módulo do pacote, `./translations` (src/translationsModule.ts), que o exporta como default.
+ */
 export const veecodeHomepageTranslationsModule = createFrontendModule({
   pluginId: 'app',
   extensions: [

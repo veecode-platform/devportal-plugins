@@ -1,5 +1,11 @@
 # @veecode-platform/plugin-aws-cost-insights
 
+## 0.6.1
+
+### Patch Changes
+
+- Translations reach the dynamic portal: the app translations module is now the default export of a second exposed module, `./translations`.
+
 ## 0.6.0
 
 ### Minor Changes

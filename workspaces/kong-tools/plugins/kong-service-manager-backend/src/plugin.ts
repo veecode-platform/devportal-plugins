@@ -3,6 +3,7 @@ import {
   createBackendPlugin,
 } from '@backstage/backend-plugin-api';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
+import { kongPermissions } from '@veecode-platform/backstage-plugin-kong-service-manager-common';
 import { createRouter } from './router';
 import { KongServiceManagerService } from './services/KongServiceManagerService';
 import { KnexPromotionStore } from './services/promotionStore';
@@ -25,13 +26,18 @@ export const kongServiceManagerBackendPlugin = createBackendPlugin({
         config: coreServices.rootConfig,
         logger: coreServices.logger,
         permissions: coreServices.permissions,
+        permissionsRegistry: coreServices.permissionsRegistry,
         database: coreServices.database,
         scheduler: coreServices.scheduler,
         userInfo: coreServices.userInfo,
         catalog: catalogServiceRef,
       },
-      async init({ httpAuth, httpRouter, config, logger, permissions, database, scheduler, userInfo, catalog }) {
+      async init({ httpAuth, httpRouter, config, logger, permissions, permissionsRegistry, database, scheduler, userInfo, catalog }) {
         logger.info('Initializing Kong Service Manager backend plugin...');
+
+        // Registers the 14 kong.* permissions, so the permission framework publishes them
+        // (/.well-known/backstage/permissions/metadata) and the RBAC UI can list them in policies.
+        permissionsRegistry.addPermissions(kongPermissions);
 
         const kongService = KongServiceManagerService.create({ logger, config });
 

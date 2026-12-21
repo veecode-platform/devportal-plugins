@@ -2,7 +2,7 @@ import { createTemplateAction } from '@backstage/plugin-scaffolder-node';
 import { Config } from '@backstage/config';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import { join } from 'path';
+import { isAbsolute, join, normalize, relative, resolve } from 'path';
 import { resolveKongInstance } from './kongConfig';
 
 const execAsync = promisify(exec);
@@ -80,6 +80,27 @@ export function createDeckSyncAction(options: { config: Config }) {
         ctx.logger.info(`Using Kong Admin API at: ${resolvedAddr}`);
       } else {
         ctx.logger.info('Using deck default Kong Admin API address (from env vars like DECK_KONG_ADDR or defaults)');
+      }
+
+      // Validate deckCommand to prevent command injection: the command runs in a shell, so only
+      // the commands listed in config (default: deck gateway sync) are accepted, as generate does.
+      const allowedSyncCommands = options.config.getOptionalStringArray(
+        'scaffolder.actions.veecode.kong.deck.allowedSyncCommands',
+      ) ?? ['deck gateway sync'];
+      if (!allowedSyncCommands.includes(deckCommand)) {
+        throw new Error(`Invalid deck command. Allowed commands: ${allowedSyncCommands.join(', ')}`);
+      }
+
+      // Validate kongConfigPath: relative, inside the workspace, and without shell metacharacters or spaces
+      if (/[;|&$`()<>'"\\\s]/.test(kongConfigPath)) {
+        throw new Error('kongConfigPath contains forbidden characters (shell metacharacters, quotes or spaces)');
+      }
+      if (isAbsolute(kongConfigPath)) {
+        throw new Error('kongConfigPath must be relative, not absolute');
+      }
+      const resolvedConfigPath = resolve(ctx.workspacePath, normalize(kongConfigPath));
+      if (relative(ctx.workspacePath, resolvedConfigPath).startsWith('..')) {
+        throw new Error('kongConfigPath must be within the workspace directory');
       }
 
       // Validate deckTag to prevent command injection

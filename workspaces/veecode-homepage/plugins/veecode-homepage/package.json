@@ -1,9 +1,24 @@
 {
   "name": "@veecode-platform/plugin-veecode-homepage",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "license": "Apache-2.0",
   "main": "src/index.ts",
   "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./translations": "./src/translationsModule.ts",
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "translations": [
+        "src/translationsModule.ts"
+      ],
+      "package.json": [
+        "package.json"
+      ]
+    }
+  },
   "publishConfig": {
     "access": "public",
     "main": "dist/index.esm.js",

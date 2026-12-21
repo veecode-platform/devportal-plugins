@@ -89,6 +89,21 @@ For Kong Konnect connectivity:
 - `DECK_KONNECT_CONTROL_PLANE_NAME`
 - `DECK_KONNECT_TOKEN`
 
+#### Allowed sync commands
+
+The sync action runs `deckCommand` in a shell, so it only accepts the commands listed in config (default:
+`deck gateway sync`), like the generate action does with `allowedCommands`:
+
+```yaml
+scaffolder:
+  actions:
+    veecode:
+      kong:
+        deck:
+          allowedCommands: [deck file openapi2kong]   # generate
+          allowedSyncCommands: [deck gateway sync]     # sync
+```
+
 #### Priority
 
 When multiple sources are provided, the resolution order is: **`kongInstance`** > **`kongAddr` input** > **environment variables** (deck defaults).
