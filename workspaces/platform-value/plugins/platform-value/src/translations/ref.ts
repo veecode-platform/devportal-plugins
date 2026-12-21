@@ -24,7 +24,7 @@ export const platformValueMessages = {
   },
   adoptionNotAvailable: {
     title: 'Adoption Insights is not available',
-    text: 'This tab shows the Adoption Insights page. Install and enable the Adoption Insights plugins, and keep their route registered, to see it here.',
+    text: 'This tab shows the Adoption Insights page. To see it here, enable the Adoption Insights plugins, connect their page to this tab (see the plugin README), and ask an administrator for the adoption-insights.events.read permission.',
   },
   collection: {
     label: 'Collection status',

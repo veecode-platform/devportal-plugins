@@ -16,7 +16,7 @@ export const ptMessages = {
     'Peça a um administrador a permissão {{permission}} para ver estes valores.',
   'adoptionNotAvailable.title': 'O Adoption Insights não está disponível',
   'adoptionNotAvailable.text':
-    'Esta aba mostra a página do Adoption Insights. Instale e habilite os plugins do Adoption Insights, e mantenha a rota deles registrada, para vê-la aqui.',
+    'Esta aba mostra a página do Adoption Insights. Para vê-la aqui, habilite os plugins do Adoption Insights, ligue a página deles a esta aba (ver o README do plugin) e peça a um administrador a permissão adoption-insights.events.read.',
   'collection.label': 'Estado da coleta',
   'collection.upToDate': 'Coleta em dia',
   'collection.stale': 'Coleta atrasada',
