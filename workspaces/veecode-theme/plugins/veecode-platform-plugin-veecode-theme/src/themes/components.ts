@@ -1,4 +1,5 @@
 import type { UnifiedThemeOptions } from '@backstage/theme';
+import { buttonGuard, tableCellWrap, type ButtonGuardColors } from './buttonGuard';
 
 /**
  * MUI v5 component overrides shared by the VeeCode light & dark themes.
@@ -6,11 +7,23 @@ import type { UnifiedThemeOptions } from '@backstage/theme';
  * This is where most of the "doesn't look like stock Backstage" lives. Keep it
  * tasteful and version-resilient — prefer `styleOverrides.root` tweaks over
  * deep class-key selectors, which break across MUI minors.
+ *
+ * A factory: the button guard needs the palette colors of each mode.
  */
-export const components = {
+export const makeComponents = (colors: ButtonGuardColors) => ({
   MuiButton: {
     styleOverrides: {
-      root: { textTransform: 'none', borderRadius: 8 },
+      ...buttonGuard(colors),
+      root: {
+        textTransform: 'none',
+        borderRadius: 8,
+        ...buttonGuard(colors).root,
+      },
+    },
+  },
+  MuiTableCell: {
+    styleOverrides: {
+      root: tableCellWrap,
     },
   },
   MuiTab: {
@@ -61,4 +74,4 @@ export const components = {
   // Cast: BackstageSidebarPage is a valid Backstage override key applied at
   // runtime, but it is not in the MUI Components type that
   // UnifiedThemeOptions['components'] resolves to.
-} as UnifiedThemeOptions['components'];
+}) as UnifiedThemeOptions['components'];

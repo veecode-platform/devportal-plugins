@@ -1,5 +1,6 @@
 import type { UnifiedThemeOptions } from '@backstage/theme';
 import { tokens, type ThemeMode } from './tokens';
+import { buttonGuard, tableCellWrap } from './buttonGuard';
 
 /*
  * Vertigo — MUI + Backstage component overrides. ONE coherent visual language:
@@ -31,6 +32,14 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
   const elev = dark ? tokens.elevationDark : tokens.elevation;
   const hoverOverlay = dark ? tokens.state.hoverOverlayDark : tokens.state.hoverOverlay;
   // Keyboard-only focus ring, identical on every interactive component.
+  // Repeats the button look against a late MUI v4 reset (see buttonGuard.ts).
+  const guard = buttonGuard({
+    primary: dark ? tokens.brand.dark.primary : tokens.brand.blue,
+    primaryHover: dark ? '#3668b3' : '#054cb2',
+    onPrimary: dark ? 'rgba(0, 0, 0, 0.87)' : '#ffffff',
+    radius: tokens.radius.md,
+    dark,
+  });
   const focusRing = {
     '&:focus-visible': {
       outline: `2px solid ${tokens.state.focusRing}`,
@@ -112,13 +121,19 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
           '&:hover': { boxShadow: elev.e0 },
           '&.Mui-disabled': { opacity: tokens.state.disabledOpacity },
           ...focusRing,
+          '&.MuiButtonBase-root': { borderRadius: tokens.radius.md, padding: '6px 14px' },
         },
-        containedPrimary: { '&:hover': { boxShadow: elev.e0 } },
-        text: { '&:hover': { backgroundColor: hoverOverlay } },
+        containedPrimary: { '&:hover': { boxShadow: elev.e0 }, ...guard.containedPrimary },
+        text: { '&:hover': { backgroundColor: hoverOverlay }, ...guard.text },
+        textPrimary: guard.textPrimary,
         outlined: {
           borderColor: hairlineColor,
           '&:hover': { borderColor: hairlineColor, backgroundColor: hoverOverlay },
+          ...guard.outlined,
+          '&.MuiButtonBase-root': { ...guard.outlined['&.MuiButtonBase-root'], borderColor: hairlineColor },
         },
+        outlinedPrimary: guard.outlinedPrimary,
+        contained: guard.contained,
       },
     },
 
@@ -265,7 +280,7 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
     // the medium row-height for an even rhythm.
     MuiTableCell: {
       styleOverrides: {
-        root: { borderBottom: hairline, height: tokens.density.rowHeight },
+        root: { borderBottom: hairline, height: tokens.density.rowHeight, ...tableCellWrap },
         head: { fontWeight: 600, borderBottom: hairline, color: tokens.brand.textSecondary },
       },
     },
