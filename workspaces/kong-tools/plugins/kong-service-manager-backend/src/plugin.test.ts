@@ -83,4 +83,29 @@ describe('kongServiceManagerBackendPlugin', () => {
     const hasPromotionsTable = await knex.schema.hasTable('promotions');
     expect(hasPromotionsTable).toBe(true);
   });
+  it('publishes the 14 kong.* permissions for the RBAC UI', async () => {
+    const { server } = await startTestBackend({
+      features: [
+        kongServiceManagerBackendPlugin,
+        catalogServiceMock.factory({ entities: [] }),
+        mockServices.rootConfig.factory({ data: {} }),
+      ],
+    });
+
+    const res = await request(server).get(
+      '/api/kong-service-manager-backend/.well-known/backstage/permissions/metadata',
+    );
+    expect(res.status).toBe(200);
+    const names = res.body.permissions.map((p: { name: string }) => p.name);
+    expect(names).toHaveLength(14);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'kong.instances.read',
+        'kong.service.read',
+        'kong.routes.read',
+        'kong.plugins.read',
+        'kong.plugin.promote',
+      ]),
+    );
+  });
 });
