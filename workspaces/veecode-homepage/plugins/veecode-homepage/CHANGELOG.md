@@ -1,5 +1,11 @@
 # @veecode-platform/plugin-veecode-homepage
 
+## 1.0.6
+
+### Patch Changes
+
+- Translations reach the dynamic portal: the app translations module is now the default export of a second exposed module, `./translations`, because the dynamic feature loader only reads default exports and the app translations input only accepts modules of the `app` plugin.
+
 ## 1.0.5
 
 ### Patch Changes
