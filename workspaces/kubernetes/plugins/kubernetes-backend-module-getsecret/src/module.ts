@@ -30,9 +30,13 @@ export const kubernetesVeecodeModule = createBackendModule({
           addDefaultKubernetesAuthStrategies(authStrategy, config, logger);
         }
         logger.info('VEECODE: Registering VeecodeCustomAuthStrategy authentication strategy for Kubernetes');
-        // authStrategy.addAuthStrategy("veecodeauth", new VeecodeCustomAuthStrategy(logger));
         const fetchSecretWithRawHttps = config.getOptionalBoolean('veecode.kubernetes.fetchSecretWithRawHttps') ?? false;
-        authStrategy.addAuthStrategy("serviceAccount", new VeecodeCustomAuthStrategy(logger, fetchSecretWithRawHttps));
+        const veecodeStrategy = new VeecodeCustomAuthStrategy(logger, fetchSecretWithRawHttps);
+        authStrategy.addAuthStrategy("serviceAccount", veecodeStrategy);
+        // The same token sources under their own name, in strict mode (no fallback to the pod's own token): a
+        // cluster with authProvider "veecodeauth" needs the frontend module
+        // @veecode-platform/plugin-kubernetes-module-veecode-auth, which resolves it on the server.
+        authStrategy.addAuthStrategy("veecodeauth", new VeecodeCustomAuthStrategy(logger, fetchSecretWithRawHttps, true));
         // logger.debug('VEECODE: Registering ServiceAccountStrategy authentication strategy for Kubernetes');
         // authStrategy.addAuthStrategy("serviceAccount", new ServiceAccountStrategy());
         logger.debug('VEECODE: Successfully registered VeecodeCustomAuthStrategy');

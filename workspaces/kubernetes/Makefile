@@ -1,10 +1,10 @@
 #
 # Makefile for kubernetes workspace
-# - Handles kubernetes-backend-module-getsecret plugin
+# - Handles kubernetes-backend-module-getsecret and kubernetes-module-veecode-auth
 # - Supports both static and dynamic plugin builds
 #
 
-VERSION ?= 1.1.0
+VERSION ?= 1.2.0
 
 # Cross-platform sed in-place
 SED_INPLACE := $(shell if [ "$$(uname)" = "Darwin" ]; then echo "sed -i ''"; else echo "sed -i"; fi)
@@ -12,7 +12,9 @@ SED_INPLACE := $(shell if [ "$$(uname)" = "Darwin" ]; then echo "sed -i ''"; els
 # Plugin directories
 PLUGIN_DIR = plugins/kubernetes-backend-module-getsecret
 
-ALL_PLUGIN_DIRS = $(PLUGIN_DIR)
+AUTH_DIR = plugins/kubernetes-module-veecode-auth
+
+ALL_PLUGIN_DIRS = $(PLUGIN_DIR) $(AUTH_DIR)
 
 .PHONY: help build build-dynamic pack pack-dynamic \
 	set-version clean clean-dynamic
@@ -48,15 +50,16 @@ build:
 
 # Build all dynamic plugins
 build-dynamic: build
-	cd $(PLUGIN_DIR) && YARN_ENABLE_IMMUTABLE_INSTALLS=false npx @red-hat-developer-hub/cli@1.11.2 plugin export
+	cd $(PLUGIN_DIR) && YARN_ENABLE_IMMUTABLE_INSTALLS=false npx @red-hat-developer-hub/cli@1.11.2 plugin export --embed-package @backstage/plugin-kubernetes-backend
+	cd $(AUTH_DIR) && YARN_ENABLE_IMMUTABLE_INSTALLS=false npx @red-hat-developer-hub/cli@1.11.2 plugin export
 
 # Pack all static plugins
 pack:
-	cd $(PLUGIN_DIR) && npm pack
+	for d in $(ALL_PLUGIN_DIRS); do (cd $$d && npm pack); done
 
 # Pack all dynamic plugins
 pack-dynamic:
-	cd $(PLUGIN_DIR)/dist-dynamic && npm pack
+	for d in $(ALL_PLUGIN_DIRS); do (cd $$d/dist-dynamic && npm pack); done
 
 # Full clean
 clean:
@@ -79,5 +82,5 @@ clean:
 # Clean only dist-dynamic directories
 clean-dynamic:
 	@echo "Cleaning kubernetes dist-dynamic directories..."
-	rm -rf $(PLUGIN_DIR)/dist-dynamic
+	rm -rf $(PLUGIN_DIR)/dist-dynamic $(AUTH_DIR)/dist-dynamic $(AUTH_DIR)/dist-scalprum
 	@echo "Cleaned. Run build-dynamic to rebuild."

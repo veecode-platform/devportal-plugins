@@ -38,6 +38,15 @@ These features extend the original behavior of the standard core `kubernetes` pl
 
 ## Features (catalog)
 
+> **DevPortal 4.x (Backstage 1.54, kubernetes backend 0.21.10) and later.** The kubernetes backend now refuses
+> `kubernetes.io/auth-provider: serviceAccount` on a catalog-defined cluster, keeps only the `kubernetes.io/*`
+> annotations as `authMetadata` (so the `vee.codes/kubernetes-*` annotations below never reach this module), and
+> ignores an api-server URL that resolves to a private address unless `dangerouslyAllowClusterUrls` lists it. A cluster
+> defined only in the catalog therefore cannot take its token from a Secret any more. What still works: a catalog
+> Resource with the same name as a `config` cluster, which this module merges with the config entry (config wins,
+> `authMetadata` included). The `veecodeauth` provider never falls back to the portal pod's own token.
+
+
 The module also provides a custom cluster locator that enhances the default catalog-based cluster discovery with additional features, allowing clusters to define authentication from annotations. When used together, a cluster can be completely defined in the catalog (without any `app-config` entry).
 
 ### Architecture
