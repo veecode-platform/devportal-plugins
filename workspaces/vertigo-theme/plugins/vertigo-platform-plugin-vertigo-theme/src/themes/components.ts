@@ -1,5 +1,6 @@
 import type { UnifiedThemeOptions } from '@backstage/theme';
 import { tokens, type ThemeMode } from './tokens';
+import { buttonGuard, tableCellWrap } from './buttonGuard';
 
 /*
  * Vertigo — MUI + Backstage component overrides. ONE coherent visual language:
@@ -31,6 +32,14 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
   const elev = dark ? tokens.elevationDark : tokens.elevation;
   const hoverOverlay = dark ? tokens.state.hoverOverlayDark : tokens.state.hoverOverlay;
   // Keyboard-only focus ring, identical on every interactive component.
+  // Repeats the button look against a late MUI v4 reset (see buttonGuard.ts).
+  const guard = buttonGuard({
+    primary: dark ? tokens.brand.dark.primary : tokens.brand.blue,
+    primaryHover: dark ? '#3668b3' : '#054cb2',
+    onPrimary: dark ? 'rgba(0, 0, 0, 0.87)' : '#ffffff',
+    radius: tokens.radius.md,
+    dark,
+  });
   const focusRing = {
     '&:focus-visible': {
       outline: `2px solid ${tokens.state.focusRing}`,
@@ -112,13 +121,19 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
           '&:hover': { boxShadow: elev.e0 },
           '&.Mui-disabled': { opacity: tokens.state.disabledOpacity },
           ...focusRing,
+          '&.MuiButtonBase-root': { borderRadius: tokens.radius.md, padding: '6px 14px' },
         },
-        containedPrimary: { '&:hover': { boxShadow: elev.e0 } },
-        text: { '&:hover': { backgroundColor: hoverOverlay } },
+        containedPrimary: { '&:hover': { boxShadow: elev.e0 }, ...guard.containedPrimary },
+        text: { '&:hover': { backgroundColor: hoverOverlay }, ...guard.text },
+        textPrimary: guard.textPrimary,
         outlined: {
           borderColor: hairlineColor,
           '&:hover': { borderColor: hairlineColor, backgroundColor: hoverOverlay },
+          ...guard.outlined,
+          '&.MuiButtonBase-root': { ...guard.outlined['&.MuiButtonBase-root'], borderColor: hairlineColor },
         },
+        outlinedPrimary: guard.outlinedPrimary,
+        contained: guard.contained,
       },
     },
 
@@ -265,7 +280,7 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
     // the medium row-height for an even rhythm.
     MuiTableCell: {
       styleOverrides: {
-        root: { borderBottom: hairline, height: tokens.density.rowHeight },
+        root: { borderBottom: hairline, height: tokens.density.rowHeight, ...tableCellWrap },
         head: { fontWeight: 600, borderBottom: hairline, color: tokens.brand.textSecondary },
       },
     },
@@ -318,6 +333,46 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
           '& $iconContainer': { color: tokens.brand.dark.primary },
         },
         iconContainer: {},
+      },
+    },
+
+    // Chrome 121+ honours scrollbar-color and ignores ::-webkit-scrollbar, so the
+    // menu scroll box shows a classic 15px bar on overflow and the drawer widens.
+    // Hide it, as Backstage's own drawer already does (Sidebar/Bar.esm.js).
+    BackstageSidebar: {
+      styleOverrides: {
+        drawer: { '& > div > div': { scrollbarWidth: 'none' } },
+      },
+    },
+
+    /*
+     * Scroll contract for the 4.x shell (RHDH 2.1). The image always loads a global
+     * CSS rule from the Red Hat theme package (@red-hat-developer-hub/backstage-plugin-theme,
+     * bui/component-overrides.css) that, from 600px up, pins `html` and `#root` to
+     * the window height with `overflow: hidden`. The Red Hat theme compensates by
+     * making BackstageSidebarPage (the box around menu and content) the only
+     * scroll container; a theme that does not do the same leaves every page longer
+     * than the window cut at the bottom. This block keeps that contract: the box
+     * takes the window height minus the global header, when there is one, and
+     * scrolls its own content.
+     */
+    BackstageSidebarPage: {
+      styleOverrides: {
+        root: {
+          '@media (min-width: 600px)': {
+            boxSizing: 'border-box',
+            height: '100vh',
+            maxHeight: '100vh',
+            minHeight: '0 !important',
+            overflowX: 'hidden',
+            overflowY: 'auto',
+            overscrollBehavior: 'none',
+            ':root:has(#global-header) &': {
+              height: 'calc(100vh - var(--rhdh-global-header-height, 64px)) !important',
+              maxHeight: 'calc(100vh - var(--rhdh-global-header-height, 64px)) !important',
+            },
+          },
+        },
       },
     },
     // Cast: BackstageInfoCard / BackstageSidebarItem are valid Backstage override

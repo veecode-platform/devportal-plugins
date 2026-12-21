@@ -4,7 +4,7 @@ import {
   palettes,
   shapes,
 } from '@backstage/theme';
-import { components } from './components';
+import { makeComponents } from './components';
 
 const accent = '#2ec8b6';
 const accentBright = '#00b39b';
@@ -41,5 +41,11 @@ export const veecodeDark = createUnifiedTheme({
     app: header,
     apis: header,
   },
-  components,
+  components: makeComponents({
+    primary: accent,
+    primaryHover: '#208c7f',
+    onPrimary: 'rgba(0, 0, 0, 0.87)',
+    radius: 8,
+    dark: true,
+  }),
 });
