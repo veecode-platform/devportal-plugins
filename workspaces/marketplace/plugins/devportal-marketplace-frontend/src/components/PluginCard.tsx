@@ -43,6 +43,8 @@ import { BadgeTriange } from './Badges';
 import { CategoryLinkButton } from './CategoryLinkButton';
 import { PluginIcon } from './PluginIcon';
 import { useTranslation } from '../hooks/useTranslation';
+import { InstallationErrorAlert } from './SharedAlerts';
+import { getSourceCodeUrl } from '../utils/missingEnvironmentVariables';
 
 export interface PluginCardSkeletonProps {
   animation?: 'pulse' | 'wave' | false;
@@ -141,13 +143,18 @@ export const PluginCard = ({ plugin }: { plugin: ExtensionsPlugin }) => {
   const canWrite = permissions.data?.write === Permission.ALLOW;
   const queryClient = useQueryClient();
   const enableMutation = useEnablePlugin(false);
+  // An install or enable the backend refused, such as one whose configuration
+  // reads variables the portal pod does not have.
+  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     confirmLabel: string;
     onConfirm: () => void;
   } | null>(null);
 
-  const invalidateQueries = useCallback(() => {
+  const invalidateQueries = useCallback((res?: unknown) => {
+    const message = (res as any)?.error?.message;
+    setActionError(typeof message === 'string' ? message : null);
     queryClient.invalidateQueries({ queryKey: ['pending-changes'] });
     queryClient.invalidateQueries({ queryKey: ['plugins'] });
   }, [queryClient]);
@@ -316,6 +323,14 @@ export const PluginCard = ({ plugin }: { plugin: ExtensionsPlugin }) => {
           )}
         </Stack>
       </CardActions>
+      {actionError && (
+        <CardContent sx={{ pt: 0 }} onClick={e => e.stopPropagation()}>
+          <InstallationErrorAlert
+            message={actionError}
+            sourceCodeUrl={getSourceCodeUrl(plugin)}
+          />
+        </CardContent>
+      )}
       <ConfirmActionDialog
         open={confirmAction !== null}
         title={confirmAction?.title ?? ''}

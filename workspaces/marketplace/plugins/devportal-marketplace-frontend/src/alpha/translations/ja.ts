@@ -258,6 +258,16 @@ const extensionsTranslationJa = createTranslationMessages({
     'install.errors.failedToSave': '保存に失敗しました',
     'install.errors.invalidYaml':
       '{{line}} 行目、{{column}} 列目の YAML が無効です: {{reason}}',
+    'install.errors.missingEnvironmentVariables.title':
+      'ポータルのポッドに環境変数がありません',
+    'install.errors.missingEnvironmentVariables.names':
+      'この設定は、ポータルにない変数を参照しています: {{names}}。',
+    'install.errors.missingEnvironmentVariables.restart':
+      'ポータルのポッドの環境変数として作成してください。ポッドに追加した変数はポータルの再起動後にのみ読み込まれます。再起動後にインストールしてください。',
+    'install.errors.missingEnvironmentVariables.secrets':
+      'パスワード、トークン、クライアントシークレットもポッドの変数に設定し、エディターには入力しないでください。エディターで保存した内容はデータベースに平文で保存されます。',
+    'install.errors.missingEnvironmentVariables.sourceCode':
+      '各値の意味はプラグインのソースコードを参照してください',
     loading: '読み込み中...',
     error: 'エラーが発生しました',
     retry: '再試行',

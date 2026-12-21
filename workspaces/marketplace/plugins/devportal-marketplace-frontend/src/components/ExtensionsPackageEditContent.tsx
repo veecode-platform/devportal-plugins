@@ -56,6 +56,8 @@ import { useInstallationContext } from './InstallationContext';
 import { useTranslation } from '../hooks/useTranslation';
 import { ExtensionsStatus, getPluginActionTooltipMessage } from '../utils';
 import { InstallationWarning } from './InstallationWarning';
+import { InstallationErrorAlert } from './SharedAlerts';
+import { getSourceCodeUrl } from '../utils/missingEnvironmentVariables';
 
 interface TabItem {
   label: string;
@@ -284,19 +286,15 @@ export const ExtensionsPackageEditContent = ({
       {/* Content above the two sided "editor area" */}
       {showEditWarning && <InstallationWarning configData={pkgConfig.data} />}
       {saveError && (
-        <Alert severity="error" sx={{ mb: '1rem' }}>
-          {saveError}
-        </Alert>
+        <InstallationErrorAlert
+          message={saveError}
+          sourceCodeUrl={getSourceCodeUrl(pkg)}
+        />
       )}
       {!pkg.spec?.dynamicArtifact && (
         <Alert severity="error" sx={{ mb: '1rem' }}>
           <AlertTitle>{t('alert.missingDynamicArtifactTitle')}</AlertTitle>
           <MarkdownContent content={t('alert.missingDynamicArtifact')} />
-        </Alert>
-      )}
-      {saveError && (
-        <Alert severity="error" sx={{ mb: '1rem' }}>
-          {saveError}
         </Alert>
       )}
 

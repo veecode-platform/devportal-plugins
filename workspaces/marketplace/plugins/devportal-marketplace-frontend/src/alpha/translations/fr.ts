@@ -257,6 +257,16 @@ const extensionsTranslationFr = createTranslationMessages({
     'install.errors.failedToSave': 'Échec de la sauvegarde',
     'install.errors.invalidYaml':
       'YAML non valide à la ligne {{line}}, colonne {{column}} : {{reason}}',
+    'install.errors.missingEnvironmentVariables.title':
+      "Variables d'environnement manquantes dans le pod du portail",
+    'install.errors.missingEnvironmentVariables.names':
+      "Cette configuration lit des variables que le portail n'a pas : {{names}}.",
+    'install.errors.missingEnvironmentVariables.restart':
+      "Créez-les comme variables d'environnement du pod du portail. Une variable ajoutée au pod n'est lue qu'après le redémarrage du portail : installez après le redémarrage.",
+    'install.errors.missingEnvironmentVariables.secrets':
+      "Les mots de passe, jetons et client secrets vont aussi dans des variables du pod, jamais saisis dans l'éditeur : ce que l'éditeur enregistre est stocké en clair dans la base de données.",
+    'install.errors.missingEnvironmentVariables.sourceCode':
+      'Voir le code source du plugin pour la signification de chaque valeur',
     loading: 'Chargement en cours...',
     error: "Une erreur s'est produite",
     retry: 'Réessayer',
