@@ -426,6 +426,7 @@ describe('POST /plugin/:namespace/:name/configuration', () => {
   });
 
   it('applies the first appConfigExamples entry when the editor sends no pluginConfig', async () => {
+    process.env.SONARQUBE_URL = 'https://sonar.example.com';
     const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
 
     await request(app)
@@ -442,6 +443,69 @@ describe('POST /plugin/:namespace/:name/configuration', () => {
       .expect(200);
 
     expect(stored.body.configYaml).toContain('baseUrl: ${SONARQUBE_URL}');
+    delete process.env.SONARQUBE_URL;
+  });
+
+  it('refuses with 400 and the missing names when the stored config reads unset variables', async () => {
+    delete process.env.SONARQUBE_URL;
+    delete process.env.SONARQUBE_TOKEN;
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+
+    // The example default brings ${SONARQUBE_URL}; the typed entry adds a token.
+    const fromExample = await request(app)
+      .post('/plugin/default/example-editor/configuration')
+      .send({ configYaml: `- package: ${EDITOR}\n  disabled: false\n` });
+    expect(fromExample.status).toBe(400);
+    expect(fromExample.body.error.name).toBe('InputError');
+    expect(fromExample.body.error.message).toMatch(
+      /^Missing environment variables in the portal pod: SONARQUBE_URL\./,
+    );
+
+    const typed = await request(app)
+      .post('/plugin/default/example-editor/configuration')
+      .send({
+        configYaml: [
+          `- package: ${EDITOR}`,
+          '  disabled: false',
+          '  pluginConfig:',
+          '    sonarqube:',
+          '      baseUrl: ${SONARQUBE_URL}',
+          '      apiKey: ${SONARQUBE_TOKEN}',
+          '',
+        ].join('\n'),
+      });
+    expect(typed.status).toBe(400);
+    expect(typed.body.error.message).toMatch(
+      /^Missing environment variables in the portal pod: SONARQUBE_URL, SONARQUBE_TOKEN\./,
+    );
+
+    const stored = await request(app)
+      .get('/plugin/default/example-editor/configuration')
+      .expect(200);
+    expect(stored.body.configYaml ?? '').not.toContain('sonarqube');
+  });
+
+  it('accepts the same config once the variables exist in the process', async () => {
+    process.env.SONARQUBE_URL = 'https://sonar.example.com';
+    process.env.SONARQUBE_TOKEN = 'not-a-real-token';
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+
+    await request(app)
+      .post('/plugin/default/example-editor/configuration')
+      .send({
+        configYaml: [
+          `- package: ${EDITOR}`,
+          '  disabled: false',
+          '  pluginConfig:',
+          '    sonarqube:',
+          '      baseUrl: ${SONARQUBE_URL}',
+          '      apiKey: ${SONARQUBE_TOKEN:-}',
+          '',
+        ].join('\n'),
+      })
+      .expect(200);
+    delete process.env.SONARQUBE_URL;
+    delete process.env.SONARQUBE_TOKEN;
   });
 
   it.each([
@@ -502,4 +566,69 @@ describe('POST /plugin/:namespace/:name/configuration', () => {
       expect(stored.body.configYaml ?? '').not.toContain('sonarqube');
     },
   );
+});
+
+describe('POST /package/:namespace/:name/configuration', () => {
+  it('refuses a package config that reads an unset variable, and stores it once set', async () => {
+    delete process.env.W3_FRESH_HOST;
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+    const configYaml = [
+      `package: ${INSTALLED_NOW}`,
+      'disabled: false',
+      'pluginConfig:',
+      '  fresh:',
+      '    host: ${W3_FRESH_HOST}',
+      '',
+    ].join('\n');
+
+    const refused = await request(app)
+      .post('/package/default/example-fresh/configuration')
+      .send({ configYaml });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toMatch(
+      /^Missing environment variables in the portal pod: W3_FRESH_HOST\./,
+    );
+
+    process.env.W3_FRESH_HOST = 'fresh.example.com';
+    await request(app)
+      .post('/package/default/example-fresh/configuration')
+      .send({ configYaml })
+      .expect(200);
+    delete process.env.W3_FRESH_HOST;
+  });
+});
+
+describe('PATCH /plugin/:namespace/:name/configuration/disable', () => {
+  it('refuses the install of the card when the example config reads an unset variable, and writes nothing', async () => {
+    delete process.env.SONARQUBE_URL;
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+
+    const refused = await request(app)
+      .patch('/plugin/default/example-editor/configuration/disable')
+      .send({ disabled: false });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toMatch(
+      /^Missing environment variables in the portal pod: SONARQUBE_URL\./,
+    );
+    const stored = await request(app)
+      .get('/plugin/default/example-editor/configuration')
+      .expect(200);
+    expect(stored.body.configYaml ?? '').not.toContain('sonarqube');
+
+    process.env.SONARQUBE_URL = 'https://sonar.example.com';
+    await request(app)
+      .patch('/plugin/default/example-editor/configuration/disable')
+      .send({ disabled: false })
+      .expect(200);
+    delete process.env.SONARQUBE_URL;
+  });
+
+  it('disables without checking variables', async () => {
+    delete process.env.SONARQUBE_URL;
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+    await request(app)
+      .patch('/plugin/default/example-editor/configuration/disable')
+      .send({ disabled: true })
+      .expect(200);
+  });
 });

@@ -260,6 +260,16 @@ const extensionsTranslationIt = createTranslationMessages({
     'install.errors.failedToSave': 'Impossibile salvare',
     'install.errors.invalidYaml':
       'YAML non valido alla riga {{line}}, colonna {{column}}: {{reason}}',
+    'install.errors.missingEnvironmentVariables.title':
+      "Variabili d'ambiente mancanti nel pod del portale",
+    'install.errors.missingEnvironmentVariables.names':
+      'Questa configurazione legge variabili che il portale non ha: {{names}}.',
+    'install.errors.missingEnvironmentVariables.restart':
+      "Createle come variabili d'ambiente del pod del portale. Una variabile aggiunta al pod viene letta solo dopo il riavvio del portale: installate dopo il riavvio.",
+    'install.errors.missingEnvironmentVariables.secrets':
+      "Password, token e client secret vanno anch'essi in variabili del pod, mai digitati nell'editor: ciò che l'editor salva è memorizzato nel database in chiaro.",
+    'install.errors.missingEnvironmentVariables.sourceCode':
+      'Consultate il codice sorgente del plugin per il significato di ogni valore',
     loading: 'Caricamento...',
     error: 'Si è verificato un errore',
     retry: 'Riprovare',

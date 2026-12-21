@@ -33,6 +33,10 @@ import { matches } from './utils/permissionUtils';
 import { InstallationDataService } from './installation/InstallationDataService';
 import { ConfigFormatError } from './errors/ConfigFormatError';
 import { findYamlSyntaxError } from './validation/configValidation';
+import {
+  findMissingEnvironmentVariables,
+  missingEnvironmentVariablesMessage,
+} from './validation/environmentVariables';
 import { Document, isMap, isSeq, parseDocument } from 'yaml';
 import { toBlockStyle } from './utils/yamlFormat';
 import { DEFAULT_NAMESPACE } from '@backstage/catalog-model';
@@ -269,6 +273,7 @@ export async function createRouter(
       if (!newConfig) {
         throw new InputError("'configYaml' object must be present");
       }
+      assertEnvironmentVariablesSet(newConfig);
       try {
         await installationDataService.updatePackageConfig(
           extensionsPackage.spec.dynamicArtifact,
@@ -306,6 +311,7 @@ export async function createRouter(
       }
 
       if (!disabled) {
+        await assertAutoConfigVariablesSet([extensionsPackage]);
         // Install: apply auto-config from appConfigExamples
         try {
           const existingConfig = await installationDataService.getPackageConfig(
@@ -456,11 +462,10 @@ export async function createRouter(
         plugin.metadata.namespace ?? DEFAULT_NAMESPACE,
         plugin.metadata.name,
       );
+      const configToStore = withExamplePluginConfig(newConfig, packages);
+      assertEnvironmentVariablesSet(configToStore);
       try {
-        await installationDataService.updatePluginConfig(
-          plugin,
-          withExamplePluginConfig(newConfig, packages),
-        );
+        await installationDataService.updatePluginConfig(plugin, configToStore);
       } catch (e) {
         if (e instanceof ConfigFormatError) {
           throw new InputError(e.message);
@@ -495,6 +500,7 @@ export async function createRouter(
           plugin.metadata.namespace ?? DEFAULT_NAMESPACE,
           plugin.metadata.name,
         );
+        await assertAutoConfigVariablesSet(packages);
         for (const pkg of packages) {
           const artifact = pkg.spec?.dynamicArtifact;
           if (!artifact) continue;
@@ -722,6 +728,46 @@ export async function createRouter(
     const doc = new Document(entry);
     toBlockStyle(doc.contents);
     return doc.toString({ lineWidth: 120 });
+  };
+
+  /**
+   * Refuses a configuration that reads `${NAME}` variables the portal process
+   * does not have: once stored, it would keep the portal from starting after
+   * the next restart. Only the names go back, never values.
+   */
+  const assertEnvironmentVariablesSet = (...configYamls: string[]) => {
+    const missing = [
+      ...new Set(configYamls.flatMap(yaml => findMissingEnvironmentVariables(yaml))),
+    ];
+    if (missing.length > 0) {
+      throw new InputError(missingEnvironmentVariablesMessage(missing));
+    }
+  };
+
+  /**
+   * The same check for an install without the editor (the Install button of
+   * the card and the enable toggle): the configuration it would store is the
+   * one already stored or the Package's appConfigExamples[0]. Runs before
+   * anything is written, so a refused install leaves no row behind.
+   */
+  const assertAutoConfigVariablesSet = async (
+    packages: Array<{
+      spec?: {
+        dynamicArtifact?: string;
+        appConfigExamples?: Array<{ title?: string; content?: unknown }>;
+      };
+    }>,
+  ) => {
+    const configYamls: string[] = [];
+    for (const pkg of packages) {
+      const artifact = pkg.spec?.dynamicArtifact;
+      if (!artifact) continue;
+      const existingConfig = await installationDataService
+        .getPackageConfig(artifact)
+        .catch(() => undefined);
+      configYamls.push(buildPackageYaml(artifact, false, pkg, existingConfig));
+    }
+    assertEnvironmentVariablesSet(...configYamls);
   };
 
   /**

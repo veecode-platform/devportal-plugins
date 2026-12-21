@@ -75,6 +75,8 @@ import { useTranslation } from '../hooks/useTranslation';
 import { CodeEditorCard } from './CodeEditorCard';
 import { TabPanel } from './TabPanel';
 import { InstallationWarning } from './InstallationWarning';
+import { InstallationErrorAlert } from './SharedAlerts';
+import { getSourceCodeUrl } from '../utils/missingEnvironmentVariables';
 
 interface TabItem {
   label: string;
@@ -304,7 +306,12 @@ export const ExtensionsPluginInstallContent = ({
       {showInstallationWarning && (
         <InstallationWarning configData={pluginConfig.data} />
       )}
-      {installationError && <Alert severity="error">{installationError}</Alert>}
+      {installationError && (
+        <InstallationErrorAlert
+          message={installationError}
+          sourceCodeUrl={getSourceCodeUrl(plugin, ...packages)}
+        />
+      )}
       {yamlSyntaxError && <Alert severity="error">{yamlSyntaxError}</Alert>}
       {missingDynamicArtifact && (
         <Alert severity="error">

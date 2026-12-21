@@ -26,9 +26,11 @@ import {
   generateExtensionsEnableLineNumbers,
 } from '../utils';
 import { useTranslation } from '../hooks/useTranslation';
+import { parseMissingEnvironmentVariables } from '../utils/missingEnvironmentVariables';
 
+// VeeCode DevPortal page on installing plugins through the Marketplace.
 const PRODUCTION_DOCS_URL =
-  'https://docs.redhat.com/en/documentation/red_hat_developer_hub/latest/html/installing_and_viewing_plugins_in_red_hat_developer_hub/rhdh-extensions-plugins_assembly-install-third-party-plugins-rhdh#con-extensions-managing-plugins_rhdh-extensions-plugins';
+  'https://docs.platform.vee.codes/devportal/plugins/adding/#via-marketplace';
 
 const EXTENSIONS_ENABLE_DOCS_URL =
   'https://docs.redhat.com/en/documentation/red_hat_developer_hub/latest/html/installing_and_viewing_plugins_in_red_hat_developer_hub/rhdh-extensions-plugins_assembly-install-third-party-plugins-rhdh#proc-extensions-enabling-plugins-installation_rhdh-extensions-plugins';
@@ -107,6 +109,69 @@ export const BackendRestartAlert = ({
         <Typography component="div" sx={{ pt: '8px' }}>
           <Link component="button" underline="none" onClick={onViewItems}>
             {viewItemsLabel}
+          </Link>
+        </Typography>
+      )}
+    </Alert>
+  );
+};
+
+type InstallationErrorAlertProps = {
+  message: string;
+  sourceCodeUrl?: string;
+};
+
+/**
+ * The error that blocks Install or Save. When the backend refused the
+ * configuration because the portal pod lacks variables it reads, the alert
+ * names them and says how to provide them; any other error shows as sent.
+ */
+export const InstallationErrorAlert = ({
+  message,
+  sourceCodeUrl,
+}: InstallationErrorAlertProps) => {
+  const { t } = useTranslation();
+  const missing = parseMissingEnvironmentVariables(message);
+
+  if (!missing) {
+    return (
+      <Alert severity="error" sx={{ mb: '1rem' }}>
+        {message}
+      </Alert>
+    );
+  }
+
+  return (
+    <Alert
+      severity="error"
+      sx={{ mb: '1rem' }}
+      data-testid="missing-environment-variables"
+    >
+      <AlertTitle>
+        {t('install.errors.missingEnvironmentVariables.title')}
+      </AlertTitle>
+      <Typography variant="body2" sx={{ mb: 1 }}>
+        {(t as any)('install.errors.missingEnvironmentVariables.names', {
+          names: missing.join(', '),
+        })}
+      </Typography>
+      <Typography variant="body2" sx={{ mb: 1 }}>
+        {t('install.errors.missingEnvironmentVariables.restart')}
+      </Typography>
+      <Typography variant="body2" sx={{ mb: sourceCodeUrl ? 1 : 0 }}>
+        {t('install.errors.missingEnvironmentVariables.secrets')}
+      </Typography>
+      {sourceCodeUrl && (
+        <Typography variant="body2">
+          <Link
+            href={sourceCodeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={e => e.stopPropagation()}
+          >
+            {t('install.errors.missingEnvironmentVariables.sourceCode')}
+            &nbsp;
+            <OpenInNewIcon fontSize="inherit" />
           </Link>
         </Typography>
       )}

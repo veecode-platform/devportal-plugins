@@ -257,6 +257,16 @@ const extensionsTranslationDe = createTranslationMessages({
     'install.errors.failedToSave': 'Speichern fehlgeschlagen',
     'install.errors.invalidYaml':
       'Ungültiges YAML in Zeile {{line}}, Spalte {{column}}: {{reason}}',
+    'install.errors.missingEnvironmentVariables.title':
+      'Fehlende Umgebungsvariablen im Portal-Pod',
+    'install.errors.missingEnvironmentVariables.names':
+      'Diese Konfiguration liest Variablen, die das Portal nicht hat: {{names}}.',
+    'install.errors.missingEnvironmentVariables.restart':
+      'Legen Sie sie als Umgebungsvariablen des Portal-Pods an. Eine dem Pod hinzugefügte Variable wird erst nach dem Neustart des Portals gelesen: installieren Sie nach dem Neustart.',
+    'install.errors.missingEnvironmentVariables.secrets':
+      'Passwörter, Tokens und Client-Secrets gehören ebenfalls in Pod-Variablen und werden nie im Editor eingegeben: Was der Editor speichert, liegt im Klartext in der Datenbank.',
+    'install.errors.missingEnvironmentVariables.sourceCode':
+      'Im Quellcode des Plugins steht, was jeder Wert bedeutet',
     loading: 'Ladevorgang läuft...',
     error: 'Es ist ein Fehler aufgetreten',
     retry: 'Wiederholen',
