@@ -1,6 +1,6 @@
 #
 # Makefile for kubernetes workspace
-# - Handles kubernetes-backend-module-getsecret and kubernetes-module-veecode-auth
+# - Handles kubernetes-backend-module-getsecret plugin
 # - Supports both static and dynamic plugin builds
 #
 
@@ -12,9 +12,7 @@ SED_INPLACE := $(shell if [ "$$(uname)" = "Darwin" ]; then echo "sed -i ''"; els
 # Plugin directories
 PLUGIN_DIR = plugins/kubernetes-backend-module-getsecret
 
-AUTH_DIR = plugins/kubernetes-module-veecode-auth
-
-ALL_PLUGIN_DIRS = $(PLUGIN_DIR) $(AUTH_DIR)
+ALL_PLUGIN_DIRS = $(PLUGIN_DIR)
 
 .PHONY: help build build-dynamic pack pack-dynamic \
 	set-version clean clean-dynamic
@@ -51,7 +49,6 @@ build:
 # Build all dynamic plugins
 build-dynamic: build
 	cd $(PLUGIN_DIR) && YARN_ENABLE_IMMUTABLE_INSTALLS=false npx @red-hat-developer-hub/cli@1.11.2 plugin export --embed-package @backstage/plugin-kubernetes-backend
-	cd $(AUTH_DIR) && YARN_ENABLE_IMMUTABLE_INSTALLS=false npx @red-hat-developer-hub/cli@1.11.2 plugin export
 
 # Pack all static plugins
 pack:
@@ -82,5 +79,5 @@ clean:
 # Clean only dist-dynamic directories
 clean-dynamic:
 	@echo "Cleaning kubernetes dist-dynamic directories..."
-	rm -rf $(PLUGIN_DIR)/dist-dynamic $(AUTH_DIR)/dist-dynamic $(AUTH_DIR)/dist-scalprum
+	rm -rf $(PLUGIN_DIR)/dist-dynamic
 	@echo "Cleaned. Run build-dynamic to rebuild."

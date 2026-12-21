@@ -16,13 +16,6 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
   constructor(
     private readonly logger: LoggerService,
     private readonly fetchSecretWithRawHttps: boolean,
-    /**
-     * Strict mode (the `veecodeauth` provider): never fall back to the inherited ServiceAccountStrategy, which
-     * sends the portal pod's own service account token when the cluster has no token. A catalog-defined
-     * cluster can name any auth provider but not `serviceAccount`, so without this a Resource with
-     * `kubernetes.io/auth-provider: veecodeauth` would get the pod token sent to its api-server URL.
-     */
-    private readonly strict: boolean = false,
   ) {
     super();
     this.logger.debug('VEECODE: VeecodeCustomAuthStrategy constructor');
@@ -61,11 +54,6 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
     
     // If no secretName, use default (inherited) ServiceAccountStrategy behavior
     if (!secretName) {
-      if (this.strict) {
-        throw new Error(
-          `VEECODE: cluster ${clusterDetails.name} uses the veecodeauth provider but has no secretName in authMetadata`,
-        );
-      }
       this.logger.debug("VEECODE: No secretName found, using default (inherited) ServiceAccountStrategy behavior");
       return super.getCredential(clusterDetails);
     }
@@ -101,11 +89,6 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
         token = await this.getTokenFromFile(secretName);
         break;
       default:
-        if (this.strict) {
-          throw new Error(
-            `VEECODE: cluster ${clusterDetails.name} uses the veecodeauth provider with an unsupported source '${source}' (must be secret, env or file)`,
-          );
-        }
         this.logger.debug("VEECODE: Source ${source} not supported (must be secret, env or file). Getting credentials using default (inherited) ServiceAccountStrategy behavior");
         return super.getCredential(clusterDetails);
     }

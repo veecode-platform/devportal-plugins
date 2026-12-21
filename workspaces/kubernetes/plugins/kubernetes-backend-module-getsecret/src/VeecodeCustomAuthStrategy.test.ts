@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { mockServices } from '@backstage/backend-test-utils';
 import { VeecodeCustomAuthStrategy } from './VeecodeCustomAuthStrategy';
 
@@ -16,30 +19,18 @@ describe('VeecodeCustomAuthStrategy', () => {
 
   it('reads the token from an environment variable', async () => {
     process.env.K1_TEST_TOKEN = 'abc';
-    const s = new VeecodeCustomAuthStrategy(logger, false, true);
+    const s = new VeecodeCustomAuthStrategy(logger, false);
     await expect(
       s.getCredential(cluster({ source: 'env', secretName: 'K1_TEST_TOKEN' })),
     ).resolves.toEqual({ type: 'bearer token', token: 'abc' });
   });
 
-  it('strict (veecodeauth): refuses a cluster without secretName instead of using the pod token', async () => {
-    const s = new VeecodeCustomAuthStrategy(logger, false, true);
-    await expect(s.getCredential(cluster({}))).rejects.toThrow(
-      /veecodeauth provider but has no secretName/,
-    );
-  });
-
-  it('strict (veecodeauth): ignores catalog annotations outside kubernetes.io, which the locator drops anyway', async () => {
-    const s = new VeecodeCustomAuthStrategy(logger, false, true);
+  it('reads the token from the file named by secretName', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'getsecret-')), 'token');
+    writeFileSync(file, 'abc\n');
+    const s = new VeecodeCustomAuthStrategy(logger, false);
     await expect(
-      s.getCredential(cluster({ 'kubernetes.io/auth-provider': 'veecodeauth' })),
-    ).rejects.toThrow(/no secretName/);
-  });
-
-  it('strict (veecodeauth): refuses an unsupported source', async () => {
-    const s = new VeecodeCustomAuthStrategy(logger, false, true);
-    await expect(
-      s.getCredential(cluster({ secretName: 'x', source: 'vault' })),
-    ).rejects.toThrow(/unsupported source 'vault'/);
+      s.getCredential(cluster({ source: 'file', secretName: file })),
+    ).resolves.toEqual({ type: 'bearer token', token: 'abc' });
   });
 });

@@ -44,7 +44,7 @@ These features extend the original behavior of the standard core `kubernetes` pl
 > ignores an api-server URL that resolves to a private address unless `dangerouslyAllowClusterUrls` lists it. A cluster
 > defined only in the catalog therefore cannot take its token from a Secret any more. What still works: a catalog
 > Resource with the same name as a `config` cluster, which this module merges with the config entry (config wins,
-> `authMetadata` included). The `veecodeauth` provider never falls back to the portal pod's own token.
+> `authMetadata` included).
 
 
 The module also provides a custom cluster locator that enhances the default catalog-based cluster discovery with additional features, allowing clusters to define authentication from annotations. When used together, a cluster can be completely defined in the catalog (without any `app-config` entry).
