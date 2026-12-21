@@ -17,6 +17,7 @@ import {
   fakeWorld,
 } from '../fixtures';
 import { createRegisterAppSecretAction } from './registerAppSecret';
+import { NO_PORTAL_IDENTITY } from '../secretsManager';
 
 const exampleCredentials = () => mockCredentials.user(exampleUserRef);
 
@@ -260,6 +261,24 @@ describe('aws:secrets-manager:app-secret:register', () => {
 
       expect(error.message).toBe(
         'Could not assume the writer role: AccessDenied',
+      );
+      expect(mockSecretsSend).not.toHaveBeenCalled();
+    });
+
+    it('says the portal has no AWS identity when the SDK finds no credentials', async () => {
+      mockStsSend.mockRejectedValueOnce(awsError('CredentialsProviderError'));
+      const world = fakeWorld({
+        components: [exampleComponent('example-component')],
+        files: { [exampleDeclarationUrl]: exampleDeclaration },
+      });
+      const { ctx } = contextWith(exampleInput, {
+        secrets: { value: exampleMarker },
+      });
+
+      const error = await failureOf(run(world.deps, ctx));
+
+      expect(error.message).toBe(
+        `Could not assume the writer role: CredentialsProviderError${NO_PORTAL_IDENTITY}`,
       );
       expect(mockSecretsSend).not.toHaveBeenCalled();
     });

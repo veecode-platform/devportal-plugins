@@ -166,8 +166,8 @@ name and source identity of each run.
 login proxy trusts, so one mistaken setting would let a user become another.
 
 **Decision:** The configuration takes the pool, the region, the URL and name patterns and the
-identity providers, and nothing else. The block refuses unknown keys, so a `scopes` key stops the
-backend at start. The cookie secret is 32 random bytes as URL-safe base64, the form oauth2-proxy
+identity providers, and nothing else. The block refuses unknown keys, so a `scopes` key is refused
+at start (since PDR-012, the module then registers no action instead of stopping the backend). The cookie secret is 32 random bytes as URL-safe base64, the form oauth2-proxy
 documents and decodes to 32 bytes.
 
 **Consequences:** Changing the recipe is a code change with a test, not a setting. An existing client
@@ -190,3 +190,19 @@ message that names no secret.
 **Consequences:** A client someone changed by hand to add another callback URL is refused. The
 callback URL check does not tell two apps apart when the URL pattern itself gives them the same
 URL; that is a hosting conflict of its own.
+
+## PDR-012: A missing or invalid configuration turns the module off, not the portal
+
+**Status:** Accepted
+
+**Context:** The module threw from its start when `appSecrets` was missing or invalid. In a portal
+that loads plugins dynamically, a module that throws at start stops the whole backend: on the
+DevPortal 4.x chart the process stayed alive but never became ready, so every plugin went down with
+this one. Turning the module on from the plugin catalog before writing its block was enough.
+
+**Decision:** The module reads `appSecrets` as before and, when the read fails, logs one error that
+names the setting and registers none of its three actions. The checks themselves do not change.
+
+**Consequences:** A wrong value no longer stops a deploy; it shows in the log and as the missing
+actions. A template that uses an action of the module fails with "action not found" until the block
+is fixed. The `app-publication` module already behaved this way.

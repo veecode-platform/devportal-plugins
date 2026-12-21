@@ -20,9 +20,10 @@ command to run in `devportal-local` for proof 2.
 
 ## Configuration
 
-The module reads the `appSecrets` key once at start. A missing key, or a value that does not
-parse, stops the backend before any action runs, and the error names the setting, for example
-`appSecrets.writerRoleArn must be an IAM role ARN`.
+The module reads the `appSecrets` key once at start. With a missing key, or a value that does not
+parse, the module registers none of its actions and logs an error that names the setting, for
+example `appSecrets.writerRoleArn must be an IAM role ARN`. The rest of the portal starts as usual,
+so turning the module on before configuring it never takes the portal down.
 
 | Key                | Meaning                                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
@@ -103,7 +104,8 @@ of 60 minutes, refresh through the token only (`ALLOW_REFRESH_TOKEN_AUTH`), user
 hidden, token revocation on, the callback URL `<appUrl>/oauth2/callback` and the sign-out URL
 `<appUrl>/`. The scope `aws.cognito.signin.user.admin` is never requested, because it lets a user
 change their own e-mail address and the proxy trusts that address. A `scopes` key, or any other key
-the table does not list, stops the backend at start.
+the table does not list, is refused at start like any other invalid value: the module registers no
+action and logs the setting.
 
 The three secrets sit at the same paths the register action uses, under the names
 `OAUTH2_PROXY_CLIENT_ID`, `OAUTH2_PROXY_CLIENT_SECRET` and `OAUTH2_PROXY_COOKIE_SECRET`. The cookie
@@ -168,6 +170,14 @@ write says which of the two applies. A rerun after all three secrets were writte
 template step failed or the System has simply not been discovered yet. Two first runs for the same
 new app at the same moment can leave two clients of one name; the action then refuses until one is
 removed.
+
+### When the portal has no AWS identity
+
+Every action run starts with `AssumeRole` on the writer role, signed with the portal's own AWS
+identity from the default credential chain. A backend pod with no identity at all (no IAM Roles for
+Service Accounts, EKS Pod Identity, instance role or `AWS_*` variables) fails there with
+`Could not assume the writer role: CredentialsProviderError`, followed by a sentence that says so.
+Nothing is written. An identity that exists but may not assume the role fails with `AccessDenied`.
 
 ### Session policy
 
