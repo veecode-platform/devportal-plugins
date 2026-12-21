@@ -28,8 +28,9 @@ import {
 import { useTranslation } from '../hooks/useTranslation';
 import { parseMissingEnvironmentVariables } from '../utils/missingEnvironmentVariables';
 
+// VeeCode DevPortal page on installing plugins through the Marketplace.
 const PRODUCTION_DOCS_URL =
-  'https://docs.redhat.com/en/documentation/red_hat_developer_hub/latest/html/installing_and_viewing_plugins_in_red_hat_developer_hub/rhdh-extensions-plugins_assembly-install-third-party-plugins-rhdh#con-extensions-managing-plugins_rhdh-extensions-plugins';
+  'https://docs.platform.vee.codes/devportal/plugins/adding/#via-marketplace';
 
 const EXTENSIONS_ENABLE_DOCS_URL =
   'https://docs.redhat.com/en/documentation/red_hat_developer_hub/latest/html/installing_and_viewing_plugins_in_red_hat_developer_hub/rhdh-extensions-plugins_assembly-install-third-party-plugins-rhdh#proc-extensions-enabling-plugins-installation_rhdh-extensions-plugins';
