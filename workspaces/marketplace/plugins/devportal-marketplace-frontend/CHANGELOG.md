@@ -10,6 +10,7 @@
 
 ### Patch Changes
 
+- The editor of the install page and of the package edit page fills its card with any theme. With a theme that does not make every `Card` a flex column, such as the VeeCode theme, it was 5 px tall and the configuration could not be read or changed.
 - The "View documentation" button of the alert shown when installation is disabled in production opens the DevPortal page on installing plugins through the Marketplace instead of the Red Hat Developer Hub documentation.
 
 ## 0.3.2

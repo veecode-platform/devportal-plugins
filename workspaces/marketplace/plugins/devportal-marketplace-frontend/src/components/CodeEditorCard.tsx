@@ -26,8 +26,9 @@ const CodeEditor = lazy(() =>
 
 export const CodeEditorCard = ({ onLoad }: { onLoad: () => void }) => {
   return (
-    <Card sx={{ flex: '1 1 0' }}>
-      <CardContent style={{ display: 'flex' }}>
+    // The editor takes the height of the card, so the card is a flex column here and not only in themes that make every Card one
+    <Card sx={{ flex: '1 1 0', display: 'flex', flexDirection: 'column' }}>
+      <CardContent style={{ display: 'flex', flex: '1 1 auto' }}>
         <Suspense
           fallback={
             <div
