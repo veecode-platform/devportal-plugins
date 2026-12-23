@@ -40,6 +40,7 @@ import { InstalledPluginsDialog } from './InstalledPluginsDialog';
 import notFoundImag from '../assets/notfound.png';
 import { BackendRestartAlert } from './SharedAlerts';
 import { useTranslation } from '../hooks/useTranslation';
+import { PLUGIN_LIST_URL, PLUGINS_DOCS_URL } from '../consts';
 
 const EmptyState = ({ isError }: { isError?: boolean }) => {
   const { t } = useTranslation();
@@ -69,7 +70,7 @@ const EmptyState = ({ isError }: { isError?: boolean }) => {
                   <LinkButton
                     variant="contained"
                     color="primary"
-                    to="https://developers.redhat.com/products/rhdh/plugins#communitypreinstalled"
+                    to={PLUGIN_LIST_URL}
                     endIcon={<Launch />}
                   >
                     {t('button.viewAll')}
@@ -80,7 +81,7 @@ const EmptyState = ({ isError }: { isError?: boolean }) => {
                 <LinkButton
                   variant="outlined"
                   color="primary"
-                  to="https://docs.redhat.com/en/documentation/red_hat_developer_hub/"
+                  to={PLUGINS_DOCS_URL}
                   endIcon={<Launch />}
                 >
                   {t('button.viewDocumentation')}

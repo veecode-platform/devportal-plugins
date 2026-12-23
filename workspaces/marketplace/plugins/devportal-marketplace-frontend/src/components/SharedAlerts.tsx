@@ -21,19 +21,13 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Link from '@mui/material/Link';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import { MARKETPLACE_DOCS_URL } from '../consts';
 import {
   EXTENSIONS_CONFIG_YAML,
   generateExtensionsEnableLineNumbers,
 } from '../utils';
 import { useTranslation } from '../hooks/useTranslation';
 import { parseMissingEnvironmentVariables } from '../utils/missingEnvironmentVariables';
-
-// VeeCode DevPortal page on installing plugins through the Marketplace.
-const PRODUCTION_DOCS_URL =
-  'https://docs.platform.vee.codes/devportal/plugins/adding/#via-marketplace';
-
-const EXTENSIONS_ENABLE_DOCS_URL =
-  'https://docs.redhat.com/en/documentation/red_hat_developer_hub/latest/html/installing_and_viewing_plugins_in_red_hat_developer_hub/rhdh-extensions-plugins_assembly-install-third-party-plugins-rhdh#proc-extensions-enabling-plugins-installation_rhdh-extensions-plugins';
 
 export const ProductionEnvironmentAlert = () => {
   const { t } = useTranslation();
@@ -42,7 +36,7 @@ export const ProductionEnvironmentAlert = () => {
     <Alert severity="info" sx={{ mb: '1rem' }}>
       <AlertTitle>
         {t('alert.productionDisabled')}
-        <Button color="primary" target="_blank" href={PRODUCTION_DOCS_URL}>
+        <Button color="primary" target="_blank" href={MARKETPLACE_DOCS_URL}>
           {t('button.viewDocumentation')} &nbsp; <OpenInNewIcon />
         </Button>
       </AlertTitle>
@@ -67,11 +61,7 @@ export const ExtensionsConfigurationAlert = () => {
               highlightedNumbers={generateExtensionsEnableLineNumbers()}
               text={EXTENSIONS_CONFIG_YAML}
             />
-            <Button
-              color="primary"
-              target="_blank"
-              href={EXTENSIONS_ENABLE_DOCS_URL}
-            >
+            <Button color="primary" target="_blank" href={MARKETPLACE_DOCS_URL}>
               {t('button.viewDocumentation')} &nbsp; <OpenInNewIcon />
             </Button>
           </>
