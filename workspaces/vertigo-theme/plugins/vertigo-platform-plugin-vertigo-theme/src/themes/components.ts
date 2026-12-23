@@ -1,6 +1,6 @@
 import type { UnifiedThemeOptions } from '@backstage/theme';
 import { tokens, type ThemeMode } from './tokens';
-import { buttonGuard, tableCellWrap } from './buttonGuard';
+import { buttonGuard, denseTableCell, tableCellWrap } from './buttonGuard';
 
 /*
  * Vertigo — MUI + Backstage component overrides. ONE coherent visual language:
@@ -280,7 +280,7 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
     // the medium row-height for an even rhythm.
     MuiTableCell: {
       styleOverrides: {
-        root: { borderBottom: hairline, height: tokens.density.rowHeight, ...tableCellWrap },
+        root: { borderBottom: hairline, height: tokens.density.rowHeight, ...tableCellWrap, ...denseTableCell },
         head: { fontWeight: 600, borderBottom: hairline, color: tokens.brand.textSecondary },
       },
     },

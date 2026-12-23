@@ -1,5 +1,11 @@
 # veecode-platform-plugin-veecode-theme
 
+## 0.1.2
+
+### Patch Changes
+
+- The catalog and API tables fit the page at 1440 px, with the favorite star visible: narrower side padding in dense tables, no reserved space for the hidden sort arrow, and long links in descriptions break.
+
 ## 0.1.1
 
 ### Patch Changes

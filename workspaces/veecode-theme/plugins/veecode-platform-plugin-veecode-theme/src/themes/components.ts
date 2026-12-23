@@ -1,5 +1,5 @@
 import type { UnifiedThemeOptions } from '@backstage/theme';
-import { buttonGuard, tableCellWrap, type ButtonGuardColors } from './buttonGuard';
+import { buttonGuard, denseTableCell, tableCellWrap, type ButtonGuardColors } from './buttonGuard';
 
 /**
  * MUI v5 component overrides shared by the VeeCode light & dark themes.
@@ -23,7 +23,7 @@ export const makeComponents = (colors: ButtonGuardColors) => ({
   },
   MuiTableCell: {
     styleOverrides: {
-      root: tableCellWrap,
+      root: { ...tableCellWrap, ...denseTableCell },
     },
   },
   MuiTab: {
