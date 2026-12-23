@@ -17,12 +17,16 @@
   "exports": {
     ".": "./src/index.ts",
     "./alpha": "./src/alpha.ts",
+    "./translations": "./src/translations.ts",
     "./package.json": "./package.json"
   },
   "typesVersions": {
     "*": {
       "alpha": [
         "src/alpha.ts"
+      ],
+      "translations": [
+        "src/translations.ts"
       ],
       "package.json": [
         "package.json"
