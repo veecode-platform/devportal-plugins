@@ -21,9 +21,9 @@ command to run in `devportal-local` for proof 2.
 ## Configuration
 
 The module reads the `appSecrets` key once at start. With a missing key, or a value that does not
-parse, the module registers none of its actions and logs an error that names the setting, for
-example `appSecrets.writerRoleArn must be an IAM role ARN`. The rest of the portal starts as usual,
-so turning the module on before configuring it never takes the portal down.
+parse, the portal does not become ready and the log names the setting, for example
+`appSecrets.writerRoleArn must be an IAM role ARN`. Write the block before you turn the module on. To
+get the portal back without it, disable the `aws-app-secrets` plugin.
 
 | Key                | Meaning                                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |

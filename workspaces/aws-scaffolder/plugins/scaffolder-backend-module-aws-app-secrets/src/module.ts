@@ -3,20 +3,31 @@ import {
   coreServices,
   createBackendModule,
 } from '@backstage/backend-plugin-api';
+import type { Config } from '@backstage/config';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { scaffolderActionsExtensionPoint } from '@backstage/plugin-scaffolder-node';
 import { randomBytes } from 'node:crypto';
 import { createEnsureAppLoginClientAction } from './actions/ensureAppLoginClient';
 import { registerListAppSecretsAction } from './actions/listAppSecrets';
 import { createRegisterAppSecretAction } from './actions/registerAppSecret';
-import { readAppSecretsConfig } from './config';
+import { readAppSecretsConfig, type AppSecretsSettings } from './config';
+
+function readSettings(config: Config): AppSecretsSettings {
+  try {
+    return readAppSecretsConfig(config);
+  } catch (error) {
+    throw new Error(
+      `${
+        error instanceof Error ? error.message : 'appSecrets is invalid'
+      }. Set the appSecrets block of the app configuration (required: region, writerRoleArn, pathPattern, environments, reservedNames, reservedPrefixes) or disable the aws-app-secrets plugin.`,
+    );
+  }
+}
 
 /**
- * Registers the two scaffolder actions and the actions-registry action when
- * `appSecrets` is valid. When it is missing or invalid, the module logs the
- * reason and registers nothing, so the rest of the portal keeps starting: a
- * portal that turns the module on without its block must not lose every other
- * plugin with it.
+ * Registers the two scaffolder actions and the actions-registry action. A
+ * missing or invalid `appSecrets` stops the start of the backend, as in the
+ * 3.x line: the portal does not become ready and the log says what to set.
  */
 export const scaffolderModuleAwsAppSecrets = createBackendModule({
   pluginId: 'scaffolder',
@@ -31,7 +42,6 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
         catalog: catalogServiceRef,
         scaffolderActions: scaffolderActionsExtensionPoint,
         actionsRegistry: actionsRegistryServiceRef,
-        logger: coreServices.logger,
       },
       async init({
         config,
@@ -41,21 +51,9 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
         catalog,
         scaffolderActions,
         actionsRegistry,
-        logger,
       }) {
-        let settings;
-        try {
-          settings = readAppSecretsConfig(config);
-        } catch (error) {
-          logger.error(
-            `The aws-app-secrets actions are not registered: ${
-              error instanceof Error ? error.message : 'invalid configuration'
-            }. Fix the appSecrets block of the app configuration; the other scaffolder actions are unaffected.`,
-          );
-          return;
-        }
         const deps = {
-          settings,
+          settings: readSettings(config),
           auth,
           catalog,
           userInfo,

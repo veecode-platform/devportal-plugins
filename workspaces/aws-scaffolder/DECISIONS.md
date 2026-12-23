@@ -167,7 +167,7 @@ login proxy trusts, so one mistaken setting would let a user become another.
 
 **Decision:** The configuration takes the pool, the region, the URL and name patterns and the
 identity providers, and nothing else. The block refuses unknown keys, so a `scopes` key is refused
-at start (since PDR-012, the module then registers no action instead of stopping the backend). The cookie secret is 32 random bytes as URL-safe base64, the form oauth2-proxy
+at start. The cookie secret is 32 random bytes as URL-safe base64, the form oauth2-proxy
 documents and decodes to 32 bytes.
 
 **Consequences:** Changing the recipe is a code change with a test, not a setting. An existing client
@@ -193,7 +193,7 @@ URL; that is a hosting conflict of its own.
 
 ## PDR-012: A missing or invalid configuration turns the module off, not the portal
 
-**Status:** Accepted
+**Status:** Accepted. PDR-013 proposes to supersede it
 
 **Context:** The module threw from its start when `appSecrets` was missing or invalid. In a portal
 that loads plugins dynamically, a module that throws at start stops the whole backend: on the
@@ -206,3 +206,20 @@ names the setting and registers none of its three actions. The checks themselves
 **Consequences:** A wrong value no longer stops a deploy; it shows in the log and as the missing
 actions. A template that uses an action of the module fails with "action not found" until the block
 is fixed. The `app-publication` module already behaved this way.
+
+## PDR-013: A missing or invalid configuration stops the portal again, as in 3.x
+
+**Status:** Proposed. Supersedes PDR-012
+
+**Context:** The review of the 4.x plan decided that a plugin without its configuration keeps the
+behavior of the 3.x line: the portal does not become ready and the log names what is missing. With
+PDR-012 the portal starts and the missing actions only show when a template fails.
+
+**Decision:** The module throws from its start when `appSecrets` is missing or invalid, as version
+0.2.0 does on 3.x. The error names the setting, the required keys and the alternative: disable the
+plugin.
+
+**Consequences:** Turning the module on without a valid block keeps the new pod from becoming ready;
+with a rolling update the previous pod keeps serving. The example of the plugin catalog has a valid
+block with a placeholder role, so enabling the module with it starts the portal, and the actions fail
+until the role is real.
