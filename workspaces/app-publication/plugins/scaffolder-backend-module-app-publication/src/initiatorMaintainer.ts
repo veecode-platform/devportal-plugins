@@ -15,11 +15,11 @@ import { GROUP_PATH_PATTERN, type InitiatorMaintainerSettings } from './config';
 import type { GitlabIntegrations } from './dependencies';
 import type { FetchFunction } from './gitlab';
 import { discard, readBody, readOk, sendToGitlab } from './gitlabRequest';
+import { gitlabUserIdOf } from './gitlabUser';
 
 export const MAINTAINER_ACCESS_LEVEL = 40;
 
 const PROJECT_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
-const USER_ID_PATTERN = /^[1-9][0-9]*$/;
 const SETTING = 'appPublication.initiatorMaintainer.allowedGroups';
 
 /** A project as a template's repoUrl names it: the group it sits in directly, and its name there. */
@@ -143,7 +143,12 @@ export async function addInitiatorAsMaintainer(
       `The portal has no GitLab integration with a token for ${address.host}, so it cannot add you to ${path}. Tell the platform team.`,
     );
   }
-  const userId = await initiatorGitlabUserId(deps, credentials, address.host);
+  const userId = await gitlabUserIdOf(deps, credentials, address.host);
+  if (userId === undefined) {
+    throw new NotAllowedError(
+      `Your portal user is not linked to a ${address.host} account, so the portal cannot make you a Maintainer. Tell the platform team.`,
+    );
+  }
 
   const apiBase = integration.config.apiBaseUrl;
   const projectUrl = `${apiBase}/projects/${encodeURIComponent(path)}`;
@@ -243,25 +248,6 @@ export async function addInitiatorAsMaintainer(
   throw new ConflictError(
     `GitLab refused to add you to ${path} as a Maintainer (HTTP ${added.status}). Tell the platform team.`,
   );
-}
-
-/** The GitLab user id that the GitLab org provider wrote on the initiator's User entity. */
-async function initiatorGitlabUserId(
-  deps: InitiatorMaintainerDependencies,
-  credentials: BackstageCredentials,
-  host: string,
-): Promise<number> {
-  const { userEntityRef } = await deps.userInfo.getUserInfo(credentials);
-  const entity = await deps.catalog.getEntityByRef(userEntityRef, {
-    credentials: await deps.auth.getOwnServiceCredentials(),
-  });
-  const id = entity?.metadata.annotations?.[`${host}/user-id`];
-  if (id === undefined || !USER_ID_PATTERN.test(id)) {
-    throw new NotAllowedError(
-      `Your portal user is not linked to a ${host} account, so the portal cannot make you a Maintainer. Tell the platform team.`,
-    );
-  }
-  return Number(id);
 }
 
 /** The person's role in the project, inherited ones included, or undefined when they have none. */
