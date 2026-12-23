@@ -121,5 +121,20 @@ export interface Config {
        */
       sourceBranchPrefixes?: string[];
     };
+    /**
+     * Settings of the gitlab:project:add-initiator-as-maintainer template
+     * action. Without this block, and with an empty allowedGroups, the action
+     * refuses every request.
+     */
+    initiatorMaintainer?: {
+      /**
+       * GitLab group paths whose direct projects the action may open to the
+       * person who ran the template, written exactly as GitLab writes them,
+       * case included. A project in a subgroup of a listed group is refused.
+       * Absent or empty refuses every request. Default: none.
+       * @visibility backend
+       */
+      allowedGroups?: string[];
+    };
   };
 }

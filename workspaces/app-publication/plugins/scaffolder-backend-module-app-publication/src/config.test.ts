@@ -1,5 +1,9 @@
 import { ConfigReader } from '@backstage/config';
-import { readAppPublicationConfig, readAutoMergeConfig } from './config';
+import {
+  readAppPublicationConfig,
+  readAutoMergeConfig,
+  readInitiatorMaintainerConfig,
+} from './config';
 
 const read = (appPublication: Record<string, unknown>) =>
   readAppPublicationConfig(new ConfigReader({ appPublication } as never));
@@ -119,6 +123,15 @@ describe('readAppPublicationConfig', () => {
     expect(settings.projectPathPrefix).toBe('example-org');
     expect(settings.deployJobName).toBe('deploy');
   });
+
+  it('accepts an initiator-maintainer block beside the status settings', () => {
+    const settings = read({
+      projectPathPrefix: 'example-org',
+      initiatorMaintainer: { allowedGroups: ['example-org'] },
+    });
+
+    expect(settings.projectPathPrefix).toBe('example-org');
+  });
 });
 
 const readAutoMerge = (autoMerge: unknown) =>
@@ -190,5 +203,38 @@ describe('readAutoMergeConfig', () => {
     ],
   ])('refuses %s', (_label, value) => {
     expect(() => readAutoMerge(value)).toThrow(/appPublication\.autoMerge/);
+  });
+});
+
+const readInitiatorMaintainer = (initiatorMaintainer: unknown) =>
+  readInitiatorMaintainerConfig(
+    new ConfigReader({ appPublication: { initiatorMaintainer } } as never),
+  );
+
+describe('readInitiatorMaintainerConfig', () => {
+  it('has no group when the block is absent', () => {
+    expect(readInitiatorMaintainerConfig(new ConfigReader({}))).toEqual({
+      allowedGroups: [],
+    });
+  });
+
+  it('takes the listed group paths as written, nested ones included', () => {
+    expect(
+      readInitiatorMaintainer({
+        allowedGroups: ['example-org', 'Example-Org/skills'],
+      }),
+    ).toEqual({ allowedGroups: ['example-org', 'Example-Org/skills'] });
+  });
+
+  it.each([
+    ['a group path with a leading slash', { allowedGroups: ['/example-org'] }],
+    ['a group path with a trailing slash', { allowedGroups: ['example-org/'] }],
+    ['a group path with a .. segment', { allowedGroups: ['example-org/..'] }],
+    ['an empty group path', { allowedGroups: [''] }],
+    ['an unknown key', { allowedGroups: ['example-org'], accessLevel: 50 }],
+  ])('refuses %s', (_label, value) => {
+    expect(() => readInitiatorMaintainer(value)).toThrow(
+      /appPublication\.initiatorMaintainer/,
+    );
   });
 });

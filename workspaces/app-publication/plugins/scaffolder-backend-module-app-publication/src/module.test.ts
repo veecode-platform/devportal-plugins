@@ -131,6 +131,53 @@ describe('scaffolderModuleAppPublication', () => {
     expect(names).not.toContain('gitlab:merge-request:auto-merge');
   });
 
+  it('adds the initiator-maintainer template action beside auto-merge, outside the actions registry', async () => {
+    const actionsRegistry = { register: jest.fn() };
+
+    await startTestBackend({
+      features: featuresWith(
+        { projectPathPrefix: 'example-org' },
+        actionsRegistry,
+      ),
+    });
+
+    expect(scaffolder.addActions).toHaveBeenCalledTimes(1);
+    expect(
+      scaffolder.addActions.mock.calls[0].map(
+        (action: { id: string }) => action.id,
+      ),
+    ).toEqual([
+      'gitlab:merge-request:auto-merge',
+      'gitlab:project:add-initiator-as-maintainer',
+    ]);
+    const names = actionsRegistry.register.mock.calls.map(call => call[0].name);
+    expect(names).not.toContain('gitlab:project:add-initiator-as-maintainer');
+  });
+
+  it('logs why an invalid initiator-maintainer block is refused, and keeps every other action', async () => {
+    const actionsRegistry = { register: jest.fn() };
+    const logger = fakeLogger();
+
+    await startTestBackend({
+      features: featuresWith(
+        {
+          projectPathPrefix: 'example-org',
+          initiatorMaintainer: { allowedGroups: ['/example-org'] },
+        },
+        actionsRegistry,
+        logger,
+      ),
+    });
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'appPublication.initiatorMaintainer.allowedGroups.0',
+      ),
+    );
+    expect(scaffolder.addActions.mock.calls[0]).toHaveLength(2);
+    expect(actionsRegistry.register).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps both status actions registered when the auto-merge block is set', async () => {
     const actionsRegistry = { register: jest.fn() };
 

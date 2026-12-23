@@ -4,7 +4,7 @@ import { z } from 'zod/v3';
 const JOB_OR_ARTIFACT_PATTERN = /^[A-Za-z0-9._:/-]{1,255}$/;
 const KEY_PATTERN = /^[A-Za-z0-9._/-]{1,253}$/;
 const ENVIRONMENT_PATTERN = /^[a-z][a-z0-9-]{0,30}$/;
-const GROUP_PATH_PATTERN = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+export const GROUP_PATH_PATTERN = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
 export const PROJECT_PATH_PATTERN = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/;
 export const DEFAULT_DEPLOY_JOB = 'deploy';
 export const DEFAULT_DEPLOY_ARTIFACT = 'smoke-result.json';
@@ -110,8 +110,10 @@ const settingsSchema = z
       .string()
       .regex(KEY_PATTERN, 'may contain only letters, digits and . _ / -')
       .default(DEFAULT_DASHBOARD_ANNOTATION),
-    // Read by readAutoMergeConfig, so a wrong auto-merge block stops only that action.
+    // Read by readAutoMergeConfig and readInitiatorMaintainerConfig, so a wrong
+    // block stops only its own action.
     autoMerge: z.unknown().optional(),
+    initiatorMaintainer: z.unknown().optional(),
   })
   .strict()
   .refine(settings => settings.pollIntervalSeconds < settings.maxWaitSeconds, {
@@ -174,6 +176,50 @@ export function readAutoMergeConfig(config: Config): AutoMergeSettings {
   if (!parsed.success) {
     throw new Error(
       describeIssues('appPublication.autoMerge', parsed.error.issues),
+    );
+  }
+  return parsed.data;
+}
+
+const initiatorMaintainerSchema = z
+  .object({
+    allowedGroups: z
+      .array(
+        z
+          .string()
+          .regex(
+            GROUP_PATH_PATTERN,
+            'must be a GitLab group path such as example-org/skills, with no leading or trailing slash',
+          )
+          .refine(
+            path =>
+              !path
+                .split('/')
+                .some(segment => segment === '..' || segment === '.'),
+            'must not contain a . or .. segment',
+          ),
+      )
+      .default([]),
+  })
+  .strict();
+
+export type InitiatorMaintainerSettings = z.infer<
+  typeof initiatorMaintainerSchema
+>;
+
+/**
+ * Reads `appPublication.initiatorMaintainer`: the groups whose projects the
+ * initiator-maintainer template action may open to the person who ran the
+ * template. A missing block, or a missing or empty list, allows no group.
+ */
+export function readInitiatorMaintainerConfig(
+  config: Config,
+): InitiatorMaintainerSettings {
+  const raw = config.getOptional('appPublication.initiatorMaintainer') ?? {};
+  const parsed = initiatorMaintainerSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(
+      describeIssues('appPublication.initiatorMaintainer', parsed.error.issues),
     );
   }
   return parsed.data;

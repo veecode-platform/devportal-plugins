@@ -284,7 +284,12 @@ export const UNREADABLE_LOG_CASES: UnreadableLogCase[] = LOG_JOBS.flatMap(
  * order, and the last one repeats. A path with no reply is a 404.
  */
 export class FakeGitlab {
-  readonly calls: { path: string; hasSignal: boolean; method: string }[] = [];
+  readonly calls: {
+    path: string;
+    hasSignal: boolean;
+    method: string;
+    body?: string;
+  }[] = [];
   private readonly replies = new Map<string, Reply[]>();
   private latency?: {
     clock: Clock & { elapsed(): number };
@@ -313,6 +318,7 @@ export class FakeGitlab {
     init?: {
       method?: string;
       headers?: Record<string, string>;
+      body?: string;
       signal?: AbortSignal;
     },
   ): Promise<Response> => {
@@ -329,6 +335,7 @@ export class FakeGitlab {
       path,
       hasSignal: init?.signal !== undefined,
       method: init?.method ?? 'GET',
+      body: init?.body,
     });
     if (this.latency) {
       await this.latency.clock.sleep(this.latency.milliseconds);
