@@ -7,7 +7,6 @@ import {
   gitlabPipelinesPermissions,
   gitlabPipelineCancelPermission,
   gitlabPipelinePlayPermission,
-  gitlabPipelineReadPermission,
   gitlabPipelineTriggerPermission,
 } from '@veecode-platform/gitlab-pipelines-common';
 import express from 'express';
@@ -26,6 +25,9 @@ type Authorize = (
   req: express.Request,
   permission: any,
 ) => Promise<AuthorizedContext>;
+
+// Read routes only: gitlab.pipeline.read AND owner, or gitlab.pipeline.read.all.
+type AuthorizeRead = (req: express.Request) => Promise<AuthorizedContext>;
 
 function toTeardownOperationDto(row: TeardownOperationRow): TeardownOperationDto {
   return {
@@ -46,12 +48,14 @@ function toTeardownOperationDto(row: TeardownOperationRow): TeardownOperationDto
 export function createRouter({
   logger,
   authorize,
+  authorizeRead,
   gitlab,
   teardownStore,
   lifecycle,
 }: {
   logger: LoggerService;
   authorize: Authorize;
+  authorizeRead: AuthorizeRead;
   gitlab: GitlabApi;
   // Present only when gitlabPipelines.lifecycle.enabled is true.
   teardownStore?: TeardownStore;
@@ -108,16 +112,16 @@ export function createRouter({
   };
 
   router.get(`${E}/branches`, async (req, res) => {
-    const c = await authorize(req, gitlabPipelineReadPermission);
+    const c = await authorizeRead(req);
     res.json(await gitlab.listBranches(c.host, c.projectSlug));
   });
   router.get(`${E}/pipelines`, async (req, res) => {
-    const c = await authorize(req, gitlabPipelineReadPermission);
+    const c = await authorizeRead(req);
     const { ref } = parse<{ ref?: string }>(refQuery, req.query);
     res.json(await gitlab.listPipelines(c.host, c.projectSlug, ref));
   });
   router.get(`${E}/pipelines/:id`, async (req, res) => {
-    const c = await authorize(req, gitlabPipelineReadPermission);
+    const c = await authorizeRead(req);
     res.json(
       await gitlab.getPipeline(
         c.host,
@@ -127,7 +131,7 @@ export function createRouter({
     );
   });
   router.get(`${E}/pipelines/:id/jobs`, async (req, res) => {
-    const c = await authorize(req, gitlabPipelineReadPermission);
+    const c = await authorizeRead(req);
     res.json(
       await gitlab.listJobs(
         c.host,
@@ -137,7 +141,7 @@ export function createRouter({
     );
   });
   router.get(`${E}/teardowns`, async (req, res) => {
-    const c = await authorize(req, gitlabPipelineReadPermission);
+    const c = await authorizeRead(req);
     if (!teardownStore) {
       res.json([]);
       return;

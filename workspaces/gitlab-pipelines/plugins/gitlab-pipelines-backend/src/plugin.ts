@@ -32,11 +32,13 @@ export const gitlabPipelinesPlugin = createBackendPlugin({
         database,
         scheduler,
       }) {
-        const authorize = createAuthorizer({
+        const permissionsEnabled = config.getOptionalBoolean('permission.enabled') ?? false;
+        const { authorize, authorizeRead } = createAuthorizer({
           httpAuth,
           userInfo,
           permissions,
           catalog,
+          permissionsEnabled,
         });
         const gitlab = GitlabApi.fromConfig(config);
 
@@ -54,6 +56,7 @@ export const gitlabPipelinesPlugin = createBackendPlugin({
           createRouter({
             logger,
             authorize,
+            authorizeRead,
             gitlab,
             teardownStore,
             lifecycle: lifecycleEnabled ? { teardownJobName } : undefined,
