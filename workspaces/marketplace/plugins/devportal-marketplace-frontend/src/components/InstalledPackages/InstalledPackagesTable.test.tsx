@@ -53,6 +53,8 @@ describe('InstalledPackagesTable', () => {
   beforeEach(() => {
     queryClient.clear();
     queryClient.setDefaultOptions({ queries: { retry: false } });
+    // The search text lives in the URL, which outlives each test.
+    window.history.replaceState(null, '', '/');
   });
 
   it('renders rows for all dynamic-plugins-info entries and maps names when entity exists', async () => {
@@ -196,5 +198,83 @@ describe('InstalledPackagesTable', () => {
       expect(screen.getByText('Installed packages (1)')).toBeInTheDocument(),
     );
     expect(screen.queryByText('beta')).not.toBeInTheDocument();
+  });
+
+  describe('when the backend refuses to enable a package', () => {
+    const renderDisabledPackage = async (message: string) => {
+      renderWithProviders([
+        [
+          dynamicPluginsInfoApiRef,
+          {
+            listLoadedPlugins: jest.fn().mockResolvedValue([
+              {
+                name: 'pkg-a-dynamic',
+                version: '1.0.0',
+                role: 'backend-plugin',
+                platform: 'be',
+              },
+            ]),
+          },
+        ],
+        [
+          extensionsApiRef,
+          {
+            getPackages: jest.fn().mockResolvedValue({
+              items: [
+                {
+                  apiVersion: 'extensions.backstage.io/v1alpha1',
+                  kind: 'Package',
+                  metadata: {
+                    namespace: 'rhdh',
+                    name: 'pkg-a',
+                    title: 'Package A',
+                    links: [{ title: 'Source Code', url: 'https://src/pkg-a' }],
+                  },
+                  spec: {
+                    packageName: 'pkg-a',
+                    dynamicArtifact: 'oci://registry/pkg-a',
+                    installStatus: 'Disabled',
+                    partOf: ['plugin-a'],
+                  },
+                },
+              ],
+              totalItems: 1,
+              pageInfo: {},
+            }),
+            getPluginConfigAuthorization: jest
+              .fn()
+              .mockResolvedValue({ read: 'ALLOW', write: 'ALLOW' }),
+            getPackageConfigByName: jest.fn().mockResolvedValue({}),
+            getPackageByName: jest.fn().mockResolvedValue({}),
+            disablePackage: jest.fn().mockResolvedValue({ error: { message } }),
+          },
+        ],
+      ]);
+      await waitFor(() => expect(screen.getByRole('checkbox')).toBeEnabled());
+      fireEvent.click(screen.getByRole('checkbox'));
+    };
+
+    it('shows the installation warning for missing variables', async () => {
+      await renderDisabledPackage(
+        'Missing environment variables in the portal pod: GITLAB_HOST. Create them as environment variables of the portal pod.',
+      );
+      const warning = await screen.findByTestId(
+        'missing-environment-variables',
+      );
+      expect(warning).toHaveTextContent('GITLAB_HOST');
+      expect(warning.querySelector('a')).toHaveAttribute(
+        'href',
+        'https://src/pkg-a',
+      );
+      expect(screen.queryByText(/Failed to enable package/)).toBeNull();
+    });
+
+    it('names the package for any other error', async () => {
+      await renderDisabledPackage('Not allowed');
+      expect(
+        await screen.findByText('Failed to enable package pkg-a: Not allowed'),
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId('missing-environment-variables')).toBeNull();
+    });
   });
 });

@@ -19,7 +19,7 @@ import { BrowserRouter } from 'react-router-dom';
 
 import { mockApis, MockErrorApi, TestApiProvider } from '@backstage/test-utils';
 
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { ExtensionsPluginContent } from './ExtensionsPluginContent';
 import { extensionsApiRef } from '../api';
 import { usePluginConfigurationPermissions } from '../hooks/usePluginConfigurationPermissions';
@@ -79,6 +79,7 @@ beforeEach(() => {
 
 const mockExtensionsApi = {
   getPluginPackages: jest.fn(),
+  disablePlugin: jest.fn(),
 };
 
 afterEach(() => {
@@ -274,5 +275,40 @@ describe('ExtensionsPluginContent', () => {
 
     expect(getByTestId('actions-button')).toBeInTheDocument();
     expect(getByTestId('disable-plugin')).toBeInTheDocument();
+  });
+
+  it('should show the installation warning when enabling is refused', async () => {
+    usePluginPackagesMock.mockReturnValue({ isLoading: false, data: packages });
+    mockExtensionsApi.disablePlugin.mockResolvedValue({
+      error: {
+        message:
+          'Missing environment variables in the portal pod: GITLAB_HOST. Create them as environment variables of the portal pod.',
+      },
+    });
+    const disabledPlugin = {
+      ...plugin,
+      spec: {
+        ...plugin.spec,
+        installStatus: ExtensionsPluginInstallStatus.Disabled,
+      },
+    };
+
+    const { getByTestId, findByTestId, queryByTestId } = renderWithProviders(
+      <ExtensionsPluginContent plugin={disabledPlugin} />,
+    );
+    fireEvent.click(getByTestId('plugin-actions'));
+    fireEvent.click(getByTestId('enable-plugin'));
+
+    const warning = await findByTestId('missing-environment-variables');
+    expect(warning).toHaveTextContent('GITLAB_HOST');
+    expect(mockExtensionsApi.disablePlugin).toHaveBeenCalledWith(
+      'extensions-plugin-demo',
+      '3scale',
+      false,
+    );
+    // The plugin was not enabled, so the menu still offers to enable it.
+    await waitFor(() => expect(queryByTestId('enable-plugin')).toBeNull());
+    fireEvent.click(getByTestId('plugin-actions'));
+    expect(getByTestId('enable-plugin')).toBeInTheDocument();
   });
 });

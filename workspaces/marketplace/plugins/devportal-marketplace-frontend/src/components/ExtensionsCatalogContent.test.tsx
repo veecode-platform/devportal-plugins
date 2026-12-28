@@ -66,8 +66,15 @@ describe('ExtensionsCatalogContent', () => {
       },
     });
 
-    const { getByText } = await renderInTestApp(<ExtensionsCatalogContent />);
+    const { container, getByText } = await renderInTestApp(
+      <ExtensionsCatalogContent />,
+    );
     expect(getByText('No plugins found')).toBeInTheDocument();
+    const hrefs = Array.from(container.querySelectorAll('a[href^="http"]'));
+    expect(hrefs.map(a => a.getAttribute('href'))).toEqual([
+      'https://docs.platform.vee.codes/devportal/plugins/ecosystem/',
+      'https://docs.platform.vee.codes/devportal/plugins/',
+    ]);
   });
 
   it('should show empty state when filters return no results', async () => {

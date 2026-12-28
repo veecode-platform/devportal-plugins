@@ -1,6 +1,27 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
-import { InstallationErrorAlert } from './SharedAlerts';
+import {
+  ExtensionsConfigurationAlert,
+  InstallationErrorAlert,
+  ProductionEnvironmentAlert,
+} from './SharedAlerts';
+
+describe('alerts that point to the documentation', () => {
+  it.each([
+    ['production', ProductionEnvironmentAlert],
+    ['installation disabled', ExtensionsConfigurationAlert],
+  ])('send the %s reader to the VeeCode documentation', (_name, AlertView) => {
+    render(<AlertView />);
+    // The disabled-installation panel starts collapsed.
+    screen.queryAllByRole('button').forEach(button => fireEvent.click(button));
+    expect(
+      screen.getByText(/view documentation/i).closest('a'),
+    ).toHaveAttribute(
+      'href',
+      'https://docs.platform.vee.codes/devportal/plugins/adding/#via-marketplace',
+    );
+  });
+});
 
 describe('InstallationErrorAlert', () => {
   it('names the missing variables, the restart, the secrets and the source code link', () => {

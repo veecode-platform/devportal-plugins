@@ -21,3 +21,11 @@ export const colors = {
   generallyAvailable: '#6EC664',
   custom: '#EC7A08',
 } as const;
+
+/** VeeCode DevPortal documentation on plugins. */
+export const PLUGINS_DOCS_URL =
+  'https://docs.platform.vee.codes/devportal/plugins/';
+/** The list of every plugin package VeeCode publishes. */
+export const PLUGIN_LIST_URL = `${PLUGINS_DOCS_URL}ecosystem/`;
+/** How to install and enable plugins through the Marketplace. */
+export const MARKETPLACE_DOCS_URL = `${PLUGINS_DOCS_URL}adding/#via-marketplace`;

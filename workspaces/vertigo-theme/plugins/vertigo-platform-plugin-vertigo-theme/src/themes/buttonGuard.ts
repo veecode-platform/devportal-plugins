@@ -57,3 +57,24 @@ export const tableCellWrap = {
   wordBreak: 'normal',
   overflowWrap: 'break-word',
 } as const;
+
+/**
+ * Dense tables (catalog, APIs) at 1440 px: with whole words the nine catalog
+ * columns need more room than the page has, and the last one, with the favorite
+ * star, ended up behind a horizontal scroll. These rules give that room back:
+ * narrower side padding (the first column keeps the 20 px of the table title),
+ * no reserved space for the hidden sort arrow, and a long link in a description
+ * breaks instead of widening its column. `!important` because the tags column
+ * sets its padding inline.
+ */
+const denseCell = '&.MuiTableCell-sizeSmall.MuiTableCell-alignLeft';
+
+export const denseTableCell = {
+  [denseCell]: {
+    paddingLeft: '8px !important',
+    paddingRight: '8px !important',
+  },
+  [`${denseCell}:first-child`]: { paddingLeft: '20px !important' },
+  [`${denseCell} .MuiTableSortLabel-icon`]: { marginLeft: 0, marginRight: -18 },
+  [`${denseCell} > span.MuiTypography-root`]: { overflowWrap: 'anywhere' },
+} as const;

@@ -37,6 +37,7 @@ import { downloadPackageYAML } from '../../utils/downloadPackageYaml';
 import { usePluginConfigurationPermissions } from '../../hooks/usePluginConfigurationPermissions';
 import { useEnablePlugin } from '../../hooks/useEnablePlugin';
 import { useInstallationContext } from '../InstallationContext';
+import { parseMissingEnvironmentVariables } from '../../utils/missingEnvironmentVariables';
 
 export type InstalledPackageRow = {
   displayName: string;
@@ -49,6 +50,7 @@ export type InstalledPackageRow = {
   missingDynamicArtifact: boolean;
   namespace?: string;
   name?: string;
+  sourceCodeUrl?: string;
 };
 
 export const DownloadPackageYaml = ({
@@ -134,11 +136,7 @@ export const DownloadPackageYaml = ({
   );
 };
 
-export const EditPackage = ({
-  pkg,
-}: {
-  pkg: InstalledPackageRow;
-}) => {
+export const EditPackage = ({ pkg }: { pkg: InstalledPackageRow }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const getPackagePath = useRouteRef(packageInstallRouteRef);
@@ -199,7 +197,9 @@ export const EditPackage = ({
   if (pkg.missingDynamicArtifact) {
     return (
       <Tooltip
-        title={(t as any)('tooltips.missingDynamicArtifact', { type: 'package' })}
+        title={(t as any)('tooltips.missingDynamicArtifact', {
+          type: 'package',
+        })}
       >
         {viewIcon}
       </Tooltip>
@@ -224,9 +224,12 @@ export const EditPackage = ({
 export const TogglePackage = ({
   pkg,
   onError,
+  onMissingVariables,
 }: {
   pkg: InstalledPackageRow;
   onError?: (error: string) => void;
+  /** The refusal to show as the installation warning; null clears it. */
+  onMissingVariables?: (message: string | null) => void;
 }) => {
   const { t } = useTranslation();
   const { installedPackages, setInstalledPackages } = useInstallationContext();
@@ -264,15 +267,30 @@ export const TogglePackage = ({
   if (pkg.missingDynamicArtifact) {
     return (
       <Tooltip
-        title={(t as any)('tooltips.missingDynamicArtifact', { type: 'package' })}
+        title={(t as any)('tooltips.missingDynamicArtifact', {
+          type: 'package',
+        })}
       >
         {disabledIcon}
       </Tooltip>
     );
   }
 
+  const reportError = (errorMessage: string) => {
+    if (onMissingVariables && parseMissingEnvironmentVariables(errorMessage)) {
+      onMissingVariables(errorMessage);
+      return;
+    }
+    onError?.(
+      `Failed to ${isPackageEnabled ? 'disable' : 'enable'} package ${
+        pkg.name
+      }: ${errorMessage}`,
+    );
+  };
+
   const handleToggle = async () => {
     const newValue = !isPackageEnabled;
+    onMissingVariables?.(null);
 
     try {
       const res = await enablePlugin({
@@ -291,20 +309,16 @@ export const TogglePackage = ({
         };
         setInstalledPackages(updated);
       } else {
-        const errorMessage =
-          (res as any)?.error?.message ?? res?.toString() ?? 'Unknown error';
-        onError?.(
-          `Failed to ${isPackageEnabled ? 'disable' : 'enable'} package ${pkg.name}: ${errorMessage}`,
+        reportError(
+          (res as any)?.error?.message ?? res?.toString() ?? 'Unknown error',
         );
       }
     } catch (err: any) {
-      const errorMessage =
+      reportError(
         err?.error?.message ??
-        err?.message ??
-        err?.toString() ??
-        'Unknown error';
-      onError?.(
-        `Failed to ${isPackageEnabled ? 'disable' : 'enable'} package ${pkg.name}: ${errorMessage}`,
+          err?.message ??
+          err?.toString() ??
+          'Unknown error',
       );
     }
   };

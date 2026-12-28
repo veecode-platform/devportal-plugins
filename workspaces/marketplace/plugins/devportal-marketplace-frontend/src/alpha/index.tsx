@@ -46,7 +46,9 @@ export const extensionsPage = PageBlueprint.make({
 });
 
 /**
- * Translation module for the rbac plugin
+ * Marketplace translations, as a module of the app plugin: the app ignores
+ * translations that come from any other plugin. The dynamic package exposes it
+ * as the default export of `./translations`.
  * @alpha
  */
 

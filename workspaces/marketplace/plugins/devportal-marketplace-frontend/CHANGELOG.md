@@ -1,5 +1,15 @@
 # devportal-marketplace-frontend
 
+## 0.4.1
+
+### Patch Changes
+
+- The missing-variable warning reads in Portuguese when the portal is in Portuguese, and the dynamic package exposes the Marketplace translations to the app as `./translations`. Before, no Marketplace translation reached a 4.x portal.
+
+  Enabling a plugin from the menu of its page, or a package from the "Installed packages" list, shows the same warning as the installation when the backend refuses it.
+
+  The alerts and the empty catalog page link to the VeeCode documentation instead of Red Hat's.
+
 ## 0.4.0
 
 ### Minor Changes
