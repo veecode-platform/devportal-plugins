@@ -5,7 +5,11 @@ import Alert from '@material-ui/lab/Alert';
 import Skeleton from '@material-ui/lab/Skeleton';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';
-import { AppCost, amountValue } from '../../api/CostPerAppClient';
+import {
+  AppCost,
+  comparableTotal,
+  unmeasuredAppLines,
+} from '../../api/CostPerAppClient';
 import {
   CostValue,
   DeltaValue,
@@ -23,15 +27,26 @@ import { useAppCostMonth } from './useAppCostData';
 const AppCostDelta: FC<{
   entityRef: CompoundEntityRef;
   month: string;
-  total: number | null;
-}> = ({ entityRef, month, total }) => {
+  cost: AppCost;
+}> = ({ entityRef, month, cost }) => {
   const before = previousMonth(month);
   const { state } = useAppCostMonth(entityRef, before);
-  if (total === null) return null;
+  if (cost.total === null) return null;
   if (state.status === 'loading') return <Skeleton width={200} />;
-  const previous = state.status === 'ready' ? state.cost.total : null;
+  const previous =
+    state.status === 'ready'
+      ? comparableTotal(
+          state.cost.total,
+          unmeasuredAppLines(state.cost),
+          unmeasuredAppLines(cost),
+        )
+      : null;
   return (
-    <DeltaValue current={total} previous={previous} previousMonth={before} />
+    <DeltaValue
+      current={cost.total}
+      previous={previous}
+      previousMonth={before}
+    />
   );
 };
 
@@ -45,9 +60,9 @@ export const AppCostHero: FC<{
 }> = ({ entityRef, month, cost, isOpen }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
   const locale = t('costShared.locale');
-  const unmeasured = cost.lines
-    .filter(line => amountValue(line) === null)
-    .map(line => t(LINE_LABEL_KEYS[line.key]));
+  const unmeasured = unmeasuredAppLines(cost)
+    .map(key => t(LINE_LABEL_KEYS[key]))
+    .join(', ');
   const period = monthPhrase(month, locale);
   const databaseAndFilesPercent =
     cost.databaseAndFiles !== null && cost.total !== null && cost.total > 0
@@ -74,9 +89,17 @@ export const AppCostHero: FC<{
         {isOpen && <OpenMonthChip />}
       </Box>
       {!isOpen && (
-        <AppCostDelta entityRef={entityRef} month={month} total={cost.total} />
+        <AppCostDelta entityRef={entityRef} month={month} cost={cost} />
       )}
-      <CoverageNote coverage={cost.coverage} style={{ marginTop: 8 }} />
+      <CoverageNote
+        coverage={cost.coverage}
+        leftOut={
+          cost.total !== null && unmeasured !== ''
+            ? t('costShared.leftOut' as any, { lines: unmeasured })
+            : null
+        }
+        style={{ marginTop: 8 }}
+      />
       <Typography
         variant="body2"
         color="textSecondary"
@@ -88,7 +111,7 @@ export const AppCostHero: FC<{
         <Box mt={1}>
           <Alert severity="warning">
             {t('costShared.incomplete' as any, {
-              lines: unmeasured.join(', '),
+              lines: unmeasured,
             })}
           </Alert>
         </Box>

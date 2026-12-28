@@ -39,6 +39,8 @@ export const adminMessages = {
     },
     incompleteOne: '1 app has unmeasured lines this month.',
     incompleteMany: '{{count}} apps have unmeasured lines this month.',
+    leftOut:
+      'Not measured this month: {{lines}}. The application totals leave that cost out, and it stays in Unassigned.',
     columns: {
       application: 'Application',
       cluster: 'Cluster',
@@ -57,6 +59,8 @@ export const adminMessages = {
     unassigned: 'Unassigned',
     unassignedNote:
       '{{amount}} of the bill is not matched to any app or to the platform: cluster machine cost the in-cluster estimate does not cover, and AWS services that no line claims.',
+    unassignedNoteUnmeasured:
+      '{{amount}} of the bill is not matched to any app or to the platform: the lines not measured this month ({{lines}}), cluster machine cost the in-cluster estimate does not cover, and AWS services that no line claims.',
     unassignedExceeds:
       'The in-cluster estimate exceeds the bill by {{amount}}.',
     filterPlaceholder: 'Filter application...',

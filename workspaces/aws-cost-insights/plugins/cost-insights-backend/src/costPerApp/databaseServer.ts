@@ -13,9 +13,6 @@
 
 import { Micros, sumMicros } from './allocate';
 
-/** A database line is measured only when this percentage of the month's hours have a load sample. */
-const COVERAGE_PERCENT = 90;
-
 export type HourlySessions = {
   datname: string;
   /** The hour of the month, counting from 0. */
@@ -37,7 +34,7 @@ export type DatabaseServerSplit = {
 };
 
 export type DatabaseServerInput = {
-  /** Hours measured in the period: 24 for each day with cluster data. */
+  /** Hours of the days with a database size, 24 each; a sample outside them is dropped. */
   hours: number;
   vcpus: number;
   instanceCost: Micros;
@@ -75,8 +72,8 @@ function sessionsByHour(
  * of the vCPUs and the load the server carried, so an app's share does not
  * move with the other databases until the server is saturated. Hours without a
  * sample take the average of the measured hours, which is the same as dividing
- * the instance cost by the measured hours. Returns null when too few hours have
- * a sample, so the caller can show the line as unavailable.
+ * the instance cost by the measured hours. Returns null when no hour has a
+ * sample, so the caller can show the line as unavailable.
  */
 export function splitDatabaseServer(
   input: DatabaseServerInput,
@@ -88,7 +85,7 @@ export function splitDatabaseServer(
 
   const byHour = sessionsByHour(samples, hours);
   const measured = byHour.size;
-  if (measured === 0 || measured * 100 < hours * COVERAGE_PERCENT) {
+  if (measured === 0) {
     return null;
   }
 

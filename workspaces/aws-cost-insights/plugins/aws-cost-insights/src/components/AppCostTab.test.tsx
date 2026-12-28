@@ -115,6 +115,12 @@ function incompleteCost(month: string) {
   };
 }
 
+// The backend's answer when the month has no database measurement: the total
+// holds the other lines.
+function withoutDatabase(month: string) {
+  return { ...incompleteCost(month), total: 14.5 };
+}
+
 // Answers by the month in the URL; any month not overridden is measured.
 function routeCosts(overrides: Record<string, Reply> = {}) {
   return (url: string): Reply => {
@@ -295,6 +301,40 @@ describe('EntityAppCostContent', () => {
       screen.getAllByRole('button', { name: 'Not measured this month' }).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText('$0.00')).toBeNull();
+  });
+
+  it('shows the total without an unmeasured database, says so, and does not compare it with a full month', async () => {
+    renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }), {
+      route: routeCosts({
+        '2026-11': { status: 200, body: withoutDatabase('2026-11') },
+      }),
+    });
+
+    expect(
+      await screen.findByText(
+        'Not measured this month: Database. The total leaves that cost out.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('$14.50').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Incomplete:/)).toBeNull();
+    expect(
+      await screen.findByText('No data for October 2026 to compare'),
+    ).toBeInTheDocument();
+  });
+
+  it('marks a history month whose total leaves a line out', async () => {
+    renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }), {
+      route: routeCosts({
+        '2026-09': { status: 200, body: withoutDatabase('2026-09') },
+      }),
+    });
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Last 6 months' }),
+    );
+
+    const mark = await screen.findByText('Incomplete');
+    expect(mark.closest('tr')).toHaveTextContent('$14.50');
   });
 
   it('says there is no cost when the month answers not found', async () => {

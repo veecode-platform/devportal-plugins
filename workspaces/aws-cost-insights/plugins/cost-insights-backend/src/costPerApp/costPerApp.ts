@@ -89,6 +89,8 @@ export type Coverage = {
   clusterDays: number;
   /** Days, among the cluster days, with database sizes, behind the database line. */
   databaseDays: number;
+  /** Hours of the database days with a load sample; the others take the average of these. */
+  databaseLoadHours: number;
   /** Days, among the cluster days, with volume sizes, behind the files line. */
   filesDays: number;
 };
@@ -141,6 +143,7 @@ export type AppCost = {
   amounts: CostAmounts;
   database: DatabaseDetail | null;
   databaseAndFiles: Micros | null;
+  /** Null without cluster data. A database or files line with no measurement is left out. */
   total: Micros | null;
 };
 
@@ -184,6 +187,22 @@ function sumWhenAvailable(values: readonly LineValue[]): Micros | null {
     amounts.push(value.amount);
   }
   return sumMicros(amounts);
+}
+
+/**
+ * An app's total needs the cluster lines, which every app has. The database and
+ * files lines join it when they were measured; when they were not, their cost
+ * stays in not assigned, so the parts still add up to the bill.
+ */
+function appTotal(amounts: CostAmounts): Micros | null {
+  const cluster = sumWhenAvailable([amounts.clusterDirect, amounts.idle]);
+  if (cluster === null) {
+    return null;
+  }
+  const measured = [amounts.database, amounts.files].map(value =>
+    value.status === 'ok' ? value.amount : (0 as Micros),
+  );
+  return sumMicros([cluster, ...measured]);
 }
 
 function assignedTo(rows: readonly AppCost[], key: CostLineKey): Micros {
@@ -288,7 +307,7 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
       amounts,
       database: detail,
       databaseAndFiles: sumWhenAvailable([amounts.database, amounts.files]),
-      total: sumWhenAvailable(COST_LINE_KEYS.map(key => amounts[key])),
+      total: appTotal(amounts),
     };
   });
 

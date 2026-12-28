@@ -26,8 +26,10 @@ import {
   CostPerAppSortKey,
   CostPerAppTable,
   amountValue,
+  comparableTotal,
   formatUsd,
   sortRows,
+  unmeasuredRowLines,
 } from '../../api/CostPerAppClient';
 import { DeltaValue, FigureHelp, LineHelp, formatMonth } from '../costShared';
 import { AmountText, formatShare, formatSignedUsd } from './AmountText';
@@ -91,9 +93,9 @@ export const AppCostTable: FC<Props> = ({
     row.app.toLowerCase().includes(needle),
   );
 
-  const previousTotals = new Map<string, number | null>(
+  const previousRows = new Map<string, CostPerAppRow>(
     previous.status === 'ok'
-      ? previous.value.rows.map(row => [row.app, row.total] as const)
+      ? previous.value.rows.map(row => [row.app, row] as const)
       : [],
   );
 
@@ -113,13 +115,20 @@ export const AppCostTable: FC<Props> = ({
   const deltaCaption = (row: CostPerAppRow) => {
     if (previous.status === 'idle' || previous.status === 'loading')
       return null;
-    const before =
-      previous.status === 'ok' ? previousTotals.get(row.app) ?? null : null;
+    const before = previousRows.get(row.app);
     return (
       <DeltaValue
         compact
         current={row.total}
-        previous={before}
+        previous={
+          before
+            ? comparableTotal(
+                before.total,
+                unmeasuredRowLines(before),
+                unmeasuredRowLines(row),
+              )
+            : null
+        }
         previousMonth={previousMonth}
       />
     );
@@ -144,9 +153,19 @@ export const AppCostTable: FC<Props> = ({
       amount: formatUsd(-unassigned.total),
     });
   } else if (unassigned.total !== null && remainder !== null) {
-    explanation = t('adminCost.unassignedNote' as any, {
-      amount: formatSignedUsd(remainder),
-    });
+    const amount = formatSignedUsd(remainder);
+    const unmeasured = (['database', 'files'] as const).filter(
+      key => amountValue(unassigned.amounts[key]) === null,
+    );
+    explanation =
+      unmeasured.length > 0
+        ? t('adminCost.unassignedNoteUnmeasured' as any, {
+            amount,
+            lines: unmeasured
+              .map(key => t(ADMIN_LINE_LABEL_KEYS[key]))
+              .join(', '),
+          })
+        : t('adminCost.unassignedNote' as any, { amount });
   }
 
   return (

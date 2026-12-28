@@ -13,6 +13,7 @@ import {
 } from '../../api/CostPerAppClient';
 import {
   CoverageNote,
+  LINE_LABEL_KEYS,
   MonthSelect,
   OpenMonthChip,
   SectionError,
@@ -22,7 +23,7 @@ import { AdminDatabaseServerCard } from '../database/AdminDatabaseServerCard';
 import { AppCostHistory } from './AppCostHistory';
 import { AppCostTable } from './AppCostTable';
 import { AppCostTiles } from './AppCostTiles';
-import { incompleteRowCount } from './appCostModel';
+import { incompleteRowCount, linesLeftOut } from './appCostModel';
 import { useCostTable } from './useCostLoad';
 
 type View = 'month' | 'history';
@@ -53,6 +54,7 @@ export const AppCostCard: FC<{ today?: Date }> = ({ today: todayOverride }) => {
   const table = current.status === 'ok' ? current.value : null;
   const error = current.status === 'error' ? current.error : null;
   const incomplete = table ? incompleteRowCount(table.rows) : 0;
+  const leftOut = table ? linesLeftOut(table.rows) : [];
 
   return (
     <Card variant="outlined">
@@ -119,6 +121,15 @@ export const AppCostCard: FC<{ today?: Date }> = ({ today: todayOverride }) => {
 
             <CoverageNote
               coverage={table?.coverage}
+              leftOut={
+                leftOut.length > 0
+                  ? t('adminCost.leftOut' as any, {
+                      lines: leftOut
+                        .map(key => t(LINE_LABEL_KEYS[key]))
+                        .join(', '),
+                    })
+                  : null
+              }
               style={{ marginBottom: 16 }}
             />
 

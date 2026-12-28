@@ -35,6 +35,10 @@ export const sharedMessages = {
     incomplete: 'Incomplete: {{lines}} not measured',
     coverage:
       'Days measured out of the {{period}} of the period: cluster {{cluster}}, database {{database}}, files {{files}}.',
+    databaseHours:
+      'Database use was measured in {{measured}} of the {{total}} hours of its days. The other hours take the average.',
+    leftOut:
+      'Not measured this month: {{lines}}. The total leaves that cost out.',
     sourceError: 'Could not read {{source}} for this month.',
     loadError: 'Could not load this section.',
     retry: 'Try again',

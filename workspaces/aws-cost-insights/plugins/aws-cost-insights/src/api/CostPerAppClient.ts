@@ -82,6 +82,8 @@ export interface Coverage {
   periodDays: number;
   clusterDays: number;
   databaseDays: number;
+  /** Hours of those days with a load sample. Absent from backends before 0.15.0. */
+  databaseLoadHours?: number;
   filesDays: number;
 }
 
@@ -172,6 +174,30 @@ export function fetchCostPerAppTable(
     fetchApi,
     `v1/cost-per-app?month=${encodeURIComponent(month)}&sort=${sort}`,
   );
+}
+
+/** The lines with no measurement for the month, in line order. */
+export function unmeasuredRowLines(row: CostPerAppRow): CostPerAppLineKey[] {
+  return COST_PER_APP_LINE_KEYS.filter(
+    key => amountValue(row.amounts[key]) === null,
+  );
+}
+
+export function unmeasuredAppLines(cost: AppCost): CostPerAppLineKey[] {
+  return cost.lines
+    .filter(line => amountValue(line) === null)
+    .map(line => line.key);
+}
+
+// A total leaves out the lines with no measurement, so two months compare only
+// when they leave out the same lines. Otherwise a line that starts to be
+// measured would read as a rise in cost.
+export function comparableTotal(
+  total: number | null,
+  unmeasured: ReadonlyArray<CostPerAppLineKey>,
+  currentUnmeasured: ReadonlyArray<CostPerAppLineKey>,
+): number | null {
+  return unmeasured.join() === currentUnmeasured.join() ? total : null;
 }
 
 // Rows with no total go last. Ties fall back to the application name.

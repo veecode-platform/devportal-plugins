@@ -14,7 +14,11 @@ import { costInsightsTranslationRef } from '../../translations';
 import { formatUsd } from '../../api/CostPerAppClient';
 import { formatMonth, useCostColors } from '../costShared';
 import { AmountText } from './AmountText';
-import { incompleteRowCount, measuredAssigned } from './appCostModel';
+import {
+  incompleteRowCount,
+  linesLeftOut,
+  measuredAssigned,
+} from './appCostModel';
 import { HistoryEntry, useCostHistory } from './useCostLoad';
 
 type Props = {
@@ -51,11 +55,12 @@ export const AppCostHistory: FC<Props> = ({ months, onSelect }) => {
       return <Skeleton width={64} />;
     }
     const table = entry.load.value;
+    const incomplete =
+      incompleteRowCount(table.rows) > 0 || linesLeftOut(table.rows).length > 0;
     return (
       <>
         <AmountText value={measuredAssigned(table.rows)} />
-        {incompleteRowCount(table.rows) > 0 &&
-          ` · ${t('appCost.historyIncomplete')}`}
+        {incomplete && ` · ${t('appCost.historyIncomplete')}`}
       </>
     );
   };

@@ -21,7 +21,12 @@ import {
 } from 'recharts';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';
-import { AppCost, amountValue, formatUsd } from '../../api/CostPerAppClient';
+import {
+  AppCost,
+  amountValue,
+  formatUsd,
+  unmeasuredAppLines,
+} from '../../api/CostPerAppClient';
 import {
   COST_LINE_GROUPS,
   CostLineGroupKey,
@@ -91,9 +96,11 @@ export const AppCostHistory: FC<{
 
   const tooltipText = (row: HistoryRow): string | null => {
     if (row.state.status !== 'ready') return statusText(row);
-    return row.state.cost.total === null
-      ? t('appCost.historyIncomplete')
-      : formatUsd(row.state.cost.total);
+    const { total } = row.state.cost;
+    if (total === null) return t('appCost.historyIncomplete');
+    return unmeasuredAppLines(row.state.cost).length > 0
+      ? `${formatUsd(total)} · ${t('appCost.historyIncomplete')}`
+      : formatUsd(total);
   };
 
   return (
@@ -179,9 +186,9 @@ export const AppCostHistory: FC<{
               <TableCell align="right">
                 {row.state.status === 'loading' && <Skeleton width={64} />}
                 {row.state.status === 'ready' &&
-                  (row.state.cost.total === null ? (
+                  (unmeasuredAppLines(row.state.cost).length > 0 ? (
                     <>
-                      <CostValue value={null} />{' '}
+                      <CostValue value={row.state.cost.total} />{' '}
                       <span>{t('appCost.historyIncomplete')}</span>
                     </>
                   ) : (

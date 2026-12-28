@@ -35,6 +35,8 @@ export const adminPtMessages = {
   'adminCost.incompleteOne': '1 aplicação tem linhas não medidas neste mês.',
   'adminCost.incompleteMany':
     '{{count}} aplicações têm linhas não medidas neste mês.',
+  'adminCost.leftOut':
+    'Sem medição neste mês: {{lines}}. O total das aplicações não inclui esse custo, que fica em Não atribuído.',
   'adminCost.columns.application': 'Aplicação',
   'adminCost.columns.cluster': 'Cluster',
   'adminCost.columns.databaseAndFiles': 'Banco + arquivos',
@@ -49,6 +51,8 @@ export const adminPtMessages = {
   'adminCost.unassigned': 'Não atribuído',
   'adminCost.unassignedNote':
     '{{amount}} da conta não está ligado a nenhuma aplicação nem à plataforma: custo de máquinas do cluster que a estimativa do cluster não cobre, e serviços AWS que nenhuma linha reivindica.',
+  'adminCost.unassignedNoteUnmeasured':
+    '{{amount}} da conta não está ligado a nenhuma aplicação nem à plataforma: linhas sem medição neste mês ({{lines}}), custo de máquinas do cluster que a estimativa do cluster não cobre, e serviços AWS que nenhuma linha reivindica.',
   'adminCost.unassignedExceeds':
     'A estimativa do cluster excede a conta em {{amount}}.',
   'adminCost.filterPlaceholder': 'Filtrar aplicação...',

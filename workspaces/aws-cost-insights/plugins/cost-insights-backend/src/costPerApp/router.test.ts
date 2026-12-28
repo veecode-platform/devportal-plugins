@@ -191,7 +191,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
   });
 
   it.each(['full', 'owner'] as const)(
-    'answers null totals when a line has no measurement, in the %s view',
+    'answers a total without the files when they have no measurement, in the %s view',
     async access => {
       const unmeasured: CostPerAppSource = {
         getReport: async () =>
@@ -216,7 +216,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
       );
       expect(files).toMatchObject({ status: 'unavailable', amount: null });
       expect(response.body.databaseAndFiles).toBeNull();
-      expect(response.body.total).toBeNull();
+      expect(response.body.total).toBe(21);
     },
   );
 
@@ -422,6 +422,7 @@ describe('cost per app answers the coverage, and null for an unknown total', () 
           periodDays: 30,
           clusterDays: 20,
           databaseDays: 18,
+          databaseLoadHours: 400,
           filesDays: 15,
         },
       }),
@@ -449,6 +450,7 @@ describe('cost per app answers the coverage, and null for an unknown total', () 
       periodDays: 30,
       clusterDays: 20,
       databaseDays: 18,
+      databaseLoadHours: 400,
       filesDays: 15,
     };
     expect(table.body.coverage).toEqual(coverage);
