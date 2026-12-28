@@ -39,6 +39,8 @@ export const adminMessages = {
     },
     incompleteOne: '1 app has unmeasured lines this month.',
     incompleteMany: '{{count}} apps have unmeasured lines this month.',
+    leftOut:
+      'Not measured this month: {{lines}}. The application totals leave that cost out, and it stays in Unassigned.',
     columns: {
       application: 'Application',
       cluster: 'Cluster',

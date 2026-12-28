@@ -1,8 +1,10 @@
 import {
   COST_PER_APP_LINE_KEYS,
+  CostPerAppLineKey,
   CostPerAppRow,
   CostPerAppTable,
   amountValue,
+  unmeasuredRowLines,
 } from '../../api/CostPerAppClient';
 
 const CLUSTER_LINE_KEYS = ['clusterDirect', 'idle'] as const;
@@ -53,6 +55,15 @@ export function databaseAndFilesTotal(rows: CostPerAppRow[]): number | null {
 
 export function clusterTotal(rows: CostPerAppRow[]): number | null {
   return sumMeasured(rows.map(clusterOf));
+}
+
+// The lines that known totals leave out, because the month has no measurement
+// for them.
+export function linesLeftOut(rows: CostPerAppRow[]): CostPerAppLineKey[] {
+  const known = rows.filter(row => row.total !== null);
+  return COST_PER_APP_LINE_KEYS.filter(key =>
+    known.some(row => unmeasuredRowLines(row).includes(key)),
+  );
 }
 
 export function incompleteRowCount(rows: CostPerAppRow[]): number {

@@ -426,6 +426,67 @@ describe('AppCostCard', () => {
     expect(screen.queryByText(/add up/i)).toBeNull();
   });
 
+  describe('in a month with no database or files measurement', () => {
+    // The backend's totals: cluster only, with the rest in Unassigned.
+    const clusterOnly = (name: string, clusterDirect: number) => ({
+      ...app(name, { clusterDirect, database: null, files: null }),
+      total: clusterDirect,
+    });
+    const CLUSTER_ONLY = table(
+      '2026-11',
+      120,
+      [clusterOnly('app-a', 10), clusterOnly('app-b', 40)],
+      63,
+      { database: null, files: null },
+    );
+    const NOTE =
+      'Not measured this month: Database, Files. The application totals leave that cost out, and it stays in Unassigned.';
+
+    it('shows the totals of what was measured with one note, and no warning about each app', async () => {
+      await renderCard({
+        '2026-11': reply(CLUSTER_ONLY),
+        '2026-10': reply(PREVIOUS),
+      });
+
+      expect(await screen.findByText(NOTE)).toBeInTheDocument();
+      expect(screen.queryByText(/unmeasured lines this month/)).toBeNull();
+      expect(
+        within(tile('Assigned to apps')).getByText('$50.00'),
+      ).toBeInTheDocument();
+      expect(
+        within(tile('Unassigned')).getByText('$63.00'),
+      ).toBeInTheDocument();
+    });
+
+    it('does not compare an app with a month that measured other lines', async () => {
+      await renderCard({
+        '2026-11': reply(CLUSTER_ONLY),
+        '2026-10': reply(PREVIOUS),
+      });
+
+      await screen.findByText(NOTE);
+      expect(
+        await within(rowOf('app-a')).findByText('no Oct data'),
+      ).toBeInTheDocument();
+    });
+
+    it('marks the month as incomplete in the history', async () => {
+      await renderCard({
+        '2026-11': reply(CLUSTER_ONLY),
+        '2026-10': reply(PREVIOUS),
+      });
+      await screen.findByText(NOTE);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Last 6 months' }));
+
+      expect(
+        await screen.findByRole('button', {
+          name: 'November 2026: $50.00 · Incomplete',
+        }),
+      ).toBeInTheDocument();
+    });
+  });
+
   it('shows the Unassigned amount in its figures row, and the explanation in a full-width row under it', async () => {
     await renderCard({
       '2026-11': reply(COMPLETE),

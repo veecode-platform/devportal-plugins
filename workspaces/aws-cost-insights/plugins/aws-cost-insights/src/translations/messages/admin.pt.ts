@@ -35,6 +35,8 @@ export const adminPtMessages = {
   'adminCost.incompleteOne': '1 aplicação tem linhas não medidas neste mês.',
   'adminCost.incompleteMany':
     '{{count}} aplicações têm linhas não medidas neste mês.',
+  'adminCost.leftOut':
+    'Sem medição neste mês: {{lines}}. O total das aplicações não inclui esse custo, que fica em Não atribuído.',
   'adminCost.columns.application': 'Aplicação',
   'adminCost.columns.cluster': 'Cluster',
   'adminCost.columns.databaseAndFiles': 'Banco + arquivos',

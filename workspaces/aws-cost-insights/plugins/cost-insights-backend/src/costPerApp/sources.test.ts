@@ -478,37 +478,28 @@ describe('createCostPerAppSource', () => {
     expect(detail('app-a')?.data).toBe(toMicros((4 * hours) / (hours + 24)));
   });
 
-  it('keeps the database server unavailable when fewer than 90% of the hours have load samples', async () => {
-    const days = fullMonth(index => ({
-      databaseLoad: index < 26 ? hourlyLoad() : [],
-    }));
+  it.each([
+    [0, 'unavailable'],
+    [1, 'ok'],
+  ])(
+    'with load samples on %s of the 30 days, answers the database lines as %s',
+    async (sampledDays, status) => {
+      const days = fullMonth(index => ({
+        databaseLoad: index < sampledDays ? hourlyLoad() : [],
+      }));
 
-    const report = await createCostPerAppSource(
-      depsWith(jest.fn().mockResolvedValue(bill)),
-      memoryUsageStore(days),
-    ).getReport(MONTH);
+      const report = await createCostPerAppSource(
+        depsWith(jest.fn().mockResolvedValue(bill)),
+        memoryUsageStore(days),
+      ).getReport(MONTH);
 
-    expect(report.databaseServer).toBeNull();
-    expect(
-      report.rows.every(row => row.amounts.database.status === 'unavailable'),
-    ).toBe(true);
-  });
-
-  it('measures the database server when exactly 90% of the hours have load samples', async () => {
-    const days = fullMonth(index => ({
-      databaseLoad: index < 27 ? hourlyLoad() : [],
-    }));
-
-    const report = await createCostPerAppSource(
-      depsWith(jest.fn().mockResolvedValue(bill)),
-      memoryUsageStore(days),
-    ).getReport(MONTH);
-
-    expect(report.databaseServer).not.toBeNull();
-    expect(report.rows.every(row => row.amounts.database.status === 'ok')).toBe(
-      true,
-    );
-  });
+      expect(report.databaseServer !== null).toBe(status === 'ok');
+      expect(report.rows.map(row => row.amounts.database.status)).toEqual([
+        status,
+        status,
+      ]);
+    },
+  );
 
   it('leaves the database server unmeasured when no day has a database series, even with load samples', async () => {
     const days = fullMonth(() => ({

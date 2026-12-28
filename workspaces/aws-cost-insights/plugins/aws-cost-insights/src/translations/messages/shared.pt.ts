@@ -28,6 +28,8 @@ export const sharedPtMessages = {
   'costShared.incomplete': 'Incompleto: {{lines}} sem medição',
   'costShared.coverage':
     'Dias medidos dos {{period}} do período: cluster {{cluster}}, banco {{database}}, arquivos {{files}}.',
+  'costShared.leftOut':
+    'Sem medição neste mês: {{lines}}. O total não inclui esse custo.',
   'costShared.sourceError': 'Não foi possível ler {{source}} neste mês.',
   'costShared.loadError': 'Não foi possível carregar esta parte.',
   'costShared.retry': 'Tentar de novo',
