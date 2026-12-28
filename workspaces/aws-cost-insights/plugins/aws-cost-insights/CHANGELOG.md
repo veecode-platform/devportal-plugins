@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- A month with no database or files measurement shows each app's total for what was measured, with one note that names the lines left out, instead of a warning that counts every app. The history marks that month as incomplete, and two months are compared only when their totals leave out the same lines.
+- A month with no database or files measurement shows each app's total for what was measured, with one note that names the lines left out, instead of a warning that counts every app. The history marks that month as incomplete, and two months are compared only when their totals leave out the same lines. The coverage note also says how many hours of database use were measured when some are missing.
 
 ## 0.6.0
 

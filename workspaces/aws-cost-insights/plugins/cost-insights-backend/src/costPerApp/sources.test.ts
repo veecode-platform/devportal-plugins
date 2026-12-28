@@ -291,6 +291,7 @@ describe('fetchCostInputs', () => {
       periodDays: 30,
       clusterDays: 20,
       databaseDays: 20,
+      databaseLoadHours: 20 * 24,
       filesDays: 20,
     });
     expect(inputs.clusterAvailable).toBe(true);
@@ -317,6 +318,7 @@ describe('fetchCostInputs', () => {
       periodDays: 30,
       clusterDays: 30,
       databaseDays: 10,
+      databaseLoadHours: 10 * 24,
       filesDays: 5,
     });
     expect(inputs.database.sizeBytes).toEqual({ 'app-a': 1e9 });
@@ -340,6 +342,7 @@ describe('fetchCostInputs', () => {
       periodDays: 9,
       clusterDays: 9,
       databaseDays: 9,
+      databaseLoadHours: 9 * 24,
       filesDays: 9,
     });
   });
@@ -494,6 +497,10 @@ describe('createCostPerAppSource', () => {
       ).getReport(MONTH);
 
       expect(report.databaseServer !== null).toBe(status === 'ok');
+      expect(report.coverage).toMatchObject({
+        databaseDays: 30,
+        databaseLoadHours: sampledDays * 24,
+      });
       expect(report.rows.map(row => row.amounts.database.status)).toEqual([
         status,
         status,

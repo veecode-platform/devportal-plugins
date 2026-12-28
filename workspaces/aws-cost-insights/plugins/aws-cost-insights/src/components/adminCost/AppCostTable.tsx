@@ -153,9 +153,19 @@ export const AppCostTable: FC<Props> = ({
       amount: formatUsd(-unassigned.total),
     });
   } else if (unassigned.total !== null && remainder !== null) {
-    explanation = t('adminCost.unassignedNote' as any, {
-      amount: formatSignedUsd(remainder),
-    });
+    const amount = formatSignedUsd(remainder);
+    const unmeasured = (['database', 'files'] as const).filter(
+      key => amountValue(unassigned.amounts[key]) === null,
+    );
+    explanation =
+      unmeasured.length > 0
+        ? t('adminCost.unassignedNoteUnmeasured' as any, {
+            amount,
+            lines: unmeasured
+              .map(key => t(ADMIN_LINE_LABEL_KEYS[key]))
+              .join(', '),
+          })
+        : t('adminCost.unassignedNote' as any, { amount });
   }
 
   return (

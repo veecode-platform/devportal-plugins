@@ -422,6 +422,7 @@ describe('cost per app answers the coverage, and null for an unknown total', () 
           periodDays: 30,
           clusterDays: 20,
           databaseDays: 18,
+          databaseLoadHours: 400,
           filesDays: 15,
         },
       }),
@@ -449,6 +450,7 @@ describe('cost per app answers the coverage, and null for an unknown total', () 
       periodDays: 30,
       clusterDays: 20,
       databaseDays: 18,
+      databaseLoadHours: 400,
       filesDays: 15,
     };
     expect(table.body.coverage).toEqual(coverage);

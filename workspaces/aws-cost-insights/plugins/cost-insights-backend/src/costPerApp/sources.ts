@@ -566,6 +566,8 @@ export async function fetchCostInputs(
       periodDays,
       clusterDays: usage.clusterDays,
       databaseDays: usage.databaseDays,
+      databaseLoadHours: new Set(usage.databaseLoad.map(({ hour }) => hour))
+        .size,
       filesDays: usage.filesDays,
     },
   };

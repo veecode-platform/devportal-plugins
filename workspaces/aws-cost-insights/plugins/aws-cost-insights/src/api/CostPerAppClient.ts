@@ -82,6 +82,8 @@ export interface Coverage {
   periodDays: number;
   clusterDays: number;
   databaseDays: number;
+  /** Hours of those days with a load sample. Absent from backends before 0.15.0. */
+  databaseLoadHours?: number;
   filesDays: number;
 }
 

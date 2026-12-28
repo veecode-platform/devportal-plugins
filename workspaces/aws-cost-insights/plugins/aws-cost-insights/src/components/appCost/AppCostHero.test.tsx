@@ -73,6 +73,25 @@ describe('owner hero', () => {
     expect(screen.queryByText(/Days measured/)).not.toBeInTheDocument();
   });
 
+  it('says how many hours of database use were measured when every day has data but some hours do not', async () => {
+    await renderHero(
+      costWith(13.47, 26.55, {
+        periodDays: 30,
+        clusterDays: 30,
+        databaseDays: 30,
+        databaseLoadHours: 547,
+        filesDays: 30,
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        'Database use was measured in 547 of the 720 hours of its days. The other hours take the average.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Days measured/)).not.toBeInTheDocument();
+  });
+
   it('shows no share when the total is missing', async () => {
     await renderHero(costWith(13.47, null));
 

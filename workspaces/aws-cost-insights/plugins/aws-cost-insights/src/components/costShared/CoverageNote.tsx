@@ -16,7 +16,10 @@ export const CoverageNote: FC<{
     coverage !== undefined &&
     Math.min(coverage.clusterDays, coverage.databaseDays, coverage.filesDays) <
       coverage.periodDays;
-  if (!missedDays && leftOut === null) {
+  const databaseHours = (coverage?.databaseDays ?? 0) * 24;
+  const loadHours = coverage?.databaseLoadHours ?? databaseHours;
+  const missedHours = loadHours < databaseHours;
+  if (!missedDays && !missedHours && leftOut === null) {
     return null;
   }
   return (
@@ -28,6 +31,14 @@ export const CoverageNote: FC<{
             cluster: String(coverage.clusterDays),
             database: String(coverage.databaseDays),
             files: String(coverage.filesDays),
+          })}
+        </div>
+      )}
+      {missedHours && (
+        <div>
+          {t('costShared.databaseHours' as any, {
+            measured: String(loadHours),
+            total: String(databaseHours),
           })}
         </div>
       )}

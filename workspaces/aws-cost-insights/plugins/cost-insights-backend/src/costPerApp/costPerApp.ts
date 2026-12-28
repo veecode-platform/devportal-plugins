@@ -89,6 +89,8 @@ export type Coverage = {
   clusterDays: number;
   /** Days, among the cluster days, with database sizes, behind the database line. */
   databaseDays: number;
+  /** Hours of the database days with a load sample; the others take the average of these. */
+  databaseLoadHours: number;
   /** Days, among the cluster days, with volume sizes, behind the files line. */
   filesDays: number;
 };

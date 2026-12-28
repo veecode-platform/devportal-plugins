@@ -456,6 +456,11 @@ describe('AppCostCard', () => {
       expect(
         within(tile('Unassigned')).getByText('$63.00'),
       ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /^\$63\.00 of the bill .* not measured this month \(Database, Files\)/,
+        ),
+      ).toBeInTheDocument();
     });
 
     it('does not compare an app with a month that measured other lines', async () => {

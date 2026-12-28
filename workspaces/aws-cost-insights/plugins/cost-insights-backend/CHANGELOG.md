@@ -8,6 +8,8 @@
 
   An app's total leaves out a database or files line that the month did not measure, instead of being null; that cost stays in not assigned, so the parts still add up to the bill. The total is null only without cluster data.
 
+  `coverage` gains `databaseLoadHours`, the hours of the database days that have a load sample.
+
 ## 0.14.0
 
 ### Minor Changes

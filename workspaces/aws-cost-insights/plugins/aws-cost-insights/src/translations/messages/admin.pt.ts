@@ -51,6 +51,8 @@ export const adminPtMessages = {
   'adminCost.unassigned': 'Não atribuído',
   'adminCost.unassignedNote':
     '{{amount}} da conta não está ligado a nenhuma aplicação nem à plataforma: custo de máquinas do cluster que a estimativa do cluster não cobre, e serviços AWS que nenhuma linha reivindica.',
+  'adminCost.unassignedNoteUnmeasured':
+    '{{amount}} da conta não está ligado a nenhuma aplicação nem à plataforma: linhas sem medição neste mês ({{lines}}), custo de máquinas do cluster que a estimativa do cluster não cobre, e serviços AWS que nenhuma linha reivindica.',
   'adminCost.unassignedExceeds':
     'A estimativa do cluster excede a conta em {{amount}}.',
   'adminCost.filterPlaceholder': 'Filtrar aplicação...',

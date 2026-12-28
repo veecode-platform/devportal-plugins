@@ -118,6 +118,7 @@ export function fixtureInputs(overrides: Partial<CostInputs> = {}): CostInputs {
       periodDays: 30,
       clusterDays: 30,
       databaseDays: 30,
+      databaseLoadHours: 30 * 24,
       filesDays: 30,
     },
     ...overrides,
