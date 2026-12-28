@@ -1,5 +1,13 @@
 # Change Log
 
+## 0.15.0
+
+### Minor Changes
+
+- The database line shows from the first hour with a load sample. Before, a month with samples in less than 90% of its measured hours had no database line and no app totals. Hours without a sample still take the average of the measured hours.
+
+  An app's total leaves out a database or files line that the month did not measure, instead of being null; that cost stays in not assigned, so the parts still add up to the bill. The total is null only without cluster data.
+
 ## 0.14.0
 
 ### Minor Changes
