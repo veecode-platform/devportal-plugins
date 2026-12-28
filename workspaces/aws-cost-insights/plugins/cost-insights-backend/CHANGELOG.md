@@ -1,5 +1,11 @@
 # Change Log
 
+## 0.15.1
+
+### Patch Changes
+
+- The error messages and line labels of the cost per app API are in English. The `label` of each line changes its text; its `key`, which clients read, stays the same.
+
 ## 0.15.0
 
 ### Minor Changes

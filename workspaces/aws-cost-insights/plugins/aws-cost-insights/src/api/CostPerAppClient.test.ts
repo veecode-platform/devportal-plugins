@@ -65,7 +65,7 @@ describe('CostPerAppClient requests', () => {
       status: 502,
       statusText: 'Bad Gateway',
       json: async () => ({
-        error: 'fonte de custo indisponível',
+        error: 'cost source unavailable',
         source: 'aws-bill',
       }),
     });

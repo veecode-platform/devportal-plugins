@@ -58,7 +58,7 @@ afterEach(() => {
 const MEASURED_LINES = [
   {
     key: 'clusterDirect',
-    label: 'Cluster direto',
+    label: 'Cluster direct',
     source: 'opencost',
     split: 'direct',
     status: 'ok',
@@ -66,7 +66,7 @@ const MEASURED_LINES = [
   },
   {
     key: 'idle',
-    label: 'Ociosidade',
+    label: 'Cluster idle',
     source: 'opencost',
     split: 'weight',
     status: 'ok',
@@ -74,7 +74,7 @@ const MEASURED_LINES = [
   },
   {
     key: 'database',
-    label: 'Banco',
+    label: 'Database',
     source: 'aws-bill',
     split: 'usage',
     status: 'ok',
@@ -82,7 +82,7 @@ const MEASURED_LINES = [
   },
   {
     key: 'files',
-    label: 'Arquivos',
+    label: 'Files',
     source: 'aws-bill',
     split: 'usage',
     status: 'ok',
@@ -342,7 +342,7 @@ describe('EntityAppCostContent', () => {
       route: routeCosts({
         '2026-11': {
           status: 404,
-          body: { error: 'app sem custo registrado no mês' },
+          body: { error: 'no cost recorded for the app in the month' },
         },
       }),
     });
@@ -362,7 +362,7 @@ describe('EntityAppCostContent', () => {
         if (attempts === 1) {
           return {
             status: 502,
-            body: { error: 'fonte indisponível', source: 'aws-bill' },
+            body: { error: 'source unavailable', source: 'aws-bill' },
           };
         }
       }
@@ -438,8 +438,8 @@ describe('EntityAppCostContent', () => {
   it('marks a month with no cost, a failed month, and an incomplete month in the history', async () => {
     renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }), {
       route: routeCosts({
-        '2026-08': { status: 404, body: { error: 'sem custo' } },
-        '2026-07': { status: 500, body: { error: 'falha' } },
+        '2026-08': { status: 404, body: { error: 'no cost' } },
+        '2026-07': { status: 500, body: { error: 'failed' } },
         '2026-09': { status: 200, body: incompleteCost('2026-09') },
       }),
     });

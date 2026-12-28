@@ -35,26 +35,26 @@ export type CostLineDefinition = {
 
 /**
  * Where each line's value comes from and how it is divided among apps.
- * Labels are pt-BR for the portal.
+ * The labels are English API metadata; the UI has its own translated names.
  */
 export const COST_LINE_DEFINITIONS: Record<CostLineKey, CostLineDefinition> = {
   clusterDirect: {
-    label: 'Cluster direto',
+    label: 'Cluster direct',
     source: 'opencost',
     split: 'direct',
   },
   idle: {
-    label: 'Ociosidade do cluster',
+    label: 'Cluster idle',
     source: 'opencost',
     split: 'weight',
   },
   database: {
-    label: 'Banco',
+    label: 'Database',
     source: 'aws-bill',
     split: 'usage',
   },
   files: {
-    label: 'Arquivos',
+    label: 'Files',
     source: 'aws-bill',
     split: 'usage',
   },

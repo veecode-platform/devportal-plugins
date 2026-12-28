@@ -108,7 +108,7 @@ describe('refreshUsageDays', () => {
     const logger = mockServices.logger.mock();
     const fetchDay = jest.fn(async (day: string) => {
       if (day === '2026-12-10') {
-        throw new Error('thanos sem resposta');
+        throw new Error('thanos did not answer');
       }
       return dayUsage(day);
     });

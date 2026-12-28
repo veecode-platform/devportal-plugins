@@ -104,7 +104,7 @@ function monthParam(
   if (month && MONTH_PATTERN.test(month)) {
     return month;
   }
-  response.status(400).json({ error: 'month deve ser AAAA-MM' });
+  response.status(400).json({ error: 'month must be YYYY-MM' });
   return undefined;
 }
 
@@ -240,7 +240,7 @@ async function loadReport(
     if (error instanceof CostSourceError) {
       response
         .status(502)
-        .json({ error: 'fonte de custo indisponível', source: error.source });
+        .json({ error: 'cost source unavailable', source: error.source });
       return undefined;
     }
     throw error;
@@ -265,7 +265,7 @@ export function createCostPerAppRouter(options: {
     if (!SORTS.includes(sort as CostPerAppSort)) {
       response
         .status(400)
-        .json({ error: 'sort deve ser total ou databaseAndFiles' });
+        .json({ error: 'sort must be total or databaseAndFiles' });
       return;
     }
 
@@ -296,7 +296,7 @@ export function createCostPerAppRouter(options: {
         { credentials: await httpAuth.credentials(request) },
       );
       if (!entity) {
-        response.status(404).json({ error: 'entidade não encontrada' });
+        response.status(404).json({ error: 'entity not found' });
         return;
       }
 
@@ -308,7 +308,9 @@ export function createCostPerAppRouter(options: {
       const app = entity.metadata.name;
       const row = report.rows.find(candidate => candidate.app === app);
       if (!row) {
-        response.status(404).json({ error: 'app sem custo registrado no mês' });
+        response
+          .status(404)
+          .json({ error: 'no cost recorded for the app in the month' });
         return;
       }
 

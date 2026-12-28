@@ -79,15 +79,15 @@ export async function getJson(
       signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
     });
   } catch {
-    throw new CostSourceError(source, `${source} inacessível`);
+    throw new CostSourceError(source, `${source} is unreachable`);
   }
   if (!response.ok) {
-    throw new CostSourceError(source, `${source} respondeu ${response.status}`);
+    throw new CostSourceError(source, `${source} answered ${response.status}`);
   }
   try {
     return await response.json();
   } catch {
-    throw new CostSourceError(source, `${source} devolveu um corpo inválido`);
+    throw new CostSourceError(source, `${source} returned an invalid body`);
   }
 }
 
@@ -96,7 +96,7 @@ export function requireUrl(
   source: CostSourceName,
 ): string {
   if (!value) {
-    throw new CostSourceError(source, `${source} sem endereço configurado`);
+    throw new CostSourceError(source, `${source} has no address configured`);
   }
   return value.replace(/\/$/, '');
 }
@@ -225,7 +225,10 @@ export async function openCostTotals(
   )) as OpenCostBody;
   const allocations = body?.data?.[0];
   if (!allocations || typeof allocations !== 'object') {
-    throw new CostSourceError('opencost', 'OpenCost sem alocações no período');
+    throw new CostSourceError(
+      'opencost',
+      'OpenCost has no allocations in the period',
+    );
   }
   return Object.fromEntries(
     Object.entries(allocations).map(([key, value]) => [
@@ -270,7 +273,7 @@ async function thanosQuery(
   )) as ThanosBody;
   const result = body?.data?.result;
   if (body?.status !== 'success' || !result) {
-    throw new CostSourceError('thanos', 'Thanos sem resultado de consulta');
+    throw new CostSourceError('thanos', 'Thanos returned no query result');
   }
   return result;
 }
@@ -352,7 +355,7 @@ export async function billLines(
         }),
       );
     } catch {
-      throw new CostSourceError('aws-bill', 'Cost Explorer indisponível');
+      throw new CostSourceError('aws-bill', 'Cost Explorer unavailable');
     }
     for (const result of response.ResultsByTime ?? []) {
       for (const group of result.Groups ?? []) {
