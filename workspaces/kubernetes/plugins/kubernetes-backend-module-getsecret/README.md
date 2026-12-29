@@ -388,7 +388,7 @@ veecode:
 | `defaultSkipMetricsLookup` | Skip metrics collection by default | `false` | Set to `true` to reduce cluster load |
 | `requireAuthMetadata` | Force all clusters to have auth metadata | `false` | Set to `true` for security compliance |
 | `addDefaultKubernetesAuthStrategies` | Include default Kubernetes auth strategies | `false` | Set to `true` to use multiple auth providers |
-| `fetchSecretWithRawHttps` | Use raw HTTPS for secret fetching | `false` | Set to `true` if in-cluster secret fetching fails |
+| `fetchSecretWithRawHttps` | Use raw HTTPS for secret fetching, with the credentials and the certificate verification of the kubeconfig or of the pod | `false` | Set to `true` if in-cluster secret fetching fails |
 
 ### Usage Examples
 
@@ -597,6 +597,8 @@ The `loadFromDefault()` method attempts to load Kubernetes configuration in the 
    - Namespace from `/var/run/secrets/kubernetes.io/serviceaccount/namespace`
    - CA certificate from `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt`
 3. **`~/.kube/config` file** - Falls back to the default kubeconfig file in the user's home directory
+
+**Proxy of the kubeconfig:** the field `proxy-url` of the `cluster` entry has no effect in a portal that starts the library `global-agent`, as the DevPortal images do, because that library replaces the agent of every HTTP request. For such a portal to use `proxy-url`, set the environment variable `GLOBAL_AGENT_FORCE_GLOBAL_AGENT=false`. Every other request that brings its own agent then keeps it too.
 
 **Important:** This configuration determines which cluster the plugin connects to for reading the secret source, which is probably NOT the target cluster specified in the Backstage configuration itself. In most production deployments where Backstage runs inside Kubernetes, it will use the in-cluster configuration (option 2), in which case the secrets are read from the same cluster where backstage is running.
 
@@ -894,6 +896,14 @@ Look for `VEECODE:` prefixed log messages. They carry names, server addresses, s
   2. Check KUBECONFIG environment variable
   3. Verify service account permissions
 - **Debug**: Check for "VEECODE: Detected in-cluster environment" messages
+
+##### "The certificate of ... was refused"
+
+- **Cause**: With `fetchSecretWithRawHttps: true`, the certificate of the Kubernetes API has another authority or another host name than the kubeconfig
+- **Solution**: Set these fields of the `cluster` entry in the kubeconfig:
+  - `certificate-authority` or `certificate-authority-data`: the authority that signed the certificate
+  - `tls-server-name`: the host name in the certificate, when it differs from `server`
+  - `insecure-skip-tls-verify: true`: accepts any certificate, for a local cluster
 
 ##### Environment variable not found
 

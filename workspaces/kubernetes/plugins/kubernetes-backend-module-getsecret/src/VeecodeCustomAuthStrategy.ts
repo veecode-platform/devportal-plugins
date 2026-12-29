@@ -248,69 +248,35 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
       if (!cluster || !user) {
         throw new Error('Secret cannot be fetched: Cluster or user not found in kubeconfig');
       }
-      // const url = new URL(cluster.server.replace('0.0.0.0', 'localhost'));
       const url = new URL(cluster.server);
+      url.pathname = `${url.pathname.replace(
+        /\/+$/,
+        '',
+      )}/api/v1/namespaces/${encodeURIComponent(
+        namespace,
+      )}/secrets/${encodeURIComponent(secretName)}`;
+      // Like kubectl, take only the address and the path of the server
+      url.search = '';
+      url.hash = '';
       // Override hostname for local development
       if (url.hostname === '0.0.0.0') {
         url.hostname = 'localhost';
       }
-      const path = `/api/v1/namespaces/${namespace}/secrets/${secretName}`;
-      // Build TLS options from kubeconfig
-      const tlsOptions: https.AgentOptions = {
-        // rejectUnauthorized: false, // Disable validation
-        rejectUnauthorized: false,
-        servername: 'localhost', // Set servername to localhost since we're connecting to localhost
-        allowPartialTrustChain: true,
-        requestCert: true,
-        // checkServerIdentity: () => undefined, // Bypass hostname validation entirely
-      };
-      // Temporarily remove all certificates to isolate the issue
-      if (cluster.caData) {
-        tlsOptions.ca = Buffer.from(cluster.caData, 'base64');
-      }
-      if (user.certData) {
-        tlsOptions.cert = Buffer.from(user.certData, 'base64');
-      }
-      if (user.keyData) {
-        const keyData = Buffer.from(user.keyData, 'base64');
-        tlsOptions.key = keyData;
-        // Check if we're in FIPS mode and log it
-        if (process.env.FIPS_MODE === '1' || process.env.OPENSSL_FIPS === '1') {
-          this.logger.debug('VEECODE: FIPS mode detected - EC keys might need special handling');
-        }
-      }
-
-      const agent = new https.Agent(tlsOptions);
-      
-      // Add certificate debugging during TLS handshake
-      // agent.on('keylog', (line) => {
-      //   this.logger.debug('VEECODE: TLS keylog:', line);
-      // });
-      
       const requestOptions: https.RequestOptions = {
-        protocol: url.protocol,
-        hostname: url.hostname,
-        port: url.port || (url.protocol === 'https:' ? 443 : 80),
-        path,
         method: 'GET',
-        agent: agent,
         headers: {
           Accept: 'application/json',
         },
+        // Like kubectl, trust an authority of the kubeconfig that is not a root
+        allowPartialTrustChain: true,
       };
-      this.logger.debug('VEECODE: Request options', {
-        protocol: requestOptions.protocol,
-        hostname: requestOptions.hostname,
-        port: requestOptions.port,
-        path: requestOptions.path,
-        method: requestOptions.method,
-        hasAgent: !!requestOptions.agent
-      });
+      // Adds the credentials, the authority, the server name and the proxy of the kubeconfig
+      await kc.applyToHTTPSOptions(requestOptions);
       this.logger.debug(
-        `VEECODE: Direct HTTPS request to Kubernetes API ${url.hostname}:${requestOptions.port}${path}`,
+        `VEECODE: Direct HTTPS request to Kubernetes API ${url.host}${url.pathname}`,
       );
       const secretJson = await new Promise<any>((resolve, reject) => {
-        const req = https.request(requestOptions, res => {
+        const req = https.request(url, requestOptions, res => {
           let body = '';
           res.on('data', chunk => {
             body += chunk;
@@ -329,7 +295,13 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
           });
         });
         
-        req.on('error', err => {
+        req.on('error', (err: NodeJS.ErrnoException) => {
+          const refused = (req.socket as any)?.authorizationError;
+          if (refused && refused === err.code) {
+            this.logger.error(
+              `VEECODE: The certificate of ${url.host} was refused (${refused}). The kubeconfig cluster fields certificate-authority, tls-server-name and insecure-skip-tls-verify define the verification`,
+            );
+          }
           reject(err);
         });
         req.end();
