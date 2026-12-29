@@ -22,7 +22,7 @@ async function run(
   createAction: (options: { config: ConfigReader }) => {
     handler: (ctx: any) => Promise<void>;
   },
-  input: Record<string, unknown>,
+  input: Record<string, string>,
   config = {},
 ) {
   const ctx = createMockActionContext({ input }) as any;
