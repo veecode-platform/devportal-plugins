@@ -82,11 +82,23 @@ or project access token owned by an account with Maintainer access to the
 target project. The plugin never uses the signed-in user's GitLab token; all
 GitLab API calls use the configured integration token from the backend.
 
-The catalog entity must carry `gitlab.com/project-slug` and a source-location
-annotation from which the GitLab host can be resolved. Its `spec.owner` must
-match the signed-in user's ownership entity refs, either the user itself or a
-group it belongs to. The backend enforces this rule for every operation, except
-the reads that `gitlab.pipeline.read.all` allows.
+The catalog entity must carry `gitlab.com/project-slug`. The GitLab host is the
+one of the entity's address in the catalog (`backstage.io/source-location`, or
+else `backstage.io/managed-by-location`), when it is `gitlab.com` or a host of
+`integrations.gitlab`. For any other address, such as a file, it is the only
+GitLab of `integrations.gitlab` that has a token. When several have one, the
+plugin asks for the address of the repository in the entity:
+
+```yaml
+metadata:
+  annotations:
+    gitlab.com/project-slug: example-org/example-app
+    backstage.io/source-location: url:https://gitlab.example.com/example-org/example-app
+```
+
+The entity's `spec.owner` must match the signed-in user's ownership entity refs,
+either the user itself or a group it belongs to. The backend enforces this rule
+for every operation, except the reads that `gitlab.pipeline.read.all` allows.
 
 ## Lifecycle reconciler
 

@@ -2,6 +2,7 @@ import {
   coreServices,
   createBackendPlugin,
 } from '@backstage/backend-plugin-api';
+import { ScmIntegrations } from '@backstage/integration';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { createAuthorizer } from './auth/authorize';
 import { createRouter } from './router';
@@ -42,6 +43,7 @@ export const gitlabPipelinesPlugin = createBackendPlugin({
           userInfo,
           permissions,
           catalog,
+          integrations: ScmIntegrations.fromConfig(config),
           permissionsEnabled,
         });
         const gitlab = GitlabApi.fromConfig(config);

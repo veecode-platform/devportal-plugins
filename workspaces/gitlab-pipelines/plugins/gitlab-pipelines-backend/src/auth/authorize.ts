@@ -5,6 +5,7 @@ import {
   UserInfoService,
 } from '@backstage/backend-plugin-api';
 import { InputError, NotAllowedError } from '@backstage/errors';
+import { ScmIntegrationRegistry } from '@backstage/integration';
 import { CatalogService } from '@backstage/plugin-catalog-node';
 import {
   AuthorizeResult,
@@ -26,6 +27,7 @@ export interface AuthorizerDeps {
   userInfo: UserInfoService;
   permissions: PermissionsService;
   catalog: CatalogService;
+  integrations: ScmIntegrationRegistry;
   // The root config's permission.enabled. With the framework off, the
   // permissions service answers ALLOW to everything, so the read-all grant is
   // not evaluated and only the owner reads.
@@ -43,6 +45,7 @@ export function createAuthorizer(deps: AuthorizerDeps) {
       catalog,
       credentials,
       req.params as any,
+      deps.integrations,
     );
     return { credentials, resolved };
   }

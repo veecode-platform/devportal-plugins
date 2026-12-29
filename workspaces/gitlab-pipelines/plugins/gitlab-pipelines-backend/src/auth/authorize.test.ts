@@ -1,4 +1,5 @@
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
+import { ScmIntegrations } from '@backstage/integration';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import {
@@ -28,6 +29,22 @@ const req = () =>
       authorization: mockCredentials.user.header('user:default/alice'),
     },
   } as any);
+
+const integrations = ScmIntegrations.fromConfig(
+  mockServices.rootConfig({
+    data: {
+      integrations: {
+        gitlab: [
+          {
+            host: 'gitlab.example.com',
+            token: 't',
+            apiBaseUrl: 'https://gitlab.example.com/api/v4',
+          },
+        ],
+      },
+    },
+  }),
+);
 
 // grants: the permission names the RBAC answers ALLOW for, or 'all'.
 function build(
@@ -62,6 +79,7 @@ function build(
     userInfo,
     permissions,
     catalog: catalogServiceMock({ entities: [opts.catalogEntity ?? entity] }),
+    integrations,
     permissionsEnabled: opts.permissionsEnabled ?? true,
   });
   return { authorize, authorizeRead, permissions };
