@@ -626,11 +626,11 @@ describe('extensions.installation.enabled', () => {
       expect(response.body.error.message).toContain(
         'extensions.installation.enabled',
       );
-      for (const path of [
+      for (const url of [
         '/plugin/default/example-editor/configuration',
         '/package/default/example-fresh/configuration',
       ]) {
-        const stored = await request(app).get(path).expect(200);
+        const stored = await request(app).get(url).expect(200);
         expect(stored.body.configYaml).toBeUndefined();
       }
     },
@@ -644,14 +644,14 @@ describe('extensions.installation.enabled', () => {
         storedBeforeBoot: [],
         config: { extensions: { installation: { enabled: true } } },
       });
-      await write(enabled).expect(200);
+      expect((await write(enabled)).status).toBe(200);
 
       const notSet = await bootPortal({
         loaded: [],
         storedBeforeBoot: [],
         config: {},
       });
-      await write(notSet).expect(200);
+      expect((await write(notSet)).status).toBe(200);
     },
   );
 });
@@ -681,10 +681,10 @@ describe('the permission to read the installation state', () => {
 
   it.each(['/loaded-plugins', '/pending-changes'])(
     'answers 403 on %s to a caller without it',
-    async path => {
+    async url => {
       const app = await portal(deciding({ result: AuthorizeResult.DENY }));
 
-      const response = await request(app).get(path);
+      const response = await request(app).get(url);
 
       expect(response.status).toBe(403);
       expect(response.body.error.message).toContain(
