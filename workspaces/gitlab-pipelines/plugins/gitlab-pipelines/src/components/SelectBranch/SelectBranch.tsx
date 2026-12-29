@@ -8,12 +8,10 @@ import { useEntityAnnotations } from '../../hooks/useEntityAnnotations';
 import { useGitlabPipelinesContext } from '../../context';
 import { OptionsProps } from './types';
 
-
 export const SelectBranch = () => {
-  
   const [branches, setBranches] = React.useState<BranchDto[]>([]);
   const [options, setOptions] = React.useState<OptionsProps[]>([]);
-  const [branchDefault, setBranchDefault ] = React.useState<string>('');
+  const [branchDefault, setBranchDefault] = React.useState<string>('');
   const { branch, setBranchState } = useGitlabPipelinesContext();
   const api = useApi(gitlabPipelinesApiRef);
   const { entity } = useEntity();
@@ -29,17 +27,17 @@ export const SelectBranch = () => {
       }
     };
     getBranches();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, entityRef]);
 
-  React.useEffect(()=>{
-    setBranchState(branchDefault)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[branchDefault])
+  React.useEffect(() => {
+    setBranchState(branchDefault);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchDefault]);
 
   React.useEffect(() => {
     if (branches) {
-      const newOptions = branches.map((item) => {
+      const newOptions = branches.map(item => {
         return {
           label: item.name,
           value: item.name,
@@ -51,15 +49,15 @@ export const SelectBranch = () => {
 
   const handleSelectChange = (event: SelectedItems) => {
     const selectedValue = event;
-    setBranchState(selectedValue as string); 
+    setBranchState(selectedValue as string);
   };
 
   return (
-        <Select
-          onChange={handleSelectChange}
-          label=""
-          selected={branch ?? branchDefault}
-          items={options}
-        />
+    <Select
+      onChange={handleSelectChange}
+      label=""
+      selected={branch ?? branchDefault}
+      items={options}
+    />
   );
 };

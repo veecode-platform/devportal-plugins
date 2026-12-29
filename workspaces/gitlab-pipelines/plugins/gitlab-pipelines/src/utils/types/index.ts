@@ -1,7 +1,16 @@
-import type { BranchDto, JobDto, PipelineDto } from '@veecode-platform/gitlab-pipelines-common';
+import type {
+  BranchDto,
+  JobDto,
+  PipelineDto,
+} from '@veecode-platform/gitlab-pipelines-common';
 import { GitlabPipelinesStatus } from '../enums/GitlabPipelinesStatus';
 
-export type { BranchDto, JobDto, PipelineDto, PipelineVariable } from '@veecode-platform/gitlab-pipelines-common';
+export type {
+  BranchDto,
+  JobDto,
+  PipelineDto,
+  PipelineVariable,
+} from '@veecode-platform/gitlab-pipelines-common';
 export type {
   PipelineDto as PipelineListResponse,
   JobDto as ListJobsResponse,

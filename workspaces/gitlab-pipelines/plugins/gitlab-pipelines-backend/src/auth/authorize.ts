@@ -1,7 +1,15 @@
-import { BackstageCredentials, HttpAuthService, PermissionsService, UserInfoService } from '@backstage/backend-plugin-api';
+import {
+  BackstageCredentials,
+  HttpAuthService,
+  PermissionsService,
+  UserInfoService,
+} from '@backstage/backend-plugin-api';
 import { InputError, NotAllowedError } from '@backstage/errors';
 import { CatalogService } from '@backstage/plugin-catalog-node';
-import { AuthorizeResult, ResourcePermission } from '@backstage/plugin-permission-common';
+import {
+  AuthorizeResult,
+  ResourcePermission,
+} from '@backstage/plugin-permission-common';
 import {
   gitlabPipelineReadAllPermission,
   gitlabPipelineReadPermission,
@@ -9,7 +17,9 @@ import {
 import express from 'express';
 import { ResolvedEntity, resolveEntity } from '../entity/resolveEntity';
 
-export interface AuthorizedContext extends ResolvedEntity { userEntityRef: string }
+export interface AuthorizedContext extends ResolvedEntity {
+  userEntityRef: string;
+}
 
 export interface AuthorizerDeps {
   httpAuth: HttpAuthService;
@@ -29,7 +39,11 @@ export function createAuthorizer(deps: AuthorizerDeps) {
   // credentials. Both run before any authorization.
   async function resolveCaller(req: express.Request) {
     const credentials = await httpAuth.credentials(req, { allow: ['user'] });
-    const resolved = await resolveEntity(catalog, credentials, req.params as any);
+    const resolved = await resolveEntity(
+      catalog,
+      credentials,
+      req.params as any,
+    );
     return { credentials, resolved };
   }
 
@@ -39,39 +53,63 @@ export function createAuthorizer(deps: AuthorizerDeps) {
     resolved: ResolvedEntity,
     permission: ResourcePermission,
   ): Promise<string> {
-    if (!resolved.ownerRef) throw new InputError(`Entity ${resolved.entityRef} has no spec.owner`);
-    const [decision] = await permissions.authorize([{ permission, resourceRef: resolved.entityRef }], { credentials });
+    if (!resolved.ownerRef)
+      throw new InputError(`Entity ${resolved.entityRef} has no spec.owner`);
+    const [decision] = await permissions.authorize(
+      [{ permission, resourceRef: resolved.entityRef }],
+      { credentials },
+    );
     if (decision.result !== AuthorizeResult.ALLOW) {
-      throw new NotAllowedError(`Not allowed: ${permission.name} on ${resolved.entityRef}`);
+      throw new NotAllowedError(
+        `Not allowed: ${permission.name} on ${resolved.entityRef}`,
+      );
     }
     const info = await userInfo.getUserInfo(credentials);
     if (!info.ownershipEntityRefs.includes(resolved.ownerRef)) {
-      throw new NotAllowedError(`Not allowed: ${info.userEntityRef} is not an owner of ${resolved.entityRef}`);
+      throw new NotAllowedError(
+        `Not allowed: ${info.userEntityRef} is not an owner of ${resolved.entityRef}`,
+      );
     }
     return info.userEntityRef;
   }
 
   // Every write route: its own permission AND ownership. The read-all grant is
   // never consulted here, so it cannot open a write.
-  async function authorize(req: express.Request, permission: ResourcePermission): Promise<AuthorizedContext> {
+  async function authorize(
+    req: express.Request,
+    permission: ResourcePermission,
+  ): Promise<AuthorizedContext> {
     const { credentials, resolved } = await resolveCaller(req);
-    const userEntityRef = await checkPermissionAndOwner(credentials, resolved, permission);
+    const userEntityRef = await checkPermissionAndOwner(
+      credentials,
+      resolved,
+      permission,
+    );
     return { ...resolved, userEntityRef };
   }
 
   // Every read route: (gitlab.pipeline.read AND owner) OR gitlab.pipeline.read.all.
   // The read-all check is a basic permission, so it takes no entity; it is only
   // evaluated when the permission framework is on.
-  async function authorizeRead(req: express.Request): Promise<AuthorizedContext> {
+  async function authorizeRead(
+    req: express.Request,
+  ): Promise<AuthorizedContext> {
     const { credentials, resolved } = await resolveCaller(req);
     if (permissionsEnabled) {
-      const [decision] = await permissions.authorize([{ permission: gitlabPipelineReadAllPermission }], { credentials });
+      const [decision] = await permissions.authorize(
+        [{ permission: gitlabPipelineReadAllPermission }],
+        { credentials },
+      );
       if (decision.result === AuthorizeResult.ALLOW) {
         const info = await userInfo.getUserInfo(credentials);
         return { ...resolved, userEntityRef: info.userEntityRef };
       }
     }
-    const userEntityRef = await checkPermissionAndOwner(credentials, resolved, gitlabPipelineReadPermission);
+    const userEntityRef = await checkPermissionAndOwner(
+      credentials,
+      resolved,
+      gitlabPipelineReadPermission,
+    );
     return { ...resolved, userEntityRef };
   }
 

@@ -1,6 +1,18 @@
 import React from 'react';
-import { ErrorBoundary, Progress, ResponseErrorPanel } from '@backstage/core-components';
-import { Box, Card, CardContent, CardHeader, CircularProgress, IconButton, Typography } from '@material-ui/core';
+import {
+  ErrorBoundary,
+  Progress,
+  ResponseErrorPanel,
+} from '@backstage/core-components';
+import {
+  Box,
+  Card,
+  CardContent,
+  CardHeader,
+  CircularProgress,
+  IconButton,
+  Typography,
+} from '@material-ui/core';
 import useAsync from 'react-use/lib/useAsync';
 import { MissingAnnotationEmptyState } from '@backstage/plugin-catalog-react';
 import { SelectBranch } from '../../SelectBranch';
@@ -13,9 +25,7 @@ import { useGitlabPipelinesContext } from '../../../context';
 import { GITLAB_JOBS_ANNOTATION } from '../../../utils/constants';
 import { addJobsAnnotation } from '../../../context/state';
 
-
-export const Cards : React.FC<JobItemProps> = (props) => {
-
+export const Cards: React.FC<JobItemProps> = props => {
   const [loading, setLoading] = React.useState<boolean>(false);
   const classes = useAllJobsComponentStyles();
   const { branch } = useGitlabPipelinesContext();
@@ -24,17 +34,17 @@ export const Cards : React.FC<JobItemProps> = (props) => {
   const refresh = () => {
     setLoading(true);
     setTimeout(() => {
-      updateData()
+      updateData();
       setLoading(false);
     }, 1500);
-  }
+  };
 
   const TitleBar = (
     <>
       <Typography className={classes.title}>
-        <GitlabIcon/>
+        <GitlabIcon />
         Gitlab Jobs
-        </Typography>
+      </Typography>
     </>
   );
 
@@ -51,52 +61,59 @@ export const Cards : React.FC<JobItemProps> = (props) => {
         <CachedIcon />
       </IconButton>
     </Box>
-  )
-
+  );
 
   return (
-       <Card>
-        <CardHeader
-          title={TitleBar}
-          action={ActionsCard}
-        />
-        <CardContent className={classes.workflowsGroup}>
-          {loading ?
-            (<Box className={classes.loadingComponent}> <CircularProgress />  </Box>) :
-            ( 
-              <>
-                  { branch === "" ? (<Box className={classes.loadingComponent}><CircularProgress/></Box>):
-                      items.map(item =>
-                        (<JobItem
-                          id={item.id}
-                          key={item.id}
-                          name={item.label}
-                          variable={item.var}
-                          tooltip={item.tooltip}
-                          status={item.status}
-                        />)
-                      )
-                  }
-                </>
-            )
-          }
-        </CardContent>
-      </Card>
-  )
-}
+    <Card>
+      <CardHeader title={TitleBar} action={ActionsCard} />
+      <CardContent className={classes.workflowsGroup}>
+        {loading ? (
+          <Box className={classes.loadingComponent}>
+            {' '}
+            <CircularProgress />{' '}
+          </Box>
+        ) : (
+          <>
+            {branch === '' ? (
+              <Box className={classes.loadingComponent}>
+                <CircularProgress />
+              </Box>
+            ) : (
+              items.map(item => (
+                <JobItem
+                  id={item.id}
+                  key={item.id}
+                  name={item.label}
+                  variable={item.var}
+                  tooltip={item.tooltip}
+                  status={item.status}
+                />
+              ))
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
 
 export const AllJobsComponent = () => {
-
-  const { branch, jobsAnnotations, dispatchJobsByAnnotation, jobsByAnnotation } = useGitlabPipelinesContext();
+  const {
+    branch,
+    jobsAnnotations,
+    dispatchJobsByAnnotation,
+    jobsByAnnotation,
+  } = useGitlabPipelinesContext();
 
   const updateData = () => {
-    if(jobsByAnnotation) dispatchJobsByAnnotation(addJobsAnnotation(jobsByAnnotation));
+    if (jobsByAnnotation)
+      dispatchJobsByAnnotation(addJobsAnnotation(jobsByAnnotation));
     else dispatchJobsByAnnotation(addJobsAnnotation(jobsAnnotations!));
-  }
+  };
 
   React.useEffect(() => {
-    updateData()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    updateData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branch]);
 
   const { loading, error } = useAsync(async (): Promise<void> => {
@@ -112,14 +129,12 @@ export const AllJobsComponent = () => {
   }
 
   if (!jobsAnnotations) {
-    return (
-      <MissingAnnotationEmptyState annotation={GITLAB_JOBS_ANNOTATION} />
-    )
+    return <MissingAnnotationEmptyState annotation={GITLAB_JOBS_ANNOTATION} />;
   }
 
   return (
-      <ErrorBoundary>
-        <Cards items={jobsByAnnotation || []} updateData={updateData}/>
-      </ErrorBoundary>
+    <ErrorBoundary>
+      <Cards items={jobsByAnnotation || []} updateData={updateData} />
+    </ErrorBoundary>
   );
 };

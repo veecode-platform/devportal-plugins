@@ -1,11 +1,10 @@
 import { createContext } from 'react';
 import { Entity } from '@backstage/catalog-model';
-import { PipelineVariable, TeardownOperationDto } from '@veecode-platform/gitlab-pipelines-common';
 import {
-  Job,
-  JobAnnotationProps,
-  Pipeline,
-} from '../utils/types';
+  PipelineVariable,
+  TeardownOperationDto,
+} from '@veecode-platform/gitlab-pipelines-common';
+import { Job, JobAnnotationProps, Pipeline } from '../utils/types';
 import {
   JobsAnnotationActionType,
   LatestPipelinesActionType,
@@ -34,10 +33,15 @@ export type GitlabPipelinesContextType = {
   listJobs: (pipelineId: number) => Promise<Job[]>;
   jobsByAnnotation: JobAnnotationProps[] | null;
   dispatchJobsByAnnotation: React.Dispatch<JobsAnnotationActionType>;
-  playJob: (jobId: number, variables: PipelineVariable[]) => Promise<Job | null>;
+  playJob: (
+    jobId: number,
+    variables: PipelineVariable[],
+  ) => Promise<Job | null>;
   cancelJob: (jobId: number) => Promise<Job | null>;
   retryJob: (jobId: number) => Promise<Job | null>;
   listTeardowns: () => Promise<TeardownOperationDto[]>;
 };
 
-export const GitlabPipelinesContext = createContext<GitlabPipelinesContextType>(null!);
+export const GitlabPipelinesContext = createContext<GitlabPipelinesContextType>(
+  null!,
+);

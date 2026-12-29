@@ -1,7 +1,10 @@
 import React from 'react';
 import { errorApiRef, useApi } from '@backstage/core-plugin-api';
 import { useEntity, useEntityOwnership } from '@backstage/plugin-catalog-react';
-import { PipelineVariable, TeardownOperationDto } from '@veecode-platform/gitlab-pipelines-common';
+import {
+  PipelineVariable,
+  TeardownOperationDto,
+} from '@veecode-platform/gitlab-pipelines-common';
 import { GitlabPipelinesContext } from './GitlabPipelinesContext';
 import { Job, Pipeline } from '../utils/types';
 import { gitlabPipelinesApiRef } from '../api';
@@ -21,7 +24,9 @@ interface GitlabPipelinesProviderProps {
   children: React.ReactNode;
 }
 
-export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = ({ children }) => {
+export const GitlabPipelinesProvider: React.FC<
+  GitlabPipelinesProviderProps
+> = ({ children }) => {
   const [branch, setBranch] = React.useState<string>('');
   const [pipelineListState, dispatchPipelines] = React.useReducer(
     PipelinesReducer,
@@ -38,7 +43,8 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
   const { entity } = useEntity();
   const { isOwnedEntity } = useEntityOwnership();
   const isOwner = isOwnedEntity(entity);
-  const { projectName, entityRef, jobsAnnotations } = useEntityAnnotations(entity);
+  const { projectName, entityRef, jobsAnnotations } =
+    useEntityAnnotations(entity);
   const api = useApi(gitlabPipelinesApiRef);
   const errorApi = useApi(errorApiRef);
 
@@ -76,7 +82,9 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
     }
   };
 
-  const runNewPipeline = async (variables: PipelineVariable[]): Promise<void> => {
+  const runNewPipeline = async (
+    variables: PipelineVariable[],
+  ): Promise<void> => {
     try {
       const response = await api.createPipeline(entityRef, branch, variables);
       if (response.status === 'created') {
@@ -197,4 +205,5 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
   );
 };
 
-export const useGitlabPipelinesContext = () => React.useContext(GitlabPipelinesContext);
+export const useGitlabPipelinesContext = () =>
+  React.useContext(GitlabPipelinesContext);

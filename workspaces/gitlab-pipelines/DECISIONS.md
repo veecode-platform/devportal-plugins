@@ -16,7 +16,7 @@ triggered by the unregister commit ran its `deploy` job and reinstalled the
 service the `destroy` job had removed two minutes earlier.
 
 The reconciler's existing "superseded by a later deploy" guardrail did not
-help. It compares deploy jobs that finished *before* the operation is consumed;
+help. It compares deploy jobs that finished _before_ the operation is consumed;
 the resurrecting deploy is caused by the consumption itself and therefore
 always happens after the check.
 

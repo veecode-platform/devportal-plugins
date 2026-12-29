@@ -103,10 +103,10 @@ The feature is off by default. Enable it with:
 ```yaml
 gitlabPipelines:
   lifecycle:
-    enabled: false            # default false — feature fully off unless enabled
-    teardownJobName: destroy  # job name that marks a teardown
+    enabled: false # default false — feature fully off unless enabled
+    teardownJobName: destroy # job name that marks a teardown
     catalogFile: catalog-info.yaml
-    deployJobName: deploy     # used for the supersede check
+    deployJobName: deploy # used for the supersede check
     reconcileIntervalSeconds: 60
 ```
 
