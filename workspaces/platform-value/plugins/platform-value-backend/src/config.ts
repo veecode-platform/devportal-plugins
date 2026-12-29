@@ -60,14 +60,15 @@ export interface PlatformValueConfig {
 export const BUILTIN_MEASURES: BuiltinMeasureDefinition[] =
   BUILTIN_MEASURE_IDS.map(id => BUILTINS[id].definition);
 
-const MEASURE_UNITS: readonly MeasureUnit[] = [
+const CONFIGURABLE_UNITS = [
   'hours',
   'minutes',
   'count',
   'people',
   'percent',
   'usd',
-];
+  'currency',
+] as const;
 
 const CONFIGURABLE_AGGREGATIONS: readonly PeriodAggregation[] = [
   'sum',
@@ -290,7 +291,7 @@ function readMeasures(root: RootConfigService): ConfiguredMeasure[] {
         `${at}.category`,
       ),
       kind: 'measured',
-      unit: oneOf(entry.getString('unit'), MEASURE_UNITS, `${at}.unit`),
+      unit: readUnit(entry, at),
       source: oneOf(
         entry.getString('source'),
         ['prometheus', 'loki'],
@@ -304,6 +305,22 @@ function readMeasures(root: RootConfigService): ConfiguredMeasure[] {
       query,
     };
   });
+}
+
+function readUnit(entry: ConfigReader, at: string): MeasureUnit {
+  const unit = oneOf(entry.getString('unit'), CONFIGURABLE_UNITS, `${at}.unit`);
+  if (unit !== 'currency') {
+    return unit;
+  }
+  const currency = entry.getOptionalString('currency');
+  if (currency === undefined || !/^[A-Z]{3}$/i.test(currency)) {
+    throw new InputError(
+      `${at}.currency must be a three-letter ISO 4217 code such as 'EUR' when the unit is currency, got ${
+        currency === undefined ? 'none' : `'${currency}'`
+      }`,
+    );
+  }
+  return { currency: currency.toUpperCase() };
 }
 
 function defaultPillars(

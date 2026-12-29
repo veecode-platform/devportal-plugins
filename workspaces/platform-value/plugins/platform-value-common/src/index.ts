@@ -71,14 +71,20 @@ export const MEASURE_CATEGORIES: readonly MeasureCategory[] = [
  */
 export type MeasureKind = 'measured' | 'estimated';
 
-/** @public */
+/**
+ * `usd` is an amount in US dollars. An amount in a configured currency carries
+ * its ISO 4217 code, such as `{ currency: 'EUR' }`.
+ *
+ * @public
+ */
 export type MeasureUnit =
   | 'hours'
   | 'minutes'
   | 'count'
   | 'people'
   | 'percent'
-  | 'usd';
+  | 'usd'
+  | { currency: string };
 
 /** @public */
 export type SourceId = 'scaffolder' | 'prometheus' | 'loki';

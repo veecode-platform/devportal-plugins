@@ -81,7 +81,23 @@ export interface Config {
       title: string;
       description?: string;
       category: 'time-saved' | 'queue-avoided' | 'loss-avoided' | 'adoption';
-      unit: 'hours' | 'minutes' | 'count' | 'people' | 'percent' | 'usd';
+      /**
+       * What the number is. `usd` is an amount in US dollars, shown as `US$`.
+       * `currency` is an amount in the currency of the `currency` key.
+       */
+      unit:
+        | 'hours'
+        | 'minutes'
+        | 'count'
+        | 'people'
+        | 'percent'
+        | 'usd'
+        | 'currency';
+      /**
+       * The ISO 4217 code of the amounts the query returns, such as `EUR`.
+       * Required when `unit` is `currency`, and not read with another unit.
+       */
+      currency?: string;
       source: 'prometheus' | 'loki';
       query: string;
       /**

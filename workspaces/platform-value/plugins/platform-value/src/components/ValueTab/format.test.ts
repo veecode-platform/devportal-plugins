@@ -111,3 +111,17 @@ describe('ValueFormat.dateTime', () => {
     expect(formatIn.pt.dateTime(instant)).toBe('15 de dez. de 2026, 09:05');
   });
 });
+
+describe('ValueFormat.quantity for an amount in a configured currency', () => {
+  it.each<[number, string, string, string]>([
+    [1234.5, 'BRL', 'R$1,234.50', 'R$\u00a01.234,50'],
+    [1234.5, 'EUR', '\u20ac1,234.50', '\u20ac\u00a01.234,50'],
+    [1234, 'JPY', '\u00a51,234', 'JP\u00a5\u00a01.234'],
+  ])(
+    'writes %p %s with the symbol and the decimals of the currency',
+    (value, currency, englishText, portugueseText) => {
+      expect(formatIn.en.quantity(value, { currency })).toBe(englishText);
+      expect(formatIn.pt.quantity(value, { currency })).toBe(portugueseText);
+    },
+  );
+});

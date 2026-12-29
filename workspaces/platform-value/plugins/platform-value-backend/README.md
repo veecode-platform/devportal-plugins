@@ -32,7 +32,7 @@ The keys and their types are in [config.d.ts](config.d.ts). Every key lives unde
 | `timeSaved.excludedUsers`            | none       | User entity refs whose runs never count.                                                                                                              |
 | `timeSaved.excludedGroups`           | none       | Group entity refs. Runs started by members of these groups never count.                                                                               |
 | `sources.prometheus`, `sources.loki` | not set    | Base URL and optional headers of each query source. Header values are secret.                                                                         |
-| `measures`                           | none       | Query measures: `id`, `title`, `description`, `category`, `unit`, `source`, `query`, and `aggregation`. `description` and `aggregation` are optional. |
+| `measures`                           | none       | Query measures: `id`, `title`, `category`, `unit`, `source`, `query`, and optionally `description`, `currency` (for `unit: currency`), `aggregation`. |
 | `pillars`                            | see below  | The headline and supporting measures of each pillar card.                                                                                             |
 
 `pillars` binds each of the four pillars to its measures. Without a `pillars` entry, time saved shows `time-saved` with `runs-without-estimate`; queue avoided shows `template-runs` with `run-duration` and `template-users`; loss avoided and adoption show their first configured measure, with the next two as supporting. A pillar you configure replaces its default whole. Each id must be a built-in or configured measure of that pillar, and startup fails on any other id.
@@ -55,6 +55,22 @@ platformValue:
 ```
 
 The allowed values of `category`, `unit`, and `source` are listed in [config.d.ts](config.d.ts). A configured measure is always `measured`.
+
+An amount of money has one of two units. `usd` is an amount in US dollars, shown as `US$`. `currency` is an amount in the currency that the `currency` key names with its ISO 4217 code:
+
+```yaml
+- id: idle-spend
+  title: Idle spend avoided
+  category: loss-avoided
+  unit: currency
+  currency: EUR
+  source: prometheus
+  query: sum(increase(idle_spend_avoided_total[1d]))
+```
+
+The page writes the amount with the symbol and the decimals of that currency, in the number format of the page language. The plugin does not convert: the query must return amounts in that currency. Startup fails when `unit` is `currency` and `currency` is missing or is not a three-letter code. The unit needs the frontend plugin 0.2.0 or later: the Value tab of an earlier version does not open while a measure uses it.
+
+To change the currency of a measure that already has readings, give it a new `id`, and use that id in `pillars` if the old one is named there. The stored days keep the amounts they were collected with, and the plugin does not convert them.
 
 An `id` must not be blank. It must be unique among the configured measures, and it must not be a built-in id: `time-saved`, `template-runs`, `run-duration`, `runs-without-estimate`, or `template-users`. Startup fails when a rule is broken. Keep an id stable, because renaming it starts a new history.
 
