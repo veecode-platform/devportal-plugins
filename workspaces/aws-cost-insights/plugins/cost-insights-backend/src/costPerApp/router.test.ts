@@ -83,7 +83,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     expect(response.body.lines).toEqual([
       {
         key: 'clusterDirect',
-        label: 'Cluster direto',
+        label: 'Cluster direct',
         source: 'opencost',
         split: 'direct',
         status: 'ok',
@@ -91,7 +91,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
       },
       {
         key: 'idle',
-        label: 'Ociosidade do cluster',
+        label: 'Cluster idle',
         source: 'opencost',
         split: 'weight',
         status: 'ok',
@@ -99,7 +99,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
       },
       {
         key: 'database',
-        label: 'Banco',
+        label: 'Database',
         source: 'aws-bill',
         split: 'usage',
         status: 'ok',
@@ -107,7 +107,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
       },
       {
         key: 'files',
-        label: 'Arquivos',
+        label: 'Files',
         source: 'aws-bill',
         split: 'usage',
         status: 'ok',
@@ -226,7 +226,9 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.body.error).toBe('app sem custo registrado no mês');
+    expect(response.body.error).toBe(
+      'no cost recorded for the app in the month',
+    );
   });
 
   it('answers 404 for an entity the catalog does not return to the caller', async () => {
@@ -236,7 +238,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.body.error).toBe('entidade não encontrada');
+    expect(response.body.error).toBe('entity not found');
     expect(getReport).not.toHaveBeenCalled();
   });
 
@@ -356,7 +358,7 @@ describe.each([
   it('answers 502 with the failing source when a cost source is down', async () => {
     const failing: CostPerAppSource = {
       getReport: async () => {
-        throw new CostSourceError('aws-bill', 'Cost Explorer indisponível');
+        throw new CostSourceError('aws-bill', 'Cost Explorer unavailable');
       },
     };
 
@@ -366,7 +368,7 @@ describe.each([
 
     expect(response.status).toBe(502);
     expect(response.body).toEqual({
-      error: 'fonte de custo indisponível',
+      error: 'cost source unavailable',
       source: 'aws-bill',
     });
   });
