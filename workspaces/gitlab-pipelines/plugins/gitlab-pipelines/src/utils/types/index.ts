@@ -28,4 +28,8 @@ export interface JobAnnotationProps {
   tooltip: string;
   var: string;
   status: GitlabPipelinesStatus;
+  /** The pipeline that the Run button of this entry created. */
+  pipelineId?: number;
+  /** The Run button was clicked, and GitLab has not answered yet. */
+  starting?: boolean;
 }

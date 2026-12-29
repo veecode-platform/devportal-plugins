@@ -17,7 +17,9 @@ export const JobsAnnotationReducer = (
     case 'UPDATE_JOB_ANNOTATION':
       return state
         ? state.map(item =>
-            item.label === action.payload.label ? action.payload : item,
+            item.id === action.payload.id
+              ? { ...item, ...action.payload.changes }
+              : item,
           )
         : state;
     default:

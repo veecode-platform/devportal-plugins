@@ -105,10 +105,11 @@ export const AllJobsComponent = () => {
     jobsByAnnotation,
   } = useGitlabPipelinesContext();
 
+  // Fills the list once. After that it holds the pipelines that the entries
+  // started, so nothing writes an older copy of it back.
   const updateData = () => {
-    if (jobsByAnnotation)
-      dispatchJobsByAnnotation(addJobsAnnotation(jobsByAnnotation));
-    else dispatchJobsByAnnotation(addJobsAnnotation(jobsAnnotations!));
+    if (!jobsByAnnotation)
+      dispatchJobsByAnnotation(addJobsAnnotation(jobsAnnotations!));
   };
 
   React.useEffect(() => {

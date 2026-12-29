@@ -20,15 +20,17 @@ export function transformJobsAnnotations(value: string): JobAnnotationProps[] {
         label: label,
         tooltip: label,
         var: varValue,
-        status: GitlabPipelinesStatus.success,
+        status: GitlabPipelinesStatus.idle,
       };
     });
     return jobsObj;
   }
 
   return result.map((r: JobAnnotationProps) => ({
-    ...r,
     id: r.label,
-    status: GitlabPipelinesStatus.success,
+    label: r.label,
+    tooltip: r.tooltip,
+    var: r.var,
+    status: GitlabPipelinesStatus.idle,
   }));
 }

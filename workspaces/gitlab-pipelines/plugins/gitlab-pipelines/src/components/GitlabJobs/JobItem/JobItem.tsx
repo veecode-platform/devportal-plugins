@@ -23,7 +23,11 @@ export const JobItem: React.FC<JobProps> = props => {
       </Tooltip>
 
       {isOwner && (
-        <Box role="button" className={classes.clickable}>
+        <Box
+          role="button"
+          aria-disabled={!variable}
+          className={classes.clickable}
+        >
           <JobActions id={id} variable={variable} status={status} />
         </Box>
       )}

@@ -1,0 +1,339 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { EntityProvider } from '@backstage/plugin-catalog-react';
+import { errorApiRef, identityApiRef } from '@backstage/core-plugin-api';
+import { translationApiRef } from '@backstage/core-plugin-api/alpha';
+import { mockApis, TestApiProvider } from '@backstage/test-utils';
+import {
+  PipelineDto,
+  PipelineStatus,
+} from '@veecode-platform/gitlab-pipelines-common';
+import { gitlabPipelinesApiRef } from '../../api';
+import { StatusComponent } from '../StatusComponent';
+import { GitlabJobs } from './GitlabJobs';
+
+const NO_VARIABLE = 'The gitlab.com/jobs entry has no variable';
+
+const entity = {
+  apiVersion: 'backstage.io/v1alpha1',
+  kind: 'Component',
+  metadata: {
+    name: 'box',
+    namespace: 'default',
+    annotations: {
+      'gitlab.com/project-slug': 'g/box',
+      'gitlab.com/jobs': 'Deploy:DEPLOY,Rollback:ROLLBACK,NoVar',
+    },
+  },
+  spec: { type: 'service', owner: 'group:default/team-a' },
+  relations: [{ type: 'ownedBy', targetRef: 'group:default/team-a' }],
+};
+
+const pipeline = (id: number, status: PipelineStatus): PipelineDto => ({
+  id,
+  projectId: 9,
+  ref: 'main',
+  sha: 'a',
+  status,
+  source: 'api',
+  webUrl: `https://gitlab.example.com/g/box/-/pipelines/${id}`,
+  createdAt: '2026-09-10T12:00:00.000Z',
+  updatedAt: '2026-09-10T12:00:00.000Z',
+});
+
+const never = () => new Promise<any>(() => {});
+
+function buildApi() {
+  return {
+    listBranches: jest.fn(async () => [
+      { name: 'main', default: true, protected: true },
+    ]),
+    // A push started a newer pipeline than the ones of this card.
+    listPipelines: jest.fn(async () => [pipeline(99, 'running')]),
+    createPipeline: jest.fn(async () => pipeline(7, 'created')),
+    getPipeline: jest.fn(async (_ref: string, id: number) =>
+      pipeline(id, 'running'),
+    ),
+    cancelPipeline: jest.fn(async (_ref: string, id: number) =>
+      pipeline(id, 'canceled'),
+    ),
+  };
+}
+
+const errorApi = { post: jest.fn(), error$: jest.fn() };
+
+async function renderCard(api: ReturnType<typeof buildApi>) {
+  const card = render(
+    <TestApiProvider
+      apis={[
+        [
+          identityApiRef,
+          mockApis.identity({
+            userEntityRef: 'user:default/signed-in',
+            ownershipEntityRefs: ['group:default/team-a'],
+          }),
+        ],
+        [gitlabPipelinesApiRef, api],
+        [errorApiRef, errorApi],
+        [translationApiRef, mockApis.translation()],
+      ]}
+    >
+      <EntityProvider entity={entity}>
+        <GitlabJobs />
+      </EntityProvider>
+    </TestApiProvider>,
+  );
+  await screen.findByText('Deploy');
+  await screen.findAllByTitle('Run');
+  return card;
+}
+
+// One entry of the card: its name, its status icon and its button.
+const entry = (name: string) => screen.getByText(name).parentElement!;
+const button = (name: string, title: string) =>
+  within(entry(name)).queryByTitle(title);
+
+// The number in a generated class name differs from one render to the next.
+const withoutClassNumbers = (html: string) =>
+  html.replace(/(makeStyles-\w+)-\d+/g, '$1');
+const iconOf = (status: string) => {
+  const { container, unmount } = render(
+    <StatusComponent status={status} icon />,
+  );
+  const html = withoutClassNumbers(container.innerHTML);
+  unmount();
+  return html;
+};
+const expectStatus = (name: string, status: string) =>
+  expect(withoutClassNumbers(entry(name).firstElementChild!.outerHTML)).toBe(
+    iconOf(status),
+  );
+
+const wait = (ms: number) =>
+  act(async () => {
+    jest.advanceTimersByTime(ms);
+  });
+const click = (element: Element | null) =>
+  act(async () => {
+    fireEvent.click(element!);
+  });
+
+describe('GitlabJobs', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    errorApi.post.mockClear();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('shows a status of its own for an entry that started no pipeline', async () => {
+    const api = buildApi();
+    await renderCard(api);
+    for (const name of ['Deploy', 'Rollback', 'NoVar']) {
+      expectStatus(name, 'idle');
+    }
+    expect(iconOf('idle')).not.toBe(iconOf('success'));
+    expect(iconOf('idle')).not.toBe(iconOf('pending'));
+    await wait(60_000);
+    expect(api.getPipeline).not.toHaveBeenCalled();
+  });
+
+  it('disables an entry without a variable and says what is missing', async () => {
+    const api = buildApi();
+    await renderCard(api);
+    expect(button('NoVar', 'Run')).toBeNull();
+    await click(button('NoVar', NO_VARIABLE));
+    expect(api.createPipeline).not.toHaveBeenCalled();
+    expect(within(entry('NoVar')).getByRole('button')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('starts a pipeline with the variable and follows it until it fails', async () => {
+    const api = buildApi();
+    await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    expect(api.createPipeline).toHaveBeenCalledTimes(1);
+    expect(api.createPipeline).toHaveBeenCalledWith(
+      'component:default/box',
+      'main',
+      [{ key: 'DEPLOY', value: 'true' }],
+    );
+    expectStatus('Deploy', 'running');
+    await wait(30_000);
+    expectStatus('Deploy', 'running');
+
+    api.getPipeline.mockImplementation(async (_ref, id) =>
+      pipeline(id, 'failed'),
+    );
+    await wait(10_000);
+    expectStatus('Deploy', 'failed');
+    expect(button('Deploy', 'Run')).toBeInTheDocument();
+    expectStatus('Rollback', 'idle');
+
+    const reads = api.getPipeline.mock.calls.length;
+    await wait(120_000);
+    expect(api.getPipeline).toHaveBeenCalledTimes(reads);
+  });
+
+  it.each(['created', 'pending', 'preparing', 'scheduled'] as const)(
+    'offers Stop, and not Run, while the pipeline is %s',
+    async status => {
+      const api = buildApi();
+      api.getPipeline.mockImplementation(async (_ref, id) =>
+        pipeline(id, status),
+      );
+      await renderCard(api);
+      await click(button('Deploy', 'Run'));
+      expectStatus('Deploy', status);
+      expect(button('Deploy', 'Run')).toBeNull();
+      expect(button('Deploy', 'Stop')).toBeInTheDocument();
+    },
+  );
+
+  it('offers Run, and reads no more, when the pipeline waits for a manual job', async () => {
+    const api = buildApi();
+    api.getPipeline.mockImplementation(async (_ref, id) =>
+      pipeline(id, 'manual'),
+    );
+    await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    expectStatus('Deploy', 'manual');
+    expect(button('Deploy', 'Run')).toBeInTheDocument();
+    await wait(60_000);
+    expect(api.getPipeline).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the pipeline that the entry started, not the latest one', async () => {
+    const api = buildApi();
+    await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    await click(button('Deploy', 'Stop'));
+    expect(api.cancelPipeline).toHaveBeenCalledTimes(1);
+    expect(api.cancelPipeline).toHaveBeenCalledWith('component:default/box', 7);
+    expectStatus('Deploy', 'canceled');
+  });
+
+  it('keeps the status and reports the error when the pipeline cannot be stopped', async () => {
+    const api = buildApi();
+    api.cancelPipeline.mockRejectedValue(new Error('refused'));
+    await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    await click(button('Deploy', 'Stop'));
+    expect(errorApi.post).toHaveBeenCalledWith(new Error('refused'));
+    expectStatus('Deploy', 'running');
+    expect(button('Deploy', 'Stop')).toBeInTheDocument();
+  });
+
+  it('keeps the status and offers Run again when the pipeline cannot be created', async () => {
+    const api = buildApi();
+    api.createPipeline.mockRejectedValue(new Error('refused'));
+    await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    expect(errorApi.post).toHaveBeenCalledWith(new Error('refused'));
+    expectStatus('Deploy', 'idle');
+    expect(button('Deploy', 'Run')).toBeInTheDocument();
+  });
+
+  it('offers no second Run while the first one is being sent, also after a refresh', async () => {
+    const api = buildApi();
+    let answer = (_: PipelineDto) => {};
+    api.createPipeline.mockImplementation(
+      () => new Promise(resolve => (answer = resolve)),
+    );
+    await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    expect(button('Deploy', 'Run')).toBeNull();
+    expectStatus('Deploy', 'idle');
+
+    await click(screen.getByRole('button', { name: 'Refresh' }));
+    await wait(1_500);
+    expect(button('Deploy', 'Run')).toBeNull();
+
+    // The answer arrives during a second refresh of the card.
+    await click(screen.getByRole('button', { name: 'Refresh' }));
+    await act(async () => answer(pipeline(7, 'created')));
+    await wait(1_500);
+    expectStatus('Deploy', 'running');
+    expect(button('Deploy', 'Stop')).toBeInTheDocument();
+  });
+
+  it('follows two entries without mixing them', async () => {
+    const api = buildApi();
+    api.createPipeline
+      .mockResolvedValueOnce(pipeline(7, 'created'))
+      .mockResolvedValueOnce(pipeline(8, 'created'));
+    await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    await click(button('Rollback', 'Run'));
+    api.getPipeline.mockImplementation(async (_ref, id) =>
+      pipeline(id, id === 7 ? 'success' : 'failed'),
+    );
+    await wait(10_000);
+    expectStatus('Deploy', 'success');
+    expectStatus('Rollback', 'failed');
+  });
+
+  it('reads the pipeline again when the card is refreshed', async () => {
+    const api = buildApi();
+    api.getPipeline.mockImplementation(async (_ref, id) =>
+      pipeline(id, 'manual'),
+    );
+    await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    api.getPipeline.mockImplementation(async (_ref, id) =>
+      pipeline(id, 'success'),
+    );
+    await click(screen.getByRole('button', { name: 'Refresh' }));
+    await wait(1_500);
+    await waitFor(() => expectStatus('Deploy', 'success'));
+  });
+
+  it('keeps the last status, reports one error and asks less often while GitLab fails', async () => {
+    const api = buildApi();
+    await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    api.getPipeline.mockClear();
+    api.getPipeline.mockRejectedValue(new Error('unreachable'));
+    for (let second = 0; second < 300; second += 10) await wait(10_000);
+    expectStatus('Deploy', 'running');
+    expect(errorApi.post).toHaveBeenCalledTimes(1);
+    expect(errorApi.post).toHaveBeenCalledWith(new Error('unreachable'));
+    expect(api.getPipeline.mock.calls.length).toBeLessThan(10);
+
+    api.getPipeline.mockImplementation(async (_ref, id) =>
+      pipeline(id, 'success'),
+    );
+    await wait(60_000);
+    expectStatus('Deploy', 'success');
+  });
+
+  it('shows the new pipeline even when the list of pipelines never answers', async () => {
+    const api = buildApi();
+    api.listPipelines.mockImplementation(never);
+    await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    expectStatus('Deploy', 'running');
+    await click(button('Deploy', 'Stop'));
+    expectStatus('Deploy', 'canceled');
+  });
+
+  it('stops reading when the card is closed', async () => {
+    const api = buildApi();
+    const { unmount } = await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    const reads = api.getPipeline.mock.calls.length;
+    expect(reads).toBeGreaterThan(0);
+    unmount();
+    await wait(60_000);
+    expect(api.getPipeline).toHaveBeenCalledTimes(reads);
+  });
+});

@@ -100,6 +100,31 @@ The entity's `spec.owner` must match the signed-in user's ownership entity refs,
 either the user itself or a group it belongs to. The backend enforces this rule
 for every operation, except the reads that `gitlab.pipeline.read.all` allows.
 
+## Jobs card
+
+The `GitlabJobs` card lists the entries of the `gitlab.com/jobs` annotation.
+Each entry is a label and the name of a pipeline variable:
+
+```yaml
+metadata:
+  annotations:
+    gitlab.com/jobs: 'Deploy:DEPLOY,Rollback:ROLLBACK'
+```
+
+The annotation also accepts a JSON list, with a tooltip for each entry:
+`[{"label": "Deploy", "tooltip": "Deploy to production", "var": "DEPLOY"}]`.
+
+- **Run** creates a pipeline on the selected branch, with the variable set to
+  `true`. While that pipeline is in progress the entry offers Stop, and Run
+  comes back when the pipeline ends or waits for a manual job. An entry without
+  a variable has a disabled button.
+- **The icon** is the status of the pipeline that the entry started. The card
+  reads it from GitLab every 10 seconds until the pipeline ends or waits for a
+  manual job, and again when the card is refreshed. While GitLab does not
+  answer, the last status stays and the wait grows to one minute. An entry that
+  started no pipeline since the page was opened has a neutral icon.
+- **Stop** cancels the pipeline that the entry started.
+
 ## Lifecycle reconciler
 
 The backend can optionally track "teardown" operations. When a user plays a

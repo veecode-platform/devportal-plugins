@@ -9,6 +9,7 @@ import {
   CircleChevronsRight,
   CircleCloseOutline,
   ClockIcon,
+  IdleIcon,
   ManualIcon,
 } from '../shared';
 
@@ -25,6 +26,12 @@ export const StatusComponent: React.FC<PipelineStatusProps> = props => {
   if (!status) return null;
 
   switch (status.toLocaleLowerCase()) {
+    case GitlabPipelinesStatus.idle:
+      return (
+        <div style={styles}>
+          <IdleIcon /> {!icon && 'Not started'}
+        </div>
+      );
     case GitlabPipelinesStatus.pending:
     case GitlabPipelinesStatus.waitingForResource:
     case GitlabPipelinesStatus.pendingApproval:

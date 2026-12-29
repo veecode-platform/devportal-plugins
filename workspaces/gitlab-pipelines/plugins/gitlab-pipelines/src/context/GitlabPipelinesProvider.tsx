@@ -84,15 +84,30 @@ export const GitlabPipelinesProvider: React.FC<
 
   const runNewPipeline = async (
     variables: PipelineVariable[],
-  ): Promise<void> => {
+  ): Promise<Pipeline | null> => {
     try {
       const response = await api.createPipeline(entityRef, branch, variables);
       if (response.status === 'created') {
         dispachLatestPipeline(addLatestPipeline(response));
-        await listAllPipelines();
+        // Not awaited: the pipeline exists, whatever the list answers.
+        listAllPipelines();
       }
+      return response;
     } catch (e: any) {
       errorApi.post(e);
+      return null;
+    }
+  };
+
+  const getPipeline = async (
+    pipelineId: number,
+    options?: { silent?: boolean },
+  ): Promise<Pipeline | null> => {
+    try {
+      return await api.getPipeline(entityRef, pipelineId);
+    } catch (e: any) {
+      if (!options?.silent) errorApi.post(e);
+      return null;
     }
   };
 
@@ -110,17 +125,21 @@ export const GitlabPipelinesProvider: React.FC<
     }
   };
 
-  const cancelPipeline = async (): Promise<void> => {
+  const cancelPipeline = async (
+    pipelineId: number | undefined = latestPipelineState?.id,
+  ): Promise<Pipeline | null> => {
     try {
-      const pipelineId = latestPipelineState?.id;
-      if (pipelineId === undefined) return;
+      if (pipelineId === undefined) return null;
       const response = await api.cancelPipeline(entityRef, pipelineId);
       if (response.id) {
         dispachLatestPipeline(addLatestPipeline(response));
-        await listAllPipelines();
+        // Not awaited: the pipeline is canceled, whatever the list answers.
+        listAllPipelines();
       }
+      return response;
     } catch (e: any) {
       errorApi.post(e);
+      return null;
     }
   };
 
@@ -189,6 +208,7 @@ export const GitlabPipelinesProvider: React.FC<
         latestPipelineState,
         dispachLatestPipeline,
         runNewPipeline,
+        getPipeline,
         retryPipeline,
         cancelPipeline,
         listJobs,

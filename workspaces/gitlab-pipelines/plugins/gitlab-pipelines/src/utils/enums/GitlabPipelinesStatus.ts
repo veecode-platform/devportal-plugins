@@ -1,4 +1,6 @@
 export enum GitlabPipelinesStatus {
+  // Not a GitLab status: this card started no pipeline, so there is none to read.
+  idle = 'idle',
   pending = 'pending',
   running = 'running',
   success = 'success',

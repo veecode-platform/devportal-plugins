@@ -27,9 +27,16 @@ export type GitlabPipelinesContextType = {
   latestPipeline: () => Promise<Pipeline | null>;
   latestPipelineState: Pipeline | null;
   dispachLatestPipeline: React.Dispatch<LatestPipelinesActionType>;
-  runNewPipeline: (variables: PipelineVariable[]) => Promise<void>;
+  /** The created pipeline, or null when GitLab did not create it. */
+  runNewPipeline: (variables: PipelineVariable[]) => Promise<Pipeline | null>;
+  /** One pipeline, or null when it cannot be read. `silent` leaves the error out. */
+  getPipeline: (
+    pipelineId: number,
+    options?: { silent?: boolean },
+  ) => Promise<Pipeline | null>;
   retryPipeline: () => Promise<void>;
-  cancelPipeline: () => Promise<void>;
+  /** Cancels the given pipeline, or the latest one. Null when GitLab did not cancel it. */
+  cancelPipeline: (pipelineId?: number) => Promise<Pipeline | null>;
   listJobs: (pipelineId: number) => Promise<Job[]>;
   jobsByAnnotation: JobAnnotationProps[] | null;
   dispatchJobsByAnnotation: React.Dispatch<JobsAnnotationActionType>;

@@ -12,10 +12,14 @@ export const removeJobAnnotation = (label: string) =>
     payload: label,
   } as const);
 
-export const updateJobAnnotation = (jobAnnotation: JobAnnotationProps) =>
+/** Changes only the given fields of one entry, whatever the others hold by then. */
+export const updateJobAnnotation = (
+  id: string,
+  changes: Partial<JobAnnotationProps>,
+) =>
   ({
     type: 'UPDATE_JOB_ANNOTATION',
-    payload: jobAnnotation,
+    payload: { id, changes },
   } as const);
 
 export type JobsAnnotationActionType = ReturnType<
