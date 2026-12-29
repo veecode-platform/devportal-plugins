@@ -128,10 +128,8 @@ const iconOf = (status: string) => {
   unmount();
   return html;
 };
-const expectStatus = (name: string, status: string) =>
-  expect(withoutClassNumbers(entry(name).firstElementChild!.outerHTML)).toBe(
-    iconOf(status),
-  );
+const shownIcon = (name: string) =>
+  withoutClassNumbers(entry(name).firstElementChild!.outerHTML);
 
 const wait = (ms: number) =>
   act(async () => {
@@ -155,7 +153,7 @@ describe('GitlabJobs', () => {
     const api = buildApi();
     await renderCard(api);
     for (const name of ['Deploy', 'Rollback', 'NoVar']) {
-      expectStatus(name, 'idle');
+      expect(shownIcon(name)).toBe(iconOf('idle'));
     }
     expect(iconOf('idle')).not.toBe(iconOf('success'));
     expect(iconOf('idle')).not.toBe(iconOf('pending'));
@@ -185,17 +183,17 @@ describe('GitlabJobs', () => {
       'main',
       [{ key: 'DEPLOY', value: 'true' }],
     );
-    expectStatus('Deploy', 'running');
+    expect(shownIcon('Deploy')).toBe(iconOf('running'));
     await wait(30_000);
-    expectStatus('Deploy', 'running');
+    expect(shownIcon('Deploy')).toBe(iconOf('running'));
 
     api.getPipeline.mockImplementation(async (_ref, id) =>
       pipeline(id, 'failed'),
     );
     await wait(10_000);
-    expectStatus('Deploy', 'failed');
+    expect(shownIcon('Deploy')).toBe(iconOf('failed'));
     expect(button('Deploy', 'Run')).toBeInTheDocument();
-    expectStatus('Rollback', 'idle');
+    expect(shownIcon('Rollback')).toBe(iconOf('idle'));
 
     const reads = api.getPipeline.mock.calls.length;
     await wait(120_000);
@@ -211,7 +209,7 @@ describe('GitlabJobs', () => {
       );
       await renderCard(api);
       await click(button('Deploy', 'Run'));
-      expectStatus('Deploy', status);
+      expect(shownIcon('Deploy')).toBe(iconOf(status));
       expect(button('Deploy', 'Run')).toBeNull();
       expect(button('Deploy', 'Stop')).toBeInTheDocument();
     },
@@ -224,7 +222,7 @@ describe('GitlabJobs', () => {
     );
     await renderCard(api);
     await click(button('Deploy', 'Run'));
-    expectStatus('Deploy', 'manual');
+    expect(shownIcon('Deploy')).toBe(iconOf('manual'));
     expect(button('Deploy', 'Run')).toBeInTheDocument();
     await wait(60_000);
     expect(api.getPipeline).toHaveBeenCalledTimes(1);
@@ -237,7 +235,7 @@ describe('GitlabJobs', () => {
     await click(button('Deploy', 'Stop'));
     expect(api.cancelPipeline).toHaveBeenCalledTimes(1);
     expect(api.cancelPipeline).toHaveBeenCalledWith('component:default/box', 7);
-    expectStatus('Deploy', 'canceled');
+    expect(shownIcon('Deploy')).toBe(iconOf('canceled'));
   });
 
   it('keeps the status and reports the error when the pipeline cannot be stopped', async () => {
@@ -247,7 +245,7 @@ describe('GitlabJobs', () => {
     await click(button('Deploy', 'Run'));
     await click(button('Deploy', 'Stop'));
     expect(errorApi.post).toHaveBeenCalledWith(new Error('refused'));
-    expectStatus('Deploy', 'running');
+    expect(shownIcon('Deploy')).toBe(iconOf('running'));
     expect(button('Deploy', 'Stop')).toBeInTheDocument();
   });
 
@@ -257,7 +255,7 @@ describe('GitlabJobs', () => {
     await renderCard(api);
     await click(button('Deploy', 'Run'));
     expect(errorApi.post).toHaveBeenCalledWith(new Error('refused'));
-    expectStatus('Deploy', 'idle');
+    expect(shownIcon('Deploy')).toBe(iconOf('idle'));
     expect(button('Deploy', 'Run')).toBeInTheDocument();
   });
 
@@ -270,7 +268,7 @@ describe('GitlabJobs', () => {
     await renderCard(api);
     await click(button('Deploy', 'Run'));
     expect(button('Deploy', 'Run')).toBeNull();
-    expectStatus('Deploy', 'idle');
+    expect(shownIcon('Deploy')).toBe(iconOf('idle'));
 
     await click(screen.getByRole('button', { name: 'Refresh' }));
     await wait(1_500);
@@ -280,7 +278,7 @@ describe('GitlabJobs', () => {
     await click(screen.getByRole('button', { name: 'Refresh' }));
     await act(async () => answer(pipeline(7, 'created')));
     await wait(1_500);
-    expectStatus('Deploy', 'running');
+    expect(shownIcon('Deploy')).toBe(iconOf('running'));
     expect(button('Deploy', 'Stop')).toBeInTheDocument();
   });
 
@@ -296,8 +294,8 @@ describe('GitlabJobs', () => {
       pipeline(id, id === 7 ? 'success' : 'failed'),
     );
     await wait(10_000);
-    expectStatus('Deploy', 'success');
-    expectStatus('Rollback', 'failed');
+    expect(shownIcon('Deploy')).toBe(iconOf('success'));
+    expect(shownIcon('Rollback')).toBe(iconOf('failed'));
   });
 
   it('reads the pipeline again when the card is refreshed', async () => {
@@ -312,7 +310,7 @@ describe('GitlabJobs', () => {
     );
     await click(screen.getByRole('button', { name: 'Refresh' }));
     await wait(1_500);
-    await waitFor(() => expectStatus('Deploy', 'success'));
+    await waitFor(() => expect(shownIcon('Deploy')).toBe(iconOf('success')));
   });
 
   it('keeps the last status, reports one error and asks less often while GitLab fails', async () => {
@@ -322,7 +320,7 @@ describe('GitlabJobs', () => {
     api.getPipeline.mockClear();
     api.getPipeline.mockRejectedValue(new Error('unreachable'));
     for (let second = 0; second < 300; second += 10) await wait(10_000);
-    expectStatus('Deploy', 'running');
+    expect(shownIcon('Deploy')).toBe(iconOf('running'));
     expect(errorApi.post).toHaveBeenCalledTimes(1);
     expect(errorApi.post).toHaveBeenCalledWith(new Error('unreachable'));
     expect(api.getPipeline.mock.calls.length).toBeLessThan(10);
@@ -331,7 +329,7 @@ describe('GitlabJobs', () => {
       pipeline(id, 'success'),
     );
     await wait(60_000);
-    expectStatus('Deploy', 'success');
+    expect(shownIcon('Deploy')).toBe(iconOf('success'));
   });
 
   it('shows the new pipeline even when the list of pipelines never answers', async () => {
@@ -339,9 +337,9 @@ describe('GitlabJobs', () => {
     api.listPipelines.mockImplementation(never);
     await renderCard(api);
     await click(button('Deploy', 'Run'));
-    expectStatus('Deploy', 'running');
+    expect(shownIcon('Deploy')).toBe(iconOf('running'));
     await click(button('Deploy', 'Stop'));
-    expectStatus('Deploy', 'canceled');
+    expect(shownIcon('Deploy')).toBe(iconOf('canceled'));
   });
 
   it('stops reading when the card is closed', async () => {
