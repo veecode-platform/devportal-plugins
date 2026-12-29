@@ -46,6 +46,7 @@ This plugin works in conjunction with:
   - [Configuration](#configuration)
     - [LDAP Connection](#ldap-connection)
     - [Session Cookie](#session-cookie)
+    - [Catalog Users](#catalog-users)
     - [Backend Registration](#backend-registration)
     - [Token Storage (Optional)](#token-storage-optional)
   - [Custom LDAP Logic](#custom-ldap-logic)
@@ -133,6 +134,12 @@ The session is kept in an `HttpOnly` cookie. Both settings are optional and go n
 Behind a proxy that ends TLS, `backend.baseUrl` is the `https` address that the browser uses, so the default is `true`. Set `cookies.secure: false` when `backend.baseUrl` starts with `https` and users also open the portal over plain `http`: without it, the browser drops the cookie there and asks for the password on every reload.
 
 The cookie has no `SameSite` attribute, so the browser applies its own default.
+
+### Catalog Users
+
+The default resolvers sign in the `User` in the `default` namespace whose `metadata.name` equals the value of the `usernameAttribute` of the LDAP entry. Without `adminDn`, that attribute also builds the DN used to sign in.
+
+To match users by another name, by an annotation or in another namespace, register your own `authHandler`, `signIn` resolver and `checkUserExists` through `ldapAuthExtensionPoint`. At sign-in, `authHandler` and the `signIn` resolver receive the value of `usernameAttribute` as `uid`. When a session is restored or refreshed, all three receive the name of the catalog entity instead, so they must accept both. The `signIn` resolver must then return the entity of the session: with any other one, the session is refused.
 
 ### Backend Registration
 
