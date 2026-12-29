@@ -2,9 +2,6 @@ name: CI
 
 on:
   pull_request:
-    branches:
-      - main
-      - release-3.x
   workflow_dispatch:
 
 permissions:
