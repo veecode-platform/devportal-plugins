@@ -136,10 +136,9 @@ permission:
 
 veecode:
   kubernetes:
-    # when adding our custom auth strategy, set this to true IF you want to keep the 
-    # default auth strategies, or they will be removed
+    # keeps the auth strategies of the kubernetes backend (default: true)
     # NOTE: our custom auth strategy will override the default serviceAccount auth strategy
     # but will invoke normally it if the cluster does not have a secretName in the authMetadata
-    addDefaultKubernetesAuthStrategies: false
+    addDefaultKubernetesAuthStrategies: true
     # avoid using @kubernetes/client-node to fetch secrets
     fetchSecretWithRawHttps: false

@@ -372,8 +372,8 @@ veecode:
     defaultSkipMetricsLookup: false
     # Require authMetadata on all clusters (default: false)
     requireAuthMetadata: false
-    # Add default Kubernetes auth strategies (default: false)
-    addDefaultKubernetesAuthStrategies: false
+    # Keep the auth strategies of the Kubernetes backend (default: true)
+    addDefaultKubernetesAuthStrategies: true
     # Use raw HTTPS for secret fetching (default: false)
     fetchSecretWithRawHttps: false
 ```
@@ -387,7 +387,7 @@ veecode:
 | `defaultSkipTLSVerify` | Default TLS verification for clusters | `false` | Set to `true` for development environments |
 | `defaultSkipMetricsLookup` | Skip metrics collection by default | `false` | Set to `true` to reduce cluster load |
 | `requireAuthMetadata` | Force all clusters to have auth metadata | `false` | Set to `true` for security compliance |
-| `addDefaultKubernetesAuthStrategies` | Include default Kubernetes auth strategies | `false` | Set to `true` to use multiple auth providers |
+| `addDefaultKubernetesAuthStrategies` | Keep the auth strategies of the Kubernetes backend | `true` | Set to `false` to accept only `serviceAccount` clusters, or when other modules register the other providers |
 | `fetchSecretWithRawHttps` | Use raw HTTPS for secret fetching, with the credentials and the certificate verification of the kubeconfig or of the pod | `false` | Set to `true` if in-cluster secret fetching fails |
 
 ### Usage Examples
@@ -548,17 +548,19 @@ authMetadata:
 
 ## Extra settings
 
-### Optional: Enable Default Auth Strategies
+### Default auth strategies
 
-By default, this module replaces the default `serviceAccount` strategy, but as a side effect it also desables all other Kubernetes authentication strategies (not sure if this is expected behavior). To keep all default Backstage Kubernetes auth strategies, add this setting:
+This module replaces the `serviceAccount` strategy and keeps the others that the Kubernetes backend offers: `google`, `googleServiceAccount`, `aws`, `aks`, `azure`, `oidc`, and `localKubectlProxy`. `azureIdentity` is another name of `azure`.
+
+The Kubernetes backend loads its own strategies only when no module registers one, so this module registers them again. To register only `serviceAccount`, add this setting:
 
 ```yaml
 veecode:
   kubernetes:
-    addDefaultKubernetesAuthStrategies: true
+    addDefaultKubernetesAuthStrategies: false
 ```
 
-This enables: `google`, `googleServiceAccount`, `aws`, `aks`, `azureIdentity`, `oidc`, and `localKubectlProxy`.
+When two modules register the same provider, the last one to start is used. A portal where another module replaces one of the providers above, such as `aws`, needs the setting at `false`. That module then registers every other provider the clusters use.
 
 ## Additional Notes
 
@@ -677,10 +679,6 @@ kubernetes:
           authMetadata:
             source: file
             secretName: /etc/kubernetes/dev-token.txt
-
-veecode:
-  kubernetes:
-    addDefaultKubernetesAuthStrategies: false
 ```
 
 ## Complete Production Example (catalog-based)
