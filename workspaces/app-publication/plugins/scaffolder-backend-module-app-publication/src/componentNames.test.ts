@@ -134,4 +134,24 @@ describe('Components whose names are not piece names', () => {
       expect(output.nextStep).not.toContain('has no piece yet');
     },
   );
+
+  it('wait-for-app-publication does not name the rule when one name is a piece name', async () => {
+    const w = world({
+      components: [
+        exampleComponent('example-app-back'),
+        exampleComponent('example-app-my.api'),
+      ],
+    });
+    landedWithoutDeploy(w);
+
+    const output = await run(w, WAIT_FOR_APP_PUBLICATION, {
+      app: APP_REF,
+      commit: COMMIT,
+    });
+
+    expect(output).toMatchObject({ done: true, state: 'merged' });
+    expect(output.nextStep).not.toContain(
+      'none of their names is a piece name',
+    );
+  });
 });
