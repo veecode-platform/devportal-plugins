@@ -1548,12 +1548,12 @@ describe('delete to code / demote (issue #3)', () => {
 
 describe('the entity of a promotion owns its service and route', () => {
   const body = { entityRef: 'component:default/other' };
-  const endpoints = [
+  const endpoints: Array<[string, string, AssociatedPluginsResponse]> = [
     ['promote', PROMOTE_URL, routePlugin],
     ['promote preview', PREVIEW_URL, routePlugin],
     ['demote', DEMOTE_URL, { ...routePlugin, tags: ['managed-by-ingress-controller'] }],
     ['demote preview', DEMOTE_PREVIEW_URL, { ...routePlugin, tags: ['managed-by-ingress-controller'] }],
-  ] as const;
+  ];
 
   async function setup(plugin: AssociatedPluginsResponse) {
     const kongService = kongServiceMock();
