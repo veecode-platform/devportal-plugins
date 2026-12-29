@@ -34,12 +34,16 @@ export interface Config {
     backfillDays?: number;
 
     /**
-     * The people whose work never counts. The members of the groups are read
-     * from the catalog once per collection, for template runs and for every
-     * measure query that writes `$excludedOwners`.
+     * The people whose work never counts. The direct members of the groups are
+     * read from the catalog once per collection, for template runs and for
+     * every measure query that writes `$excludedOwners`.
      */
     timeSaved?: {
-      /** Runs started by members of these groups (entity refs) never count. */
+      /**
+       * Runs started by direct members of these groups (entity refs) never
+       * count. Members of their sub-groups count, unless the sub-group is
+       * listed too. A listed group needs at least one direct member.
+       */
       excludedGroups?: string[];
       /** Runs started by these users (entity refs) never count. */
       excludedUsers?: string[];

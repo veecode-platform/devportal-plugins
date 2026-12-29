@@ -30,7 +30,7 @@ The keys and their types are in [config.d.ts](config.d.ts). Every key lives unde
 | `backfillDays`                       | `90`       | Days of template runs read on every run. Query days in this window with no data, or whose last read failed, are read again.                           |
 | `schedule`                           | every hour | When the collection runs. A source is stale after twice this interval.                                                                                |
 | `timeSaved.excludedUsers`            | none       | User entity refs whose runs never count.                                                                                                              |
-| `timeSaved.excludedGroups`           | none       | Group entity refs. Runs started by members of these groups never count.                                                                               |
+| `timeSaved.excludedGroups`           | none       | Group entity refs. Runs started by direct members of these groups never count.                                                                        |
 | `sources.prometheus`, `sources.loki` | not set    | Base URL and optional headers of each query source. Header values are secret.                                                                         |
 | `measures`                           | none       | Query measures: `id`, `title`, `category`, `unit`, `source`, `query`, and optionally `description`, `currency` (for `unit: currency`), `aggregation`. |
 | `pillars`                            | see below  | The headline and supporting measures of each pillar card.                                                                                             |
@@ -80,7 +80,7 @@ A measure whose `source` is not configured reports `no-data` with the reason cod
 
 Excluded refs are stored in full. A short ref takes the kind and the namespace `default`: `alice` in `excludedUsers` is `user:default/alice`. A ref of the wrong kind, such as `component:x` in `excludedGroups`, stops the plugin from starting.
 
-Each collection reads the members of `excludedGroups` from the catalog once and gives the same set to the template runs and to the query measures. A group without members fails the collection, so a renamed group cannot stop excluding anyone without a sign. When the catalog cannot be read, the scaffolder source and every query measure that uses `$excludedOwners` record the error for that collection; the other measures are still read.
+Each collection reads the direct members of `excludedGroups` from the catalog once and gives the same set to the template runs and to the query measures. The members of a sub-group still count, so list each sub-group that has people. A group without direct members fails the collection, so a renamed group cannot stop excluding anyone without a sign. For the same reason, leave out a parent group that holds only sub-groups. When the catalog cannot be read, the scaffolder source and every query measure that uses `$excludedOwners` record the error for that collection; the other measures are still read.
 
 A query measure excludes the same people by writing `"$excludedOwners"` as a quoted value of a label matcher:
 
