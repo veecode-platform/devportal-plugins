@@ -29,10 +29,19 @@ async function _verifyUserExistsNoAdmin(
         throw new Error(`${LDAP_CONNECT_FAIL} ${client.message}`);
     return new Promise((resolve, reject) => {
         client.search(searchString, searchOpts, (error, res) => {
-            if (error) reject(error);
+            if (error) {
+                client.unbind();
+                reject(error);
+                return;
+            }
             let exists = false; // avoids double resolve call if user exists
             res.on('searchEntry', () => (exists = true));
-            res.on('error', () => client.unbind());
+            res.on('error', searchError => {
+                client.unbind();
+                // the search base is the entry of the user itself
+                if (searchError.name === 'NoSuchObjectError') resolve(false);
+                else reject(searchError);
+            });
             res.on('end', () => {
                 resolve(exists);
                 client.unbind();

@@ -36,8 +36,10 @@ export class JWTTokenValidator implements TokenValidator {
 
     async logout(jwt: string, ts: number): Promise<void> {
         await this.isValid(jwt);
-        const { sub } = parseJwtPayload(jwt);
-        await this.store.set(sub, ts);
+        const { sub, iat } = parseJwtPayload(jwt);
+        // iat has a resolution of one second, and isValid accepts a token issued
+        // in the second of the entry.
+        await this.store.set(sub, iat >= ts ? iat + 1 : ts);
     }
 
     // On logout and refresh set the new invalidBeforeDate for the user

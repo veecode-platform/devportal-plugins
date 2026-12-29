@@ -374,6 +374,41 @@ describe('LdapAuthProvider session cookie verification', () => {
         expect(resMock.clearCookie).toHaveBeenCalledWith(COOKIE_FIELD_KEY);
         expect(resMock.status).toHaveBeenCalledWith(200);
     });
+
+    it('Test refresh refuses a cookie when the token validator answers false', async () => {
+        const { provider, token, tokenValidator, signInWithCatalogUser } =
+            createProvider();
+        jest.spyOn(tokenValidator, 'isValid').mockResolvedValue(
+            false as unknown as true
+        );
+        const reqMock = {
+            body: {},
+            cookies: { [COOKIE_FIELD_KEY]: token },
+            method: 'POST',
+        };
+        const resMock = resMockFor();
+        await expect(
+            provider.refresh(reqMock as any, resMock as any)
+        ).rejects.toThrow(JWT_INVALID_TOKEN);
+        expect(signInWithCatalogUser).not.toHaveBeenCalled();
+    });
+
+    it('Test logout clears the cookie when the revocation cannot be stored', async () => {
+        const { provider, token, tokenValidator } = createProvider();
+        jest.spyOn(tokenValidator, 'logout').mockRejectedValue(
+            new Error('store unavailable')
+        );
+        const reqMock = {
+            body: {},
+            cookies: { [COOKIE_FIELD_KEY]: token },
+            method: 'POST',
+        };
+        const resMock = resMockFor();
+        await expect(
+            provider.logout(reqMock as any, resMock as any)
+        ).rejects.toThrow('store unavailable');
+        expect(resMock.clearCookie).toHaveBeenCalledWith(COOKIE_FIELD_KEY);
+    });
 });
 
 describe('LdapAuthProvider token invalidation tests', () => {

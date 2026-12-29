@@ -77,9 +77,11 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
         if (!exists) throw new Error(JWT_INVALID_TOKEN);
     }
 
-    // Returns the uid of a user session the auth backend signed and that is
-    // still valid. isValid also rejects a session that was logged out or refreshed.
-    private async verifyCookie(token: string): Promise<string | undefined> {
+    // Returns the user of a session the auth backend signed and that is still
+    // valid. isValid also rejects a session that was logged out or refreshed.
+    private async verifyCookie(
+        token: string
+    ): Promise<{ uid: string; userEntityRef: string } | undefined> {
         if (!this.auth) return undefined;
         try {
             const credentials = await this.auth.authenticate(token);
@@ -90,10 +92,11 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
                 return undefined;
             }
             const { userEntityRef } = credentials.principal;
-            await this.jwtValidator.isValid(token);
+            if (!(await this.jwtValidator.isValid(token))) return undefined;
 
             // user is in format `[<kind>:][<namespace>/]<username>`
-            return userEntityRef.split(':').at(-1)!.split('/').at(-1);
+            const uid = userEntityRef.split(':').at(-1)!.split('/').at(-1)!;
+            return { uid, userEntityRef };
         } catch {
             return undefined;
         }
@@ -107,11 +110,12 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
             const { username, password } = req.body;
             const ctx = this.resolverContext;
             const token = req.cookies?.[this.cookies.field];
-            const cookieUid = token
+            const session = token
                 ? await this.verifyCookie(token as string)
                 : undefined;
 
             let result: UserIdentityId;
+            let restoredUser: string | undefined;
 
             if (username && password) {
                 const { uid } = await this.ldapAuthentication(
@@ -122,18 +126,19 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
                 );
                 result = { uid: uid as string };
             } else if (token) {
-                if (!cookieUid) {
+                if (!session) {
                     throw new AuthenticationError(JWT_INVALID_TOKEN);
                 }
-                await this.check(cookieUid);
+                await this.check(session.uid);
 
-                result = { uid: cookieUid };
+                result = { uid: session.uid };
+                restoredUser = session.userEntityRef;
             } else {
                 throw new AuthenticationError(AUTH_MISSING_CREDENTIALS);
             }
 
             // invalidate old token, only when it is a session we issued
-            if (cookieUid) {
+            if (session) {
                 await this.jwtValidator.invalidateToken(token as string);
             }
 
@@ -149,6 +154,15 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
                 ctx
             );
 
+            const { sub, exp } = parseJwtPayload(
+                backstageIdentity.token as string
+            );
+            // The uid has no kind or namespace, so the resolver can find another
+            // entity with the same name.
+            if (restoredUser && sub !== restoredUser) {
+                throw new AuthenticationError(JWT_INVALID_TOKEN);
+            }
+
             const response = {
                 providerInfo: {},
                 profile,
@@ -158,7 +172,6 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
                     prepareBackstageIdentityResponse(backstageIdentity),
             };
 
-            const { exp } = parseJwtPayload(backstageIdentity.token as string);
             // maxAge value should be relative to now()
             // if it's negative it's expired already
             // should not happen but in case it will trigger browser for login page
@@ -183,6 +196,10 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
     }
 
     async logout(req: Request, res: Response): Promise<void> {
+        // Set before the session is recorded as ended, so an error there still
+        // clears the cookie.
+        res.clearCookie(this.cookies.field);
+
         const token = req.cookies?.[this.cookies.field];
         if (token && (await this.verifyCookie(token as string))) {
             await this.jwtValidator.logout(
@@ -191,7 +208,6 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
             );
         }
 
-        res.clearCookie(this.cookies.field);
         res.status(200).end();
     }
 }
