@@ -11,6 +11,36 @@ import {
   KubernetesCredential
 } from '@backstage/plugin-kubernetes-node';
 
+/**
+ * Describes a failed secret request without quoting a credential. An error without a code can
+ * carry a line of the kubeconfig, a request header or the response in its message, so only its
+ * name is used.
+ */
+function describeError(error: any): string {
+  if (typeof error?.code === 'number') {
+    const message = readStatusMessage(error.body);
+    return `HTTP ${error.code}${message ? `: ${message}` : ''}`;
+  }
+  if (typeof error?.code === 'string') {
+    return error.message;
+  }
+  return `${
+    error?.name ?? 'Unknown error'
+  } (its message can carry credentials and is not shown)`;
+}
+
+/** Reads the message of the Status object that the Kubernetes API sends with a refused request. */
+function readStatusMessage(body: unknown): string | undefined {
+  try {
+    const { kind, message } = JSON.parse(String(body));
+    return kind === 'Status' && typeof message === 'string'
+      ? message
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
   
   constructor(
@@ -46,7 +76,7 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
   public async getCredential(
     clusterDetails: ClusterDetails,
   ): Promise<KubernetesCredential> {
-    this.logger.debug(`VEECODE: Getting credentials for cluster: ${JSON.stringify(clusterDetails)}`);
+    this.logger.debug(`VEECODE: Getting credentials for cluster: ${clusterDetails.name}`);
     
     // Read secretName from both prefixed and unprefixed locations
     const secretName = this.getAuthMetadataValue(clusterDetails.authMetadata ?? {}, 'kubernetes-secret-name') 
@@ -123,38 +153,16 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
       const cluster = kc.getCurrentCluster();
       const user = kc.getCurrentUser();
 
-      // uncomment for desperate debugging
-      /*
-      const ctx = kc.getCurrentContext();
-      this.logger.debug('VEECODE: kubeconfig context details', {
-        currentContext: ctx,
-        cluster: {
-          name: cluster?.name,
-          server: cluster?.server,
-          skipTLSVerify: cluster?.skipTLSVerify,
-          hasCAData: Boolean((cluster as any)?.caData),
-          caDataPreview: (cluster as any)?.caData
-            ? String((cluster as any).caData).substring(0, 16) + '...'
-            : undefined,
-          caFile: (cluster as any)?.caFile,
-        },
-        user: {
-          name: user?.name,
-          hasCertData: Boolean((user as any)?.certData),
-          hasKeyData: Boolean((user as any)?.keyData),
-          certFile: (user as any)?.certFile,
-          keyFile: (user as any)?.keyFile,
-        },
-      });
-      */
-
-      const caDataPreview = cluster?.caData ? cluster.caData.substring(0, 10) + '...' : 'UNDEFINED';
       this.logger.debug('VEECODE: Current kube config used to fetch secret', {
         server: cluster?.server,
-        caData: caDataPreview,
         skipTLSVerify: cluster?.skipTLSVerify,
         user: user?.name
       });
+      if (!cluster) {
+        throw new Error(
+          'Secret cannot be fetched: Cluster not found in kubeconfig',
+        );
+      }
       const coreApi = kc.makeApiClient(CoreV1Api);
       this.logger.debug(`VEECODE: reading secret ${secretName} from namespace ${namespace}`);
       const response = await coreApi.readNamespacedSecret({
@@ -187,19 +195,18 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
       // return tokenData[tokenName];
     } catch (error: any) {
       // If it's an error we already formatted, just re-throw it
-      if (error.message?.startsWith('VEECODE: Secret ')) {
+      if (error.message?.startsWith('Secret ')) {
         throw error;
       }
       
       // Otherwise, it's a Kubernetes API error
+      const reason = describeError(error);
       this.logger.error(`VEECODE: Kubernetes API error fetching secret ${secretName} from namespace ${namespace}:`, {
-        message: error?.message || 'Unknown error',
-        statusCode: error?.statusCode || error?.response?.statusCode,
+        message: reason,
         code: error?.code,
-        body: error?.body || error?.response?.body,
       });
       
-      throw new Error(`Failed to fetch Kubernetes secret ${secretName}/${namespace}: ${error?.message || 'Unknown error'}`);
+      throw new Error(`Failed to fetch Kubernetes secret ${secretName}/${namespace}: ${reason}`);
     }
   }
 
@@ -231,51 +238,9 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
       }
       const cluster = kc.getCurrentCluster();
       const user = kc.getCurrentUser();
-      const caDataSample = cluster?.caData ? cluster.caData.substring(0, 10) + '...' + cluster.caData.slice(-10) : 'UNDEFINED';
-      const userCertSample = user?.certData ? user.certData.substring(0, 10) + '...' + user.certData.slice(-10) : 'UNDEFINED';
-      const userKeySample = user?.keyData ? user.keyData.substring(0, 10) + '...' + user.keyData.slice(-10) : 'UNDEFINED';
-
-      // desperate debugging
-      /*
-      const ctx = kc.getCurrentContext();
-      this.logger.debug('VEECODE: kubeconfig context details', {
-        currentContext: ctx,
-        cluster: {
-          name: cluster?.name,
-          server: cluster?.server,
-          skipTLSVerify: cluster?.skipTLSVerify,
-          hasCAData: Boolean((cluster as any)?.caData),
-          caDataPreview: (cluster as any)?.caData
-            ? caDataSample
-            : undefined,
-          caFile: (cluster as any)?.caFile,
-        },
-        user: {
-          name: user?.name,
-          hasCertData: Boolean((user as any)?.certData),
-          hasKeyData: Boolean((user as any)?.keyData),
-          certDataPreview: (user as any)?.certData
-            ? userCertSample
-            : undefined,
-          keyDataPreview: (user as any)?.keyData
-            ? userKeySample
-            : undefined,
-          keyFile: (user as any)?.keyFile,
-        },
-      });
-      */
-      // if (cluster) {
-      //   this.logger.warn(
-      //     'VEECODE: Forcing skipTLSVerify=true for Kubernetes client (DEV ONLY!)',
-      //   );
-      //   (cluster as any).skipTLSVerify = true;
-      // }
 
       this.logger.debug('VEECODE: Current kube config used to fetch secret', {
         server: cluster?.server,
-        caData: caDataSample,
-        userCert: userCertSample,
-        userKey: userKeySample,
         skipTLSVerify: cluster?.skipTLSVerify,
         user: user?.name
       });
@@ -314,16 +279,6 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
           this.logger.debug('VEECODE: FIPS mode detected - EC keys might need special handling');
         }
       }
-      this.logger.debug('VEECODE: TLS options', {
-        rejectUnauthorized: tlsOptions.rejectUnauthorized,
-        servername: tlsOptions.servername,
-        // ca: tlsOptions.ca ? tlsOptions.ca.toString() : undefined,
-        // cert: tlsOptions.cert ? tlsOptions.cert.toString() : undefined,
-        // key: tlsOptions.key ? tlsOptions.key.toString() : undefined,
-        ca: tlsOptions.ca ? tlsOptions.ca.toString().substring(0, 35) + '...' + tlsOptions.ca.toString().slice(-35) : undefined,
-        cert: tlsOptions.cert ? tlsOptions.cert.toString().substring(0, 35) + '...' + tlsOptions.cert.toString().slice(-35) : undefined,
-        key: tlsOptions.key ? tlsOptions.key.toString().substring(0, 35) + '...' + tlsOptions.key.toString().slice(-35) : undefined,
-      });
 
       const agent = new https.Agent(tlsOptions);
       
@@ -366,101 +321,15 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
                 const parsed = JSON.parse(body);
                 resolve(parsed);
               } catch (e: any) {
-                reject(
-                  new Error(
-                    `Failed to parse secret response JSON: ${e?.message || e}`,
-                  ),
-                );
+                reject(e);
               }
             } else {
-              reject(
-                new Error(
-                  `Kubernetes API returned status ${
-                    res.statusCode
-                  }: ${body.substring(0, 500)}`,
-                ),
-              );
+              reject({ code: res.statusCode, body });
             }
-          });
-        });
-        
-        // Add certificate debugging on socket secureConnect
-        req.on('socket', (socket) => {
-          this.logger.debug('VEECODE: Socket event fired');
-          socket.on('secureConnect', () => {
-            this.logger.debug('VEECODE: SecureConnect event fired');
-            const tlsSocket = socket as any;
-            
-            // Debug socket properties
-            this.logger.debug('VEECODE: TLS Socket properties', {
-              socketType: typeof tlsSocket,
-              socketKeys: Object.keys(tlsSocket),
-              authorized: tlsSocket.authorized,
-              authorizationError: tlsSocket.authorizationError,
-              encrypted: tlsSocket.encrypted,
-              protocol: tlsSocket.getProtocol ? tlsSocket.getProtocol() : 'unknown',
-              // Additional debugging for container environment
-              isServer: tlsSocket.isServer,
-              pending: tlsSocket.pending,
-              destroyed: tlsSocket.destroyed,
-            });
-            
-            // If authorization succeeded, certificate details might not be available in some OpenSSL versions
-            if (tlsSocket.authorized) {
-              this.logger.debug('VEECODE: TLS authorization successful - certificate authentication worked');
-            } else {
-              this.logger.debug('VEECODE: TLS authorization failed', {
-                authorizationError: tlsSocket.authorizationError || 'unknown error'
-              });
-            }
-            
-            if (tlsSocket.getPeerCertificate) {
-              try {
-                const peerCert = tlsSocket.getPeerCertificate(true);
-                this.logger.debug('VEECODE: Raw peer certificate object', {
-                  peerCertType: typeof peerCert,
-                  peerCertKeys: peerCert ? Object.keys(peerCert) : 'null',
-                  peerCertString: JSON.stringify(peerCert, null, 2),
-                });
-                
-                // Try without the 'true' parameter
-                const peerCertSimple = tlsSocket.getPeerCertificate();
-                this.logger.debug('VEECODE: Simple peer certificate object', {
-                  peerCertSimpleType: typeof peerCertSimple,
-                  peerCertSimpleKeys: peerCertSimple ? Object.keys(peerCertSimple) : 'null',
-                  peerCertSimpleString: JSON.stringify(peerCertSimple, null, 2),
-                });
-                
-                this.logger.debug('VEECODE: Server certificate details', {
-                  subject: peerCert.subject || 'undefined',
-                  issuer: peerCert.issuer || 'undefined',
-                  validFrom: peerCert.valid_from || 'undefined',
-                  validTo: peerCert.valid_to || 'undefined',
-                  altNames: peerCert.subjectaltname || 'undefined',
-                  rawCert: peerCert.raw ? 'present' : 'missing',
-                  certInfo: peerCert.info ? 'present' : 'missing',
-                });
-              } catch (certError: any) {
-                this.logger.debug('VEECODE: Error getting peer certificate', {
-                  error: certError.message,
-                  errorType: certError.constructor.name
-                });
-              }
-            } else {
-              this.logger.debug('VEECODE: getPeerCertificate method not available on socket');
-            }
-          });
-          socket.on('error', (err) => {
-            this.logger.debug('VEECODE: Socket error event:', { message: err.message });
           });
         });
         
         req.on('error', err => {
-          this.logger.error('VEECODE: Request error details:', {
-            message: err.message,
-            code: (err as any).code,
-            stack: err.stack,
-          });
           reject(err);
         });
         req.end();
@@ -502,14 +371,13 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
       }
       
       // Otherwise, it's a Kubernetes API error
+      const reason = describeError(error);
       this.logger.error(`VEECODE: Kubernetes API error fetching secret ${secretName} from namespace ${namespace}:`, {
-        message: error?.message || 'Unknown error',
-        statusCode: error?.statusCode || error?.response?.statusCode,
+        message: reason,
         code: error?.code,
-        body: error?.body || error?.response?.body,
       });
       
-      throw new Error(`Failed to fetch Kubernetes secret ${secretName}/${namespace}: ${error?.message || 'Unknown error'}`);
+      throw new Error(`Failed to fetch Kubernetes secret ${secretName}/${namespace}: ${reason}`);
     }
   }
 

@@ -792,7 +792,7 @@ backend:
     level: debug
 ```
 
-Look for `VEECODE:` prefixed log messages.
+Look for `VEECODE:` prefixed log messages. They carry names, server addresses, status codes and the message of the Kubernetes API. Tokens, certificates, keys and the cluster configuration stay out of them.
 
 ### Common Issues
 
@@ -809,7 +809,7 @@ Look for `VEECODE:` prefixed log messages.
   # Ensure the secret has data.token field
   ```
 
-##### "Failed to fetch Kubernetes secret: 403 Forbidden"
+##### "Failed to fetch Kubernetes secret my-secret/default: HTTP 403"
 
 - **Cause**: Backstage's ServiceAccount lacks RBAC permissions to read secrets
 - **Solution**: Apply the RBAC configuration shown in the RBAC Permissions section
@@ -819,7 +819,7 @@ Look for `VEECODE:` prefixed log messages.
   kubectl auth can-i get secrets --as=system:serviceaccount:default:backstage
   ```
 
-##### "Failed to fetch Kubernetes secret: 404 Not Found"
+##### "Failed to fetch Kubernetes secret my-secret/default: HTTP 404"
 
 - **Cause**: Secret doesn't exist in the specified namespace
 - **Solution**: Verify the secret exists and check namespace
