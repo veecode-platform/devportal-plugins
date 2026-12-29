@@ -11,9 +11,9 @@ accepting an arbitrary project from the browser.
 
 ## Security and authorization
 
-The backend requires user credentials, resolves the requested catalog entity,
-checks the resource-scoped permission, and then checks ownership. The
-permissions are:
+The backend requires user credentials and resolves the requested catalog
+entity. Then it checks the resource-scoped permission and the ownership, except
+for a read by someone who holds `gitlab.pipeline.read.all`. The permissions are:
 
 - `gitlab.pipeline.read` — list branches, pipelines, jobs, and teardown
   operations of an entity the caller owns.
@@ -37,7 +37,11 @@ explicitly in that policy. RBAC `superUsers` always hold it: RBAC allows them
 before it reads any policy.
 
 The entity is still resolved with the caller's own credentials, so an entity
-the catalog hides from the caller is not found, whatever the grant.
+the catalog hides from the caller is not found, whatever the grant. The project
+comes from the entity's `gitlab.com/project-slug`, read with the integration's
+token, so whoever can write an entity in the catalog chooses which project, on
+any configured GitLab host, its readers see and its owner can run, play and
+cancel.
 
 The owner is `spec.owner`. An owner without a namespace is one of the entity's
 own namespace, as in the catalog. An entity without an owner is readable only
@@ -81,7 +85,8 @@ GitLab API calls use the configured integration token from the backend.
 The catalog entity must carry `gitlab.com/project-slug` and a source-location
 annotation from which the GitLab host can be resolved. Its `spec.owner` must
 match the signed-in user's ownership entity refs, either the user itself or a
-group it belongs to. The backend enforces this rule for every operation.
+group it belongs to. The backend enforces this rule for every operation, except
+the reads that `gitlab.pipeline.read.all` allows.
 
 ## Lifecycle reconciler
 
