@@ -460,8 +460,8 @@ finalizer only reaches `codified` once such a KIC-owned plugin matches the
 snapshot (PDR-020 handover), and the backend's `resolvePromotionMode` accepts
 any not-portal-managed, KIC-tagged plugin for edit-in-code without excluding
 previously-promoted ones. Keeping the terminal `codified` badge here was the one
-code-owned case that offered no second edit and no way back (observed in prod on
-`apip-lifecycle-e2e`: a promoted `rate-limiting` showed "Codified" with no Edit
+code-owned case that offered no second edit and no way back (observed on a
+live service: a promoted `rate-limiting` showed "Codified" with no Edit
 in code, while a born-in-code `correlation-id` on the same service did). `mode`
 is not consulted (optional on 1.4.x records); `failed` stays terminal — a failed
 handover needs a human.

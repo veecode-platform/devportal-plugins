@@ -5,21 +5,17 @@ import {
 } from './ownerFilter';
 
 const QUERY =
-  'sum(kube_namespace_labels{label_platform_vtgdev_net_owner!~"$excludedOwners"})';
+  'sum(kube_namespace_labels{label_example_com_owner!~"$excludedOwners"})';
 
 describe('withExcludedOwners', () => {
   it('writes the names of the excluded users as one case-insensitive alternation, sorted and without repeats', () => {
     expect(
       withExcludedOwners(
         QUERY,
-        new Set([
-          'user:default/f_heber',
-          'user:default/aiello',
-          'user:other/aiello',
-        ]),
+        new Set(['user:default/bob', 'user:default/alice', 'user:other/alice']),
       ),
     ).toBe(
-      'sum(kube_namespace_labels{label_platform_vtgdev_net_owner!~"(?i)aiello|f_heber"})',
+      'sum(kube_namespace_labels{label_example_com_owner!~"(?i)alice|bob"})',
     );
   });
 

@@ -2,7 +2,7 @@ export const entityMock = {
     apiVersion: 'backstage.io/v1alpha1',
     kind: 'Component',
     metadata: {
-      name: 'LoginNextJS',
+      name: 'mock-repo',
       description: 'An example screen created with NextJS and Styled Components',
       links: [
         {
@@ -23,9 +23,9 @@ export const entityMock = {
         },
       ],
       annotations: {
-        'github.com/project-slug': 'ValberJunior/LoginNextJS',
+        'github.com/project-slug': 'mock-org/mock-repo',
         'backstage.io/techdocs-ref': 'dir:.',
-        'argocd/app-name': 'LoginNextJS',
+        'argocd/app-name': 'mock-repo',
         'github.com/workflows': 'nextjs.yml,nextjs.yml,nextjs.yml'
       },
     },

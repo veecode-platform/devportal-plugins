@@ -10,14 +10,13 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: User
 metadata:
-  name: andrevtg
+  name: alice
   namespace: default
 spec:
   memberOf: [admins]
   profile:
-    displayName: Andre Gru
-    email: andre@vertigo.com.br
-    picture: https://avatars.githubusercontent.com/u/10341179?v=4
+    displayName: Alice Example
+    email: alice@example.com
 ---
 apiVersion: backstage.io/v1alpha1
 kind: User
