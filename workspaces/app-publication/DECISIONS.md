@@ -13,6 +13,8 @@ the owner gets no GitLab data at all.
 
 **Consequences:** Platform staff who want an app's status read the pipeline in GitLab instead of calling the tools.
 
+**Amended by PDR-019 (2026-12-29):** a holder of `app-publication.read.all` may also call both tools. The rest of this decision stands.
+
 ## PDR-002: A failed job with no fixed explanation returns the end of its log
 
 **Status:** Accepted
@@ -390,3 +392,22 @@ so the `merged` sentence says only that the change went in.
 the tool, which GitLab already shows that person. The log lines are data from the job, returned as `untrustedJobOutput`.
 
 **Residual risks:** The tool trusts the User entity's GitLab id as the GitLab org provider wrote it.
+
+## PDR-019: A basic permission lets a holder read any app's publication, through the two status tools only
+
+**Status:** Accepted, 2026-12-29
+
+**Context:** PDR-001 lets only the owner of the System call `get-app-status` and `wait-for-app-publication`. Platform staff who
+support a business app sometimes need its publication without owning it. Both tools read the app's GitLab project with the
+portal's token, as PDR-001 describes, so the grant must not depend on the catalog relation of the caller.
+
+**Decision:** The permission `app-publication.read.all` is a basic permission, checked without an app, as the GitLab pipelines
+module checks its read-all grant. It amends PDR-001: a holder of the permission passes the owner check of `requireOwnedSystem`.
+Everything else stays. The caller must be a user, the System is read with the caller's credentials and must exist, and the
+refusal happens before any GitLab request. The permission is asked only when the permission framework is on (`permission.enabled`
+is true); with it off, only the owner reads, as in PDR-001. Wherever another decision says "the owner check", a holder passes it too
+(PDR-002, PDR-008, PDR-012, PDR-013). The permission opens no write: the template actions and `get-commit-checks` keep their own rules.
+
+**Consequences:** A holder reads the pipeline, the job output and the addresses of any app that the portal's token reaches, which is
+wider than what an owner reads of its own app. Grant it only to people who support apps. Whether the grant should be narrowed to
+groups or to environments is not decided here. The policy that grants the permission lives outside this workspace.

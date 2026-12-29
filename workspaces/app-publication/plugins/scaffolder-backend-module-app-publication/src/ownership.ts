@@ -4,9 +4,14 @@ import {
   parseEntityRef,
   stringifyEntityRef,
 } from '@backstage/catalog-model';
-import type { BackstageCredentials } from '@backstage/backend-plugin-api';
+import type {
+  BackstageCredentials,
+  PermissionsService,
+} from '@backstage/backend-plugin-api';
 import { InputError, NotAllowedError, NotFoundError } from '@backstage/errors';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import type { PublicationDependencies } from './dependencies';
+import { appPublicationReadAllPermission } from './permissions';
 
 export const DEFAULT_NAMESPACE = 'default';
 
@@ -28,22 +33,38 @@ export function parseSystemRef(app: string): CompoundEntityRef {
 
 /**
  * Requires the caller to be a user who owns the System, directly or through a
- * group, as the app-secrets module does. It runs before any GitLab request, so
- * a caller who is not the owner gets no GitLab data at all.
+ * group, as the app-secrets module does, or a user who holds
+ * app-publication.read.all (PDR-019). The permission is asked only when the
+ * permission framework is on: with it off, the framework answers ALLOW to
+ * everybody. It runs before any GitLab request, so a caller who is refused gets
+ * no GitLab data at all.
  */
 export async function requireOwnedSystem(
-  options: Pick<PublicationDependencies, 'auth' | 'catalog' | 'userInfo'> & {
+  options: Pick<
+    PublicationDependencies,
+    'auth' | 'catalog' | 'userInfo' | 'permissions' | 'permissionsEnabled'
+  > & {
     app: CompoundEntityRef;
     credentials: BackstageCredentials;
   },
 ): Promise<{ system: Entity }> {
-  const { auth, catalog, userInfo, app, credentials } = options;
+  const {
+    auth,
+    catalog,
+    userInfo,
+    permissions,
+    permissionsEnabled,
+    app,
+    credentials,
+  } = options;
   if (!auth.isPrincipal(credentials, 'user')) {
     throw new NotAllowedError(
       "only a signed-in user can read an app's publication",
     );
   }
 
+  const readAll =
+    permissionsEnabled && (await holdsReadAll(permissions, credentials));
   const info = await userInfo.getUserInfo(credentials);
   const ref = stringifyEntityRef(app);
   const system = await catalog.getEntityByRef(ref, { credentials });
@@ -51,6 +72,9 @@ export async function requireOwnedSystem(
     throw new NotFoundError(
       `System "${ref}" was not found, or the user cannot read it`,
     );
+  }
+  if (readAll) {
+    return { system };
   }
 
   const owner = system.spec?.owner;
@@ -64,6 +88,17 @@ export async function requireOwnedSystem(
   }
 
   return { system };
+}
+
+async function holdsReadAll(
+  permissions: PermissionsService,
+  credentials: BackstageCredentials,
+): Promise<boolean> {
+  const [decision] = await permissions.authorize(
+    [{ permission: appPublicationReadAllPermission }],
+    { credentials },
+  );
+  return decision.result === AuthorizeResult.ALLOW;
 }
 
 /** `group:example-team` and `group:default/example-team` name the same owner. */

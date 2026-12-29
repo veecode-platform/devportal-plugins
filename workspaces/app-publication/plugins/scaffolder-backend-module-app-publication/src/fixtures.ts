@@ -3,11 +3,13 @@ import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha
 import type {
   AuthService,
   BackstageCredentials,
+  PermissionsService,
   UserInfoService,
 } from '@backstage/backend-plugin-api';
 import { ConfigReader } from '@backstage/config';
 import { z } from 'zod/v3';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import {
   readAppPublicationConfig,
   type AppPublicationSettings,
@@ -378,6 +380,10 @@ export interface WorldOptions {
   settings?: Record<string, unknown>;
   gitlab?: FakeGitlab;
   clock?: Clock;
+  /** The permission framework's root setting. Off by default, as in an app without it. */
+  permissionsEnabled?: boolean;
+  /** Whether the permission framework answers ALLOW for app-publication.read.all. */
+  holdsReadAll?: boolean;
 }
 
 export interface World {
@@ -385,6 +391,7 @@ export interface World {
   gitlab: FakeGitlab;
   clock: Clock & { elapsed(): number };
   actions: Map<string, RegisteredAction>;
+  permissions: { authorize: jest.Mock };
 }
 
 export interface RegisteredAction {
@@ -428,11 +435,22 @@ export function world(options: WorldOptions = {}): World {
     isPrincipal: (credentials: BackstageCredentials, type: string) =>
       (credentials.principal as { type: string }).type === type,
   };
+  const permissions = {
+    authorize: jest.fn(async (requests: unknown[]) =>
+      requests.map(() => ({
+        result: options.holdsReadAll
+          ? AuthorizeResult.ALLOW
+          : AuthorizeResult.DENY,
+      })),
+    ),
+  };
 
   const deps: PublicationDependencies = {
     auth: auth as unknown as AuthService,
     catalog: catalog as unknown as CatalogService,
     userInfo: userInfo as unknown as UserInfoService,
+    permissions: permissions as unknown as PermissionsService,
+    permissionsEnabled: options.permissionsEnabled ?? false,
     settings: exampleSettings(options.settings),
     gitlabIntegrations: {
       byHost: (host: string) =>
@@ -459,7 +477,7 @@ export function world(options: WorldOptions = {}): World {
       json({ default_branch: DEFAULT_BRANCH, web_url: PROJECT_WEB_URL }),
     );
   }
-  return { deps, gitlab, clock, actions };
+  return { deps, gitlab, clock, actions, permissions };
 }
 
 function userCredentials(userEntityRef: string): BackstageCredentials {

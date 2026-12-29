@@ -20,7 +20,9 @@ log come back in `untrustedJobOutput`, cleaned of the runner's prefix and escape
 replaced by `[email]`. When GitLab cannot give the log, the entry comes back without it and its sentence says so. A job
 name that holds `:` or `/` is shown only when it is one of the configured job names or is in `knownJobNames`.
 
-Only the app's owner may call either one. The decisions behind the choices are in [DECISIONS.md](DECISIONS.md).
+The app's owner may call either one. A caller who holds the permission `app-publication.read.all` may call either one too, when the
+permission framework is on (`permission.enabled: true`). With the framework off, only the owner may call them. The decisions behind the
+choices are in [DECISIONS.md](DECISIONS.md) (PDR-001 and PDR-019).
 
 ## Auto-merge template action
 

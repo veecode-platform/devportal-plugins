@@ -3,6 +3,7 @@ import {
   createBackendPlugin,
   createServiceFactory,
   type BackendFeature,
+  type PermissionsRegistryService,
 } from '@backstage/backend-plugin-api';
 import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { mockServices, startTestBackend } from '@backstage/backend-test-utils';
@@ -115,6 +116,27 @@ describe('scaffolderModuleAppPublication', () => {
     for (const call of actionsRegistry.register.mock.calls) {
       expect(call[0].attributes).toEqual({ readOnly: true, idempotent: true });
     }
+  });
+
+  it('registers the read-all permission with the permissions registry', async () => {
+    const actionsRegistry = { register: jest.fn() };
+    const permissionsRegistry = { addPermissions: jest.fn() };
+
+    await startTestBackend({
+      features: [
+        ...featuresWith({ projectPathPrefix: 'example-org' }, actionsRegistry),
+        createServiceFactory({
+          service: coreServices.permissionsRegistry,
+          deps: {},
+          factory: () =>
+            permissionsRegistry as unknown as PermissionsRegistryService,
+        }),
+      ],
+    });
+
+    expect(permissionsRegistry.addPermissions).toHaveBeenCalledWith([
+      expect.objectContaining({ name: 'app-publication.read.all' }),
+    ]);
   });
 
   it('adds the auto-merge template action, which is not an actions-registry action', async () => {

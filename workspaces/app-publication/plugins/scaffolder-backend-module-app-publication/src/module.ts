@@ -20,6 +20,7 @@ import {
   readCommitChecksConfig,
 } from './config';
 import { systemClock } from './dependencies';
+import { appPublicationPermissions } from './permissions';
 
 /**
  * Registers the two app status actions when `appPublication` is valid. When it is
@@ -43,6 +44,8 @@ export const scaffolderModuleAppPublication = createBackendModule({
         actionsRegistry: actionsRegistryServiceRef,
         scaffolderActions: scaffolderActionsExtensionPoint,
         logger: coreServices.logger,
+        permissions: coreServices.permissions,
+        permissionsRegistry: coreServices.permissionsRegistry,
       },
       async init({
         config,
@@ -52,7 +55,12 @@ export const scaffolderModuleAppPublication = createBackendModule({
         actionsRegistry,
         scaffolderActions,
         logger,
+        permissions,
+        permissionsRegistry,
       }) {
+        permissionsRegistry.addPermissions(appPublicationPermissions);
+        const permissionsEnabled =
+          config.getOptionalBoolean('permission.enabled') ?? false;
         const gitlabIntegrations = ScmIntegrations.fromConfig(config).gitlab;
         let autoMerge: AutoMergeSettings = { allowedProjects: [] };
         try {
@@ -109,6 +117,8 @@ export const scaffolderModuleAppPublication = createBackendModule({
             auth,
             catalog,
             userInfo,
+            permissions,
+            permissionsEnabled,
             settings,
             gitlabIntegrations,
             fetch: globalThis.fetch,
