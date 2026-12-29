@@ -2,6 +2,7 @@ import { errorApiRef } from '@backstage/core-plugin-api';
 import { EntityProvider } from '@backstage/plugin-catalog-react';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import {
   GithubWorkflowsApi,
   githubWorkflowsApiRef,
@@ -57,6 +58,9 @@ const run = {
   repository: { id: 1, name: 'shop', full_name: 'example-org/shop' },
 };
 
+const TAB = '/catalog/default/component/shop/ci';
+const CurrentPath = () => <output>{useLocation().pathname}</output>;
+
 async function renderTab(api: Partial<GithubWorkflowsApi>, path = '/') {
   const errorApi = { post: jest.fn(), error$: jest.fn() };
   await renderInTestApp(
@@ -77,10 +81,13 @@ async function renderTab(api: Partial<GithubWorkflowsApi>, path = '/') {
       ]}
     >
       <EntityProvider entity={entity}>
-        <GithubWorkflowsTab />
+        <CurrentPath />
+        <Routes>
+          <Route path={`${TAB}/*`} element={<GithubWorkflowsTab />} />
+        </Routes>
       </EntityProvider>
     </TestApiProvider>,
-    { routeEntries: [path] },
+    { routeEntries: [`${TAB}${path}`] },
   );
   return { errorApi };
 }
@@ -199,5 +206,47 @@ describe('GithubWorkflowsTab', () => {
       ),
     );
     expect(await screen.findByText('No Values Found')).toBeInTheDocument();
+  });
+
+  it('opens the last run under the path of the tab', async () => {
+    await renderTab({
+      listWorkflows: async () => [
+        workflow({ id: 77, status: 'completed', conclusion: 'success' }),
+      ],
+      listJobsForWorkflowRun: async () => ({ total_count: 0, jobs: [] }),
+    });
+
+    fireEvent.click(await screen.findByLabelText('Last run Logs...'));
+
+    expect(await screen.findByText(`${TAB}/77`)).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'the address that GitHub gives',
+      'https://ghe.example.com/example-org/shop',
+      'https://ghe.example.com/example-org/shop/commit/abcdef1234567',
+    ],
+    [
+      'the host of the entity when GitHub gives no address',
+      undefined,
+      'https://github.com/example-org/shop/commit/abcdef1234567',
+    ],
+  ])('links the commit to %s', async (_, html_url, href) => {
+    await renderTab(
+      {
+        getWorkflowRunById: async () => ({
+          ...run,
+          repository: { ...run.repository, html_url },
+        }),
+        listJobsForWorkflowRun: async () => ({ total_count: 0, jobs: [] }),
+      },
+      '/77',
+    );
+
+    expect((await screen.findByText(/^abcdef1/)).closest('a')).toHaveAttribute(
+      'href',
+      href,
+    );
   });
 });

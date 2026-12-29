@@ -47,14 +47,6 @@ const WorkflowTable: FC<WorkflowTableProps> = props => {
     setShowModal(!showModal);
   };
 
-  const handleCICDLogs = (id: string) => {
-    navigate(
-      `/catalog/${entity.metadata.namespace}/${entity.kind.toLowerCase()}/${
-        entity.metadata.name
-      }/ci-cd/${id}`,
-    );
-  };
-
   const columns: TableColumn[] = [
     { title: 'Name', field: 'name', width: '1fr', align: 'center' },
     { title: 'Status', field: 'status', width: '1fr', align: 'center' },
@@ -159,7 +151,7 @@ const WorkflowTable: FC<WorkflowTableProps> = props => {
                 className={clickable}
                 onClick={() => {
                   if (!item.lastRunId) return;
-                  handleCICDLogs(item.lastRunId!.toString());
+                  navigate(item.lastRunId!.toString());
                 }}
                 color={item.lastRunId ? 'primary' : 'disabled'}
               />

@@ -1,4 +1,7 @@
 import { FC, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Entity } from '@backstage/catalog-model';
+import { useRouteRef } from '@backstage/core-plugin-api';
 import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
@@ -11,10 +14,22 @@ import { WorkFlowItemProps } from './types';
 import { WorkFlowStatus } from '../../WorkFlowStatus';
 import { useGithuWorkflowsContext } from '../../../../context';
 import { WorkflowAnnotation } from '../../../../utils/types';
+import { rootRouteRef } from '../../../../routes';
+
+function useTabPath(entity: Entity): string {
+  try {
+    return useRouteRef(rootRouteRef)();
+  } catch {
+    // useRouteRef throws when no tab of the portal has the route.
+    return `/catalog/${entity.metadata.namespace}/${entity.kind.toLowerCase()}/${entity.metadata.name}/ci-cd`;
+  }
+}
 
 export const WorkFlowItem: FC<WorkFlowItemProps> = (props) => {
   const [showModal, setShowModal] = useState<boolean>(false);
   const { entity, workflowsByAnnotation } = useGithuWorkflowsContext();
+  const navigate = useNavigate();
+  const tabPath = useTabPath(entity);
   const { id, status, conclusion, workflowName, parameters, lastRunId, path } = props;
 
   const workflow = (path && workflowsByAnnotation)
@@ -25,10 +40,8 @@ export const WorkFlowItem: FC<WorkFlowItemProps> = (props) => {
     setShowModal(!showModal);
   };
 
-  const handleCICDLogs = (paramsId: string) => {
-    const baseUrl = window.location.origin;
-    const newUrl = `${baseUrl}/catalog/${entity.metadata.namespace}/${entity.kind.toLowerCase()}/${entity.metadata.name}/ci-cd/${paramsId}`;
-    window.location.href = newUrl;
+  const handleCICDLogs = () => {
+    if (lastRunId) navigate(`${tabPath}/${lastRunId}`);
   };
 
   return (
@@ -57,7 +70,7 @@ export const WorkFlowItem: FC<WorkFlowItemProps> = (props) => {
 
         <Tooltip title={workflow?.tooltip ?? workflowName} placement="top">
           <Typography
-            onClick={() => handleCICDLogs(lastRunId as string)}
+            onClick={handleCICDLogs}
             sx={{ cursor: 'pointer' }}
           >
             {truncateString(workflow?.label ?? workflowName, 12)}

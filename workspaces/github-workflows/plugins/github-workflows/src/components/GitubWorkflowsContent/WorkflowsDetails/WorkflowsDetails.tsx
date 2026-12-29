@@ -20,7 +20,7 @@ const WorkflowsDetails = () => {
   const [workflowRunState,dispatchWorkflowRun] = useReducer(WorkflowRunReducer,initialWorkflowRunState);
   const [jobsRunState, dispatchJobs] = useReducer(JobsReducer,initialJobsState);
   const { id } = useRouteRefParams(buildRouteRef);
-  const { getWorkflowById,listJobsForWorkflowRun } = useGithuWorkflowsContext();
+  const { getWorkflowById,listJobsForWorkflowRun,hostname } = useGithuWorkflowsContext();
   const { root,container,footer } = useWorkflowDetailsStyles();
   const navigate = useNavigate();
 
@@ -60,7 +60,10 @@ const WorkflowsDetails = () => {
                 author={workflowRunState!.actor!.login}
                 branch={workflowRunState!.head_branch}
                 headCommit={workflowRunState!.head_sha!}
-                repo={workflowRunState!.repository!.full_name}
+                repoUrl={
+                  workflowRunState!.repository!.html_url ??
+                  `https://${hostname}/${workflowRunState!.repository!.full_name}`
+                }
                />
                <JobsComponent 
                  path={workflowRunState!.path!}
