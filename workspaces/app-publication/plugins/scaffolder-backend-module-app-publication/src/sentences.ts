@@ -54,7 +54,7 @@ export const SENTENCE = {
 const SAFE_BRANCH_PATTERN = /^[A-Za-z0-9._/-]{1,200}$/;
 
 /** The default branch name when it is in the safe form, else a placeholder. */
-function branchForSentence(defaultBranch: string): string {
+export function branchForSentence(defaultBranch: string): string {
   return SAFE_BRANCH_PATTERN.test(defaultBranch)
     ? defaultBranch
     : '<default branch>';

@@ -45,7 +45,7 @@ Input:
 
 - `mergeRequestUrl` (required): the `mergeRequestUrl` output of `publish:gitlab:merge-request` in the same run.
 - `sourceBranch` (required): the branch the run opened the merge request from.
-- `targetBranch` (default `main`): the branch the merge request targets.
+- `targetBranch` (default: the project's default branch in GitLab): the branch the merge request targets.
 - `removeSourceBranch` (default `true`): whether GitLab deletes the source branch after the merge.
 - `expectedHeadSha` (optional): the full commit SHA the run pushed. When it is given, the request's head must be this commit.
 

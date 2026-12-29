@@ -9,7 +9,6 @@ import {
 } from '../autoMerge';
 
 export const AUTO_MERGE_ACTION_ID = 'gitlab:merge-request:auto-merge';
-const DEFAULT_TARGET_BRANCH = 'main';
 
 export interface MergeRequestAutoMergeDependencies
   extends AutoMergeDependencies {
@@ -37,7 +36,7 @@ export function createMergeRequestAutoMergeAction(
             targetBranch: z
               .string({
                 description:
-                  'The branch the merge request targets. Defaults to main.',
+                  "The branch the merge request targets. Defaults to the project's default branch in GitLab.",
               })
               .optional(),
             removeSourceBranch: z
@@ -75,11 +74,11 @@ export function createMergeRequestAutoMergeAction(
         const target = parseMergeRequestUrl(ctx.input.mergeRequestUrl);
         link = canonicalMergeRequestUrl(target);
         // The scaffolder validates the input against the JSON schema but does not
-        // write defaults back into it, so the defaults are applied here.
+        // write defaults back into it, so the default is applied here.
         const result = await armAutoMerge(deps, {
           target,
           sourceBranch: ctx.input.sourceBranch,
-          targetBranch: ctx.input.targetBranch ?? DEFAULT_TARGET_BRANCH,
+          targetBranch: ctx.input.targetBranch,
           removeSourceBranch: ctx.input.removeSourceBranch ?? true,
           expectedHeadSha: ctx.input.expectedHeadSha,
         });

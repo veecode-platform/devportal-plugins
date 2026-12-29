@@ -43,6 +43,12 @@ const mergeRequest = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const PROJECT_PATH = 'example-org/example-app';
+const project = (overrides: Record<string, unknown> = {}) => ({
+  id: 1,
+  path_with_namespace: PROJECT_PATH,
+  default_branch: DEFAULT_BRANCH,
+  ...overrides,
+});
 const requestPath = paths.request(7);
 const commitsPath = `${requestPath}/commits`;
 const mergePath = (sha = COMMIT, removeSource = true) =>
@@ -64,7 +70,7 @@ function harness(options: HarnessOptions = {}) {
   };
   const output = jest.fn();
   // Replies for the reads after the request, so each test states only the reply it changes.
-  gitlab.reply('', json({ id: 1, path_with_namespace: PROJECT_PATH }));
+  gitlab.reply('', json(project()));
   gitlab.reply(commitsPath, json([{ id: COMMIT }]));
   const action = createMergeRequestAutoMergeAction({
     gitlabIntegrations: {
@@ -114,7 +120,7 @@ describe('gitlab:merge-request:auto-merge', () => {
     });
   });
 
-  it('targets main and removes the source branch when the template gives only the two required inputs', async () => {
+  it('targets the default branch and removes the source branch when the template gives only the two required inputs', async () => {
     const w = harness();
     w.gitlab.reply(USER_PATH, json({ id: TOKEN_USER_ID }));
     w.gitlab.reply(requestPath, json(mergeRequest()));
@@ -226,6 +232,96 @@ describe('gitlab:merge-request:auto-merge', () => {
       NotAllowedError,
     );
     expect(puts(w.gitlab)).toEqual([]);
+  });
+
+  describe('without a targetBranch input', () => {
+    const armed = json({
+      state: 'opened',
+      merge_when_pipeline_succeeds: true,
+      sha: COMMIT,
+    });
+
+    it("arms a request into the project's default branch, whatever its name", async () => {
+      const w = harness();
+      w.gitlab.reply(USER_PATH, json({ id: TOKEN_USER_ID }));
+      w.gitlab.reply('', json(project({ default_branch: 'trunk' })));
+      w.gitlab.reply(
+        requestPath,
+        json(mergeRequest({ target_branch: 'trunk' })),
+      );
+      w.gitlab.reply(mergePath(), armed);
+
+      await w.run();
+
+      expect(w.output).toHaveBeenCalledWith('status', 'armed');
+    });
+
+    it('refuses a request into a branch that is not the default one', async () => {
+      const w = harness();
+      w.gitlab.reply(USER_PATH, json({ id: TOKEN_USER_ID }));
+      w.gitlab.reply('', json(project({ default_branch: 'trunk' })));
+      w.gitlab.reply(
+        requestPath,
+        json(mergeRequest({ target_branch: 'main' })),
+      );
+      w.gitlab.reply(mergePath(), armed);
+
+      await expect(w.run()).rejects.toThrow(
+        'The merge request does not target trunk.',
+      );
+      expect(puts(w.gitlab)).toEqual([]);
+    });
+
+    it('leaves a branch name outside the safe form out of the refusal', async () => {
+      const w = harness();
+      w.gitlab.reply(USER_PATH, json({ id: TOKEN_USER_ID }));
+      w.gitlab.reply('', json(project({ default_branch: 'trunk`; echo' })));
+      w.gitlab.reply(requestPath, json(mergeRequest()));
+
+      const failure = await w.run().catch((error: unknown) => error);
+
+      expect((failure as Error).message).toContain('<default branch>');
+      expect((failure as Error).message).not.toContain('echo');
+    });
+
+    it.each([
+      ['no default branch', undefined],
+      ['a null default branch', null],
+    ])(
+      'refuses, and names the input, when GitLab reports %s',
+      async (_name, defaultBranch) => {
+        const w = harness();
+        w.gitlab.reply(USER_PATH, json({ id: TOKEN_USER_ID }));
+        w.gitlab.reply('', json(project({ default_branch: defaultBranch })));
+        w.gitlab.reply(requestPath, json(mergeRequest()));
+        w.gitlab.reply(mergePath(), armed);
+
+        await expect(w.run()).rejects.toThrow('targetBranch');
+        expect(puts(w.gitlab)).toEqual([]);
+      },
+    );
+  });
+
+  it('arms a request into the branch the template names, when it is not the default one', async () => {
+    const w = harness();
+    w.gitlab.reply(USER_PATH, json({ id: TOKEN_USER_ID }));
+    w.gitlab.reply('', json(project({ default_branch: undefined })));
+    w.gitlab.reply(
+      requestPath,
+      json(mergeRequest({ target_branch: 'release' })),
+    );
+    w.gitlab.reply(
+      mergePath(),
+      json({
+        state: 'opened',
+        merge_when_pipeline_succeeds: true,
+        sha: COMMIT,
+      }),
+    );
+
+    await w.run({ targetBranch: 'release' });
+
+    expect(w.output).toHaveBeenCalledWith('status', 'armed');
   });
 
   it('refuses a closed request', async () => {
@@ -417,7 +513,7 @@ describe('gitlab:merge-request:auto-merge', () => {
       const w = harness();
       w.gitlab.reply(USER_PATH, json({ id: TOKEN_USER_ID }));
       w.gitlab.reply(requestPath, json(mergeRequest()));
-      w.gitlab.reply('', json({ id: 9, path_with_namespace: PROJECT_PATH }));
+      w.gitlab.reply('', json(project({ id: 9 })));
 
       await expect(w.run()).rejects.toThrow(NotAllowedError);
       expect(puts(w.gitlab)).toEqual([]);
