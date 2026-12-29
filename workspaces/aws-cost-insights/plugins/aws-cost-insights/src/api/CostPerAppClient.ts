@@ -1,5 +1,6 @@
 import { CompoundEntityRef } from '@backstage/catalog-model';
 import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
+import { errorMessageOf } from './errorMessage';
 
 export const COST_PER_APP_LINE_KEYS = [
   'clusterDirect',
@@ -132,12 +133,12 @@ async function getJson<T>(
 
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as {
-      error?: string;
+      error?: unknown;
       source?: string;
     };
     throw new CostPerAppError(
       response.status,
-      body.error ?? response.statusText,
+      errorMessageOf(body.error, response.statusText),
       body.source,
     );
   }

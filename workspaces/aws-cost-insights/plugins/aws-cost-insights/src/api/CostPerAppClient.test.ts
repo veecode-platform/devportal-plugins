@@ -78,6 +78,26 @@ describe('CostPerAppClient requests', () => {
     ).rejects.toBeInstanceOf(CostPerAppError);
   });
 
+  it('reads the whole sentence of an error the Backstage error middleware sends as an object', async () => {
+    const fetchApi = fetchReturning({
+      ok: false,
+      status: 500,
+      statusText: 'Internal Server Error',
+      json: async () => ({
+        error: { name: 'Error', message: 'the cost table could not be read' },
+        request: { method: 'GET', url: '/v1/cost-per-app/entity/x' },
+        response: { statusCode: 500 },
+      }),
+    });
+
+    await expect(
+      fetchAppCost(discoveryApi, fetchApi, APP_A, '2026-11'),
+    ).rejects.toMatchObject({
+      status: 500,
+      message: 'the cost table could not be read',
+    });
+  });
+
   it('sends the chosen sort with the table request', async () => {
     const fetchApi = fetchReturning({
       ok: true,

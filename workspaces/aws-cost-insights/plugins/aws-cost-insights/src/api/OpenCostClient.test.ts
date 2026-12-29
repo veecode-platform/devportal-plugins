@@ -1,399 +1,177 @@
+import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
 import {
-  clusterAggregate,
-  clusterMonthlyProjection,
-  findClusterAllocation,
-  findMatchingNamespaceAllocation,
-  fetchOpenCostAllocations,
-  parseLabelEquality,
-  DAYS_IN_MONTH,
-  OpenCostAllocation,
+  ClusterCostError,
+  fetchEntityClusterCost,
+  fetchYesterdayClusterSpend,
+  isClusterCostForbidden,
+  isClusterCostOff,
 } from './OpenCostClient';
-import { Entity } from '@backstage/catalog-model';
 
-describe('OpenCostClient', () => {
-  describe('DAYS_IN_MONTH constant', () => {
-    it('uses 30.5 as standard monthly multiplier', () => {
-      expect(DAYS_IN_MONTH).toBe(30.5);
+const BASE = 'http://localhost:7007/api/cost-insights-aws';
+
+function clients(reply: {
+  ok: boolean;
+  status: number;
+  body?: unknown;
+  bodyFails?: boolean;
+}) {
+  const fetch = jest.fn(async () => ({
+    ok: reply.ok,
+    status: reply.status,
+    statusText: 'status',
+    json: reply.bodyFails
+      ? jest.fn().mockRejectedValue(new SyntaxError('not JSON'))
+      : jest.fn().mockResolvedValue(reply.body),
+  }));
+  const discoveryApi = {
+    getBaseUrl: jest.fn().mockResolvedValue(BASE),
+  } as unknown as DiscoveryApi;
+  return { discoveryApi, fetchApi: { fetch } as unknown as FetchApi, fetch };
+}
+
+describe('fetchYesterdayClusterSpend', () => {
+  it('reads the backend route, with no query string the browser chose', async () => {
+    const body = { window: 'yesterday', spend: 10, efficiency: 0.375 };
+    const { discoveryApi, fetchApi, fetch } = clients({
+      ok: true,
+      status: 200,
+      body,
     });
+
+    await expect(
+      fetchYesterdayClusterSpend(discoveryApi, fetchApi),
+    ).resolves.toEqual(body);
+    expect(fetch).toHaveBeenCalledWith(`${BASE}/v1/cluster-cost/yesterday`);
   });
 
-  describe('findMatchingNamespaceAllocation', () => {
-    const allocations: Record<string, OpenCostAllocation> = {
-      'demo-qa-system': {
-        name: 'demo-qa-system',
-        cpuCost: 0.1,
-        ramCost: 0.2,
-        totalCost: 0.3,
-        totalEfficiency: 0.8,
+  it('keeps the status and the not-configured code of a failed read', async () => {
+    const { discoveryApi, fetchApi } = clients({
+      ok: false,
+      status: 503,
+      body: {
+        error: 'cluster cost is not configured on this portal',
+        code: 'opencost-not-configured',
       },
-      'my-service-prod': {
-        name: 'my-service-prod',
-        cpuCost: 0.5,
-        ramCost: 0.5,
-        totalCost: 1.0,
-        totalEfficiency: 0.6,
-      },
-    };
-
-    it('matches exact backstage.io/kubernetes-namespace annotation', () => {
-      const entity: Entity = {
-        apiVersion: 'backstage.io/v1alpha1',
-        kind: 'Component',
-        metadata: {
-          name: 'other-name',
-          annotations: {
-            'backstage.io/kubernetes-namespace': 'my-service-prod',
-          },
-        },
-      };
-
-      const result = findMatchingNamespaceAllocation(allocations, entity);
-      expect(result).not.toBeNull();
-      expect(result?.namespace).toBe('my-service-prod');
-      expect(result?.monthlyProjection).toBe(30.5); // 1.0 * 30.5
     });
 
-    it('matches exact backstage.io/kubernetes-id annotation', () => {
-      const entity: Entity = {
-        apiVersion: 'backstage.io/v1alpha1',
-        kind: 'Component',
-        metadata: {
-          name: 'other-name',
-          annotations: {
-            'backstage.io/kubernetes-id': 'demo-qa-system',
-          },
-        },
-      };
+    const error = await fetchYesterdayClusterSpend(
+      discoveryApi,
+      fetchApi,
+    ).catch(e => e);
 
-      const result = findMatchingNamespaceAllocation(allocations, entity);
-      expect(result).not.toBeNull();
-      expect(result?.namespace).toBe('demo-qa-system');
-      expect(result?.monthlyProjection).toBe(9.15); // 0.3 * 30.5
-    });
-
-    it('matches exact entity.metadata.name', () => {
-      const entity: Entity = {
-        apiVersion: 'backstage.io/v1alpha1',
-        kind: 'Component',
-        metadata: {
-          name: 'demo-qa-system',
-        },
-      };
-
-      const result = findMatchingNamespaceAllocation(allocations, entity);
-      expect(result).not.toBeNull();
-      expect(result?.namespace).toBe('demo-qa-system');
-    });
-
-    it('REJECTS substring collision matches (e.g. "qa" must not match "demo-qa-system")', () => {
-      const entity: Entity = {
-        apiVersion: 'backstage.io/v1alpha1',
-        kind: 'Component',
-        metadata: {
-          name: 'qa',
-        },
-      };
-
-      const result = findMatchingNamespaceAllocation(allocations, entity);
-      expect(result).toBeNull();
-    });
-
-    it('returns null when no matching workload is found', () => {
-      const entity: Entity = {
-        apiVersion: 'backstage.io/v1alpha1',
-        kind: 'Resource',
-        metadata: {
-          name: 'aws-ec2-sandbox',
-        },
-      };
-
-      const result = findMatchingNamespaceAllocation(allocations, entity);
-      expect(result).toBeNull();
-    });
+    expect(error).toBeInstanceOf(ClusterCostError);
+    expect(error.status).toBe(503);
+    expect(isClusterCostOff(error)).toBe(true);
+    expect(isClusterCostForbidden(error)).toBe(false);
   });
 
-  describe('fetchOpenCostAllocations', () => {
-    const mockDiscoveryApi = {
-      getBaseUrl: jest.fn().mockResolvedValue('http://localhost:7007/api/proxy'),
-    };
-
-    it('throws error when response is not ok', async () => {
-      const mockFetchApi = {
-        fetch: jest.fn().mockResolvedValue({
-          ok: false,
-          status: 503,
-          statusText: 'Service Unavailable',
-        }),
-      };
-
-      await expect(
-        fetchOpenCostAllocations(mockDiscoveryApi as any, mockFetchApi as any),
-      ).rejects.toThrow('OpenCost proxy request failed with HTTP 503: Service Unavailable');
+  it('still reports the status when the failed answer is not JSON', async () => {
+    const { discoveryApi, fetchApi } = clients({
+      ok: false,
+      status: 502,
+      bodyFails: true,
     });
 
-    it('parses valid allocation data', async () => {
-      const mockData = {
-        data: [
-          {
-            default: {
-              name: 'default',
-              cpuCost: 0.05,
-              ramCost: 0.1,
-              totalCost: 0.15,
-            },
-          },
-        ],
-      };
+    const error = await fetchYesterdayClusterSpend(
+      discoveryApi,
+      fetchApi,
+    ).catch(e => e);
 
-      const mockFetchApi = {
-        fetch: jest.fn().mockResolvedValue({
-          ok: true,
-          json: jest.fn().mockResolvedValue(mockData),
-        }),
-      };
-
-      const result = await fetchOpenCostAllocations(
-        mockDiscoveryApi as any,
-        mockFetchApi as any,
-      );
-      expect(result).toHaveProperty('default');
-      expect(result.default.totalCost).toBe(0.15);
-      // Default window must be a COMPLETE day: 'today' is partial and would
-      // make daily figures and *DAYS_IN_MONTH projections swing with the clock.
-      expect(mockFetchApi.fetch).toHaveBeenCalledWith(
-        expect.stringContaining('window=yesterday'),
-      );
-    });
-
-    it('returns empty object when data array is empty', async () => {
-      const mockFetchApi = {
-        fetch: jest.fn().mockResolvedValue({
-          ok: true,
-          json: jest.fn().mockResolvedValue({ data: [] }),
-        }),
-      };
-
-      const result = await fetchOpenCostAllocations(
-        mockDiscoveryApi as any,
-        mockFetchApi as any,
-      );
-      expect(result).toEqual({});
-    });
+    expect(error.status).toBe(502);
+    expect(error.message).toBe('status');
+    expect(isClusterCostOff(error)).toBe(false);
+    expect(isClusterCostForbidden(error)).toBe(false);
   });
 
-  describe('cluster cost card selector', () => {
-    const SELECTOR = 'backstage.io/kubernetes-label-selector';
-
-    function entityWith(
-      name: string,
-      annotations: Record<string, string> = {},
-    ): Entity {
-      return {
-        apiVersion: 'backstage.io/v1alpha1',
-        kind: 'Component',
-        metadata: { name, annotations },
-      };
-    }
-
-    const allocations: Record<string, OpenCostAllocation> = {
-      'sample-app-back': {
-        name: 'sample-app-back',
-        cpuCost: 0.01,
-        ramCost: 0.02,
-        totalCost: 0.0336,
-        totalEfficiency: 0.5,
+  it('reads the whole sentence of an error the Backstage error middleware sends as an object', async () => {
+    const { discoveryApi, fetchApi } = clients({
+      ok: false,
+      status: 500,
+      body: {
+        error: { name: 'Error', message: 'the cluster cost could not be read' },
+        request: { method: 'GET', url: '/v1/cluster-cost/yesterday' },
+        response: { statusCode: 500 },
       },
-      'shared-namespace': {
-        name: 'shared-namespace',
+    });
+
+    const error = await fetchYesterdayClusterSpend(
+      discoveryApi,
+      fetchApi,
+    ).catch(e => e);
+
+    expect(error.message).toBe('the cluster cost could not be read');
+  });
+
+  it('falls back to the status text for the middleware answer to a refused read, which has no message', async () => {
+    const { discoveryApi, fetchApi } = clients({
+      ok: false,
+      status: 403,
+      body: {
+        error: { name: 'NotAllowedError', message: '' },
+        request: { method: 'GET', url: '/v1/cluster-cost/yesterday' },
+        response: { statusCode: 403 },
+      },
+    });
+
+    const error = await fetchYesterdayClusterSpend(
+      discoveryApi,
+      fetchApi,
+    ).catch(e => e);
+
+    expect(error.message).toBe('status');
+    expect(isClusterCostForbidden(error)).toBe(true);
+  });
+});
+
+describe('fetchEntityClusterCost', () => {
+  it('sends only the entity reference, each part encoded', async () => {
+    const body = {
+      window: '7d',
+      allocation: {
+        name: 'app a/b',
         cpuCost: 1,
         ramCost: 1,
         totalCost: 2,
-      },
-      'loki-id': { name: 'loki-id', cpuCost: 0.5, ramCost: 0.5, totalCost: 1 },
-      'demo-system': {
-        name: 'demo-system',
-        cpuCost: 0.1,
-        ramCost: 0.1,
-        totalCost: 0.2,
+        efficiency: null,
       },
     };
-
-    describe('parseLabelEquality', () => {
-      it('parses key=value into its key and value', () => {
-        expect(
-          parseLabelEquality('app.kubernetes.io/part-of=sample-app'),
-        ).toEqual({ key: 'app.kubernetes.io/part-of', value: 'sample-app' });
-      });
-
-      it('accepts == and whitespace around the operator and the ends', () => {
-        expect(parseLabelEquality('  app ==  sample-app-back ')).toEqual({
-          key: 'app',
-          value: 'sample-app-back',
-        });
-      });
-
-      it('rejects a set-based selector', () => {
-        expect(
-          parseLabelEquality('app.kubernetes.io/instance in (loki, alloy)'),
-        ).toBeNull();
-      });
-
-      it('rejects several terms', () => {
-        expect(
-          parseLabelEquality(
-            'app=sample-app-back,app.kubernetes.io/part-of=sample-app',
-          ),
-        ).toBeNull();
-      });
-
-      it('rejects inequality, which a plain split on = would accept', () => {
-        expect(parseLabelEquality('app!=sample-app-back')).toBeNull();
-      });
-
-      it('rejects an empty, missing or valueless selector', () => {
-        expect(parseLabelEquality('')).toBeNull();
-        expect(parseLabelEquality(undefined)).toBeNull();
-        expect(parseLabelEquality('app=')).toBeNull();
-      });
+    const { discoveryApi, fetchApi, fetch } = clients({
+      ok: true,
+      status: 200,
+      body,
     });
 
-    describe('clusterAggregate', () => {
-      it('aggregates by the label key of a single equality selector', () => {
-        const entity = entityWith('sample-app', {
-          [SELECTOR]: 'app.kubernetes.io/part-of=sample-app',
-        });
-        expect(clusterAggregate(entity)).toBe(
-          'label:app.kubernetes.io/part-of',
-        );
-      });
+    await expect(
+      fetchEntityClusterCost(discoveryApi, fetchApi, {
+        namespace: 'default',
+        kind: 'Component',
+        name: 'app a/b',
+      }),
+    ).resolves.toEqual(body);
+    expect(fetch).toHaveBeenCalledWith(
+      `${BASE}/v1/cluster-cost/entity/default/Component/app%20a%2Fb`,
+    );
+  });
 
-      it('aggregates by namespace for a set-based or absent selector', () => {
-        const setBased = entityWith('loki', {
-          [SELECTOR]: 'app.kubernetes.io/instance in (loki, alloy)',
-        });
-        expect(clusterAggregate(setBased)).toBe('namespace');
-        expect(clusterAggregate(entityWith('plain'))).toBe('namespace');
-      });
+  it('reports a forbidden read as the permission the card asks for', async () => {
+    const { discoveryApi, fetchApi } = clients({
+      ok: false,
+      status: 403,
+      body: { error: 'the cost read permission is needed' },
     });
 
-    describe('findClusterAllocation', () => {
-      it('returns the allocation under the selector value, ignoring the namespace annotation', () => {
-        const entity = entityWith('sample-app-back', {
-          [SELECTOR]: 'app=sample-app-back',
-          'backstage.io/kubernetes-namespace': 'shared-namespace',
-        });
-        expect(findClusterAllocation(allocations, entity)?.name).toBe(
-          'sample-app-back',
-        );
-      });
+    const error = await fetchEntityClusterCost(discoveryApi, fetchApi, {
+      namespace: 'default',
+      kind: 'component',
+      name: 'app-a',
+    }).catch(e => e);
 
-      it('returns null, without a namespace fallback, when the selector value has no allocation', () => {
-        const entity = entityWith('shared-namespace', {
-          [SELECTOR]: 'app=sample-app-front',
-        });
-        expect(findClusterAllocation(allocations, entity)).toBeNull();
-      });
+    expect(isClusterCostForbidden(error)).toBe(true);
+    expect(isClusterCostOff(error)).toBe(false);
+  });
 
-      it('does not read inherited object keys for a selector value', () => {
-        const entity = entityWith('plain', { [SELECTOR]: 'app=constructor' });
-        expect(findClusterAllocation(allocations, entity)).toBeNull();
-      });
-
-      it('matches the namespace annotation before the kubernetes-id and the entity name', () => {
-        const entity = entityWith('demo-system', {
-          'backstage.io/kubernetes-namespace': 'shared-namespace',
-          'backstage.io/kubernetes-id': 'loki-id',
-        });
-        expect(findClusterAllocation(allocations, entity)?.name).toBe(
-          'shared-namespace',
-        );
-      });
-
-      it('matches the kubernetes-id before the entity name', () => {
-        const entity = entityWith('demo-system', {
-          'backstage.io/kubernetes-id': 'loki-id',
-        });
-        expect(findClusterAllocation(allocations, entity)?.name).toBe(
-          'loki-id',
-        );
-      });
-
-      it('matches the entity name when no annotation matches', () => {
-        expect(
-          findClusterAllocation(allocations, entityWith('demo-system'))?.name,
-        ).toBe('demo-system');
-      });
-
-      it('uses namespace matching for a set-based selector', () => {
-        const entity = entityWith('loki', {
-          [SELECTOR]: 'app.kubernetes.io/instance in (loki, alloy)',
-          'backstage.io/kubernetes-id': 'loki-id',
-        });
-        expect(findClusterAllocation(allocations, entity)?.name).toBe(
-          'loki-id',
-        );
-      });
-
-      it('returns null when nothing matches', () => {
-        expect(
-          findClusterAllocation(allocations, entityWith('aws-ec2-sandbox')),
-        ).toBeNull();
-      });
-    });
-
-    describe('clusterMonthlyProjection', () => {
-      it('projects a 7-day total to 30 days', () => {
-        expect(clusterMonthlyProjection(7)).toBe(30);
-      });
-
-      it('projects a small 7-day total proportionally', () => {
-        expect(clusterMonthlyProjection(0.0336)).toBeCloseTo(0.144, 6);
-      });
-    });
-
-    describe('fetch URL for the cluster card', () => {
-      const mockDiscoveryApi = {
-        getBaseUrl: jest
-          .fn()
-          .mockResolvedValue('http://localhost:7007/api/proxy'),
-      };
-
-      it('sends the window, the encoded label aggregate and accumulate', async () => {
-        const mockFetchApi = {
-          fetch: jest.fn().mockResolvedValue({
-            ok: true,
-            json: jest.fn().mockResolvedValue({ data: [] }),
-          }),
-        };
-
-        await fetchOpenCostAllocations(
-          mockDiscoveryApi as any,
-          mockFetchApi as any,
-          '7d',
-          'label:app.kubernetes.io/part-of',
-          true,
-        );
-        expect(mockFetchApi.fetch).toHaveBeenCalledWith(
-          'http://localhost:7007/api/proxy/opencost/allocation/compute?window=7d&aggregate=label%3Aapp.kubernetes.io%2Fpart-of&accumulate=true',
-        );
-      });
-
-      it('omits accumulate unless asked for', async () => {
-        const mockFetchApi = {
-          fetch: jest.fn().mockResolvedValue({
-            ok: true,
-            json: jest.fn().mockResolvedValue({ data: [] }),
-          }),
-        };
-
-        await fetchOpenCostAllocations(
-          mockDiscoveryApi as any,
-          mockFetchApi as any,
-        );
-        expect(mockFetchApi.fetch).toHaveBeenCalledWith(
-          'http://localhost:7007/api/proxy/opencost/allocation/compute?window=yesterday&aggregate=namespace',
-        );
-      });
-    });
+  it('does not treat an ordinary error as off or forbidden', () => {
+    expect(isClusterCostOff(new Error('boom'))).toBe(false);
+    expect(isClusterCostForbidden(new Error('boom'))).toBe(false);
   });
 });

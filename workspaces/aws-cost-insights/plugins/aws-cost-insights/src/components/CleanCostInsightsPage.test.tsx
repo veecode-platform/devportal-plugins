@@ -29,11 +29,13 @@ describe('CleanCostInsightsPage group filtering', () => {
   } as unknown as IdentityApi;
 
   const mockErrorApi = { post: jest.fn(), error$: jest.fn() };
-  // GlobalClusterCostCard (rendered below the chart) fetches OpenCost via
-  // discovery+fetch; a rejected fetch keeps it in its own error state
+  // GlobalClusterCostCard (rendered below the chart) reads the plugin backend
+  // via discovery+fetch; a rejected fetch keeps it in its own error state
   // without touching the group-filter logic under test.
   const mockDiscoveryApi = {
-    getBaseUrl: jest.fn().mockResolvedValue('http://localhost/api/proxy'),
+    getBaseUrl: jest
+      .fn()
+      .mockResolvedValue('http://localhost/api/cost-insights-aws'),
   };
   const mockFetchApi = {
     fetch: jest.fn().mockRejectedValue(new Error('no opencost in tests')),

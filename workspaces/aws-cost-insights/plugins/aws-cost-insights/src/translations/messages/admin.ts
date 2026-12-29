@@ -78,5 +78,8 @@ export const adminMessages = {
     spend: 'Spend yesterday',
     efficiency: 'Efficiency yesterday',
     error: 'Could not read the in-cluster spend for yesterday.',
+    off: 'In-cluster spend is off on this portal, because its source is not configured.',
+    needsPermission:
+      'Reading the in-cluster spend needs the cost read permission.',
   },
 };
