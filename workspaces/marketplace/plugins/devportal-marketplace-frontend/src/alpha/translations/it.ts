@@ -58,7 +58,7 @@ const extensionsTranslationIt = createTranslationMessages({
     'emptyState.noPluginsDescription':
       'Si è verificato un errore durante il caricamento dei plugin. Per risolvere il problema, controllare la configurazione o consultare la documentazione del plugin. È anche possibile verificare gli altri plugin disponibili.',
     'emptyState.configureBackend':
-      "Configura il plugin '@red-hat-developer-hub/backstage-plugin-extensions-backend'.",
+      "Configura il plugin 'devportal-marketplace-backend'.",
 
     // Alerts and warnings
     'alert.productionDisabled':

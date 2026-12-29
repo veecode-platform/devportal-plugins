@@ -57,7 +57,7 @@ const extensionsTranslationFr = createTranslationMessages({
     'emptyState.noPluginsDescription':
       "Une erreur s'est produite lors du chargement des plugins. Vérifiez votre configuration ou consultez la documentation du plugin pour résoudre le problème. Vous pouvez également explorer d’autres plugins disponibles.",
     'emptyState.configureBackend':
-      "Configurez le plugin '@red-hat-developer-hub/backstage-plugin-extensions-backend'.",
+      "Configurez le plugin 'devportal-marketplace-backend'.",
     'alert.productionDisabled':
       "L'installation du plugin est désactivée dans l'environnement de production.",
     'alert.installationDisabled': "L'installation du plugin est désactivée.",

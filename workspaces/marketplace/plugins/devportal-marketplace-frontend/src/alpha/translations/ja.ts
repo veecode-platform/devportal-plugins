@@ -59,7 +59,7 @@ const extensionsTranslationJa = createTranslationMessages({
     'emptyState.noPluginsDescription':
       'プラグインの読み込み中にエラーが発生しました。解決するには、設定を確認するか、プラグインのドキュメントを確認してください。利用可能な他のプラグインを探すこともできます。',
     'emptyState.configureBackend':
-      "'@red-hat-developer-hub/backstage-plugin-extensions-backend' プラグインを設定してください。",
+      "'devportal-marketplace-backend' プラグインを設定してください。",
     'alert.productionDisabled':
       '実稼働環境ではプラグインのインストールが無効になっています。',
     'alert.installationDisabled':
