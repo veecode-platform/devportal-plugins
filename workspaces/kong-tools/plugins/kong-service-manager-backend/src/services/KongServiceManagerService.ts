@@ -5,7 +5,7 @@ import {
   LoggerService,
 } from '@backstage/backend-plugin-api';
 import { Config } from '@backstage/config';
-import { NotFoundError } from '@backstage/errors';
+import { InputError, NotFoundError } from '@backstage/errors';
 import type {
   ServiceInfoResponse,
   RoutesResponse,
@@ -164,6 +164,10 @@ export class KongServiceManagerService {
     options?: RequestInit,
   ): Promise<T> {
     const instance = this.getInstance(instanceName);
+    // `.` and `..` are path steps in a URL, never a Kong name or id.
+    if (path.split(/[/?]/).some(part => part === '.' || part === '..')) {
+      throw new InputError('Invalid Kong name or id');
+    }
     const url = this.buildUrl(instance, path);
     const headers = this.buildHeaders(instance);
 
