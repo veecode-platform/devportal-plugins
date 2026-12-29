@@ -221,8 +221,8 @@ could fail a whole answer, and that a name's shape cannot be trusted.
   A version pin made of digits (`lodash@4.17.21`) is not replaced.
 - The scan sentence on a merge request adds, in fixed text: a real secret already reached GitLab with the push, so
   Claude tells the user it is exposed and must be changed where it was issued, without repeating it, and redoes the
-  change as the app's root `CLAUDE.md` describes (a new branch from the default branch, one commit that never held the
-  value). The rest of the sentence stays.
+  change as the app's root `CLAUDE.md` describes, if the app has one (a new branch from the default branch, one commit
+  that never held the value). The rest of the sentence stays.
 - The scan sentence on the default branch is another sentence: the value is already on the default branch, so there is
   no change to redo on a new branch. Claude tells the user it is exposed and must be changed where it was issued,
   without repeating it, and gives the platform team the job's link, because removing it from the history is the

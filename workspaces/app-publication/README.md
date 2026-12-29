@@ -162,6 +162,8 @@ initiator-maintainer action. The reasons are in [DECISIONS.md](DECISIONS.md) (PD
 - **Job logs reach the app's owner.** The log lines in `untrustedJobOutput` are read with the portal's GitLab token, so the
   app's owner receives them without access to the project in GitLab. Only e-mail addresses are replaced. Declare every
   secret that a job uses as a masked CI/CD variable, and print no credential in a job.
+- **Each piece keeps its config in `<piece>/config/<environment>.yaml`.** When the deploy job or the `render` job reports a
+  refused config, the next step names that file. The `render` job reports one with a log line `refused <piece> <environment>`.
 
 ## Configuration
 

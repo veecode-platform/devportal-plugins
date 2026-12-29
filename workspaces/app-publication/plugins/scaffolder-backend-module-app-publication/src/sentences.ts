@@ -130,7 +130,7 @@ export const EXPLAIN_FROM_LOG = (job: string, link: string): string =>
   `The check \`${job}\` failed for a reason this tool has no fixed explanation for. The end of its log is in its failedJobs entry. Explain the cause to the user from that log, without repeating any value that looks like a secret; if the cause is in the platform, give the platform team this link: ${link}. Do not change platform-owned files.`;
 
 export const SCAN_FAILED = (job: string, link: string): string =>
-  `The scan \`${job}\` failed on the change. The end of its log is in its failedJobs entry. Explain the finding to the user from that log, without repeating any value that looks like a secret. If the finding is a real secret, it already reached GitLab with the push: tell the user that it is exposed and must be changed where it was issued, without repeating it, and redo the change as the app's root \`CLAUDE.md\` describes, on a new branch from the default branch and in one commit that never held the value. If the finding is not a secret, fix it in the app's code if it is there; otherwise give the platform team this link: ${link}.`;
+  `The scan \`${job}\` failed on the change. The end of its log is in its failedJobs entry. Explain the finding to the user from that log, without repeating any value that looks like a secret. If the finding is a real secret, it already reached GitLab with the push: tell the user that it is exposed and must be changed where it was issued, without repeating it, and redo the change, as the app's root \`CLAUDE.md\` describes if the app has one, on a new branch from the default branch and in one commit that never held the value. If the finding is not a secret, fix it in the app's code if it is there; otherwise give the platform team this link: ${link}.`;
 
 export const SCAN_FAILED_ON_DEFAULT_BRANCH = (
   job: string,
@@ -154,7 +154,7 @@ export const VALIDATE_FAILED = (
   environment: string,
   route: Route,
 ): string =>
-  `The platform chart refused the config of \`${piece}\` for \`${environment}\`. Check \`${piece}/config/${environment}.yaml\` against the rules for that piece in the app's root \`CLAUDE.md\`; every setting value is a quoted string. The local checks do not render the chart, so they cannot show this. ${
+  `The platform chart refused the config of \`${piece}\` for \`${environment}\`. Check \`${piece}/config/${environment}.yaml\` against the rules for that piece, which are in the app's root \`CLAUDE.md\` if the app has one. The local checks do not render the chart, so they cannot show this. ${
     route.kind === 'direct_push'
       ? 'Fix it in a new commit and push it to the default branch.'
       : 'Fix it in a new merge request.'
@@ -162,8 +162,8 @@ export const VALIDATE_FAILED = (
 
 export const INSTALL_FAILED = (piece: string, route: Route): string =>
   route.kind === 'direct_push'
-    ? `\`${piece}\` did not start in the platform: it never became ready. Run it with the local flow, check with \`list-app-secrets\` that every declared secret has a value, and fix it in a new commit and push it to the default branch. The failed release stays installed until then, and the next fix comes through a new push to the default branch.`
-    : `\`${piece}\` did not start in the platform: it never became ready. Run it with the local flow, check with \`list-app-secrets\` that every declared secret has a value, and fix it in a new merge request. The failed release stays installed until then, and the next fix comes through a merge request.`;
+    ? `\`${piece}\` did not start in the platform: it never became ready. Run it with the app's local flow, if the app has one, check with \`list-app-secrets\`, if the portal offers that tool, that every declared secret has a value, and fix it in a new commit and push it to the default branch. The failed release stays installed until then, and the next fix comes through a new push to the default branch.`
+    : `\`${piece}\` did not start in the platform: it never became ready. Run it with the app's local flow, if the app has one, check with \`list-app-secrets\`, if the portal offers that tool, that every declared secret has a value, and fix it in a new merge request. The failed release stays installed until then, and the next fix comes through a merge request.`;
 
 export const PATH_FAILED = (
   piece: string,
@@ -172,7 +172,7 @@ export const PATH_FAILED = (
   attempts: string,
   route: Route,
 ): string =>
-  `\`${piece}\` is running but \`${path}\` answered \`${status}\` after \`${attempts}\` tries instead of the expected answer. Reproduce it with the local flow and ${
+  `\`${piece}\` is running but \`${path}\` answered \`${status}\` after \`${attempts}\` tries instead of the expected answer. Reproduce it with the app's local flow, if the app has one, and ${
     route.kind === 'direct_push'
       ? 'fix it in a new commit and push it to the default branch'
       : 'fix it in a new merge request'
@@ -221,7 +221,7 @@ export const MERGED = (route: Route): string =>
     : 'The change is merged. The app has no piece yet, so nothing was deployed.';
 
 export const LINT_OR_BUILD = (job: string, route: Route): string =>
-  `The check \`${job}\` failed on the change. The end of its log is in its failedJobs entry and usually shows what failed; explain it to the user without repeating any value that looks like a secret. Then run the local checks that the app's root \`CLAUDE.md\` names, ${
+  `The check \`${job}\` failed on the change. The end of its log is in its failedJobs entry and usually shows what failed; explain it to the user without repeating any value that looks like a secret. Then run the local checks, which the app's root \`CLAUDE.md\` names if the app has one, ${
     route.kind === 'direct_push'
       ? `fix what fails, commit, and push with \`git push origin ${branchForSentence(
           route.defaultBranch,

@@ -1238,7 +1238,6 @@ describe('wait-for-app-publication: deploy failures', () => {
 
     expect(output.nextStep).toContain("in the app's root `CLAUDE.md`");
     expect(output.nextStep).toContain('`back/config/dev.yaml`');
-    expect(output.nextStep).toContain('every setting value is a quoted string');
     expect(output.nextStep).toContain(
       'The local checks do not render the chart',
     );
