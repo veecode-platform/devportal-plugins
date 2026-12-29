@@ -1,0 +1,9 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: app-logs
+  description: Backend plugin with one MCP action that lets the owner of a published app read its logs.
+spec:
+  type: library
+  owner: platform
+  lifecycle: experimental
