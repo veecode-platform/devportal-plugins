@@ -4,6 +4,8 @@ Frontend plugin for the VeeCode DevPortal "About" page. Displays system informat
 
 Supports dynamic plugin export via `rhdh-cli`.
 
+In a portal with `permission.enabled: true`, the OS and resource utilization fields need the permission `about.host.read`. See the [README of the backend plugin](../about-backend/README.md#access).
+
 ## Configuration
 
 Every setting is optional and goes in `app-config.yaml`.
