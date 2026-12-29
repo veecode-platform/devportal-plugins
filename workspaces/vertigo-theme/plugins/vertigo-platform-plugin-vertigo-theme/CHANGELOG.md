@@ -1,5 +1,11 @@
 # vertigo-platform-plugin-vertigo-theme
 
+## 0.1.4
+
+### Patch Changes
+
+- The empty screens (APIs, Docs, Self-Service and others) no longer show the illustration in Red Hat's colors: the text and the buttons are centered in its place.
+
 ## 0.1.3
 
 ### Patch Changes

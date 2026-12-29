@@ -1,0 +1,12 @@
+/*
+ * Empty screens (APIs, Docs, Self-Service, Catalog, Catalog Graph) of the Red Hat app-defaults plugin: the right half
+ * is a decorative box whose inline background is an illustration in Red Hat's colors. It is hidden here, and the title,
+ * the text and the buttons move to the center. The file name keeps its stem in the build (`notfound.<hash>.png`).
+ */
+[aria-hidden='true'][style*='/notfound.'] {
+  display: none !important;
+}
+:has(> [aria-hidden='true'][style*='/notfound.']) > :first-child {
+  align-items: center;
+  text-align: center;
+}
