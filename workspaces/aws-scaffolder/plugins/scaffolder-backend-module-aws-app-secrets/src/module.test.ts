@@ -86,4 +86,92 @@ describe('scaffolderModuleAwsAppSecrets', () => {
       expect.objectContaining({ name: 'aws-app-secrets.list.all' }),
     ]);
   });
+
+  it('warns once at startup when appSecrets.listAll is on without permission.enabled, naming both keys', async () => {
+    const logger = {
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+      debug: jest.fn(),
+      child: jest.fn(),
+    };
+
+    await startTestBackend({
+      extensionPoints: [
+        [scaffolderActionsExtensionPoint, { addActions: jest.fn() }],
+      ],
+      features: startupFeatures(
+        { ...exampleSettings, listAll: true },
+        {},
+        logger,
+      ),
+    });
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const message = logger.warn.mock.calls[0][0] as string;
+    expect(message).toContain('appSecrets.listAll');
+    expect(message).toContain('permission.enabled');
+  });
+
+  it('does not warn when appSecrets.listAll and permission.enabled are both on', async () => {
+    const logger = {
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+      debug: jest.fn(),
+      child: jest.fn(),
+    };
+
+    await startTestBackend({
+      extensionPoints: [
+        [scaffolderActionsExtensionPoint, { addActions: jest.fn() }],
+      ],
+      features: startupFeatures(
+        { ...exampleSettings, listAll: true },
+        { permission: { enabled: true } },
+        logger,
+      ),
+    });
+
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
 });
+
+function startupFeatures(
+  appSecrets: Record<string, unknown>,
+  root: Record<string, unknown>,
+  logger: {
+    info: jest.Mock;
+    warn: jest.Mock;
+    error: jest.Mock;
+    debug: jest.Mock;
+    child: jest.Mock;
+  },
+): BackendFeature[] {
+  return [
+    scaffolderModuleAwsAppSecrets,
+    mockServices.rootConfig.factory({
+      data: { appSecrets, ...root } as never,
+    }),
+    createServiceFactory({
+      service: coreServices.logger,
+      deps: {},
+      factory: () => logger as never,
+    }),
+    createServiceFactory({
+      service: actionsRegistryServiceRef,
+      deps: {},
+      factory: () => ({ register: jest.fn() }),
+    }),
+    createServiceFactory({
+      service: catalogServiceRef,
+      deps: {},
+      factory: () => catalogServiceMock(),
+    }),
+    createServiceFactory({
+      service: coreServices.permissionsRegistry,
+      deps: {},
+      factory: () => ({ addPermissions: jest.fn() } as never),
+    }),
+  ];
+}

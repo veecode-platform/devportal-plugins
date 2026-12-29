@@ -200,12 +200,17 @@ Platform staff who support an app sometimes need that state without owning the a
 only, so the grant can be wider than a write grant without exposing a value.
 
 **Decision:** The permission `aws-app-secrets.list.all` is a basic permission, checked without an app, registered in the module's
-`init`. `requireListableSystem` lets a signed-in user who holds it read the System, with the caller's credentials, without the owner
-check. It is asked only when the permission framework is on (`permission.enabled`); with it off, the action is owner only, as before.
-Only `list-app-secrets` calls `requireListableSystem`. `register-app-secret` and `ensure-app-login-client` keep `requireOwnedSystem`
-and `findOwnedSystem`, and their dependencies do not carry the permission service, so they cannot read it. The writer role, its
-session name, and the source identity of the user are the same as before.
+`init`. The grant is opt-in: the key `appSecrets.listAll` (default false) must be true, and `permission.enabled` must be true.
+Only then `requireListableSystem` asks the permission, and only for a signed-in user who is not the owner. The owner is accepted
+first, by the owner rule of `lookupOwned`. A failed check refuses the caller as a non-owner, with the same message as today. The log
+names the error and no one: neither the caller nor the app. With the key off or absent, or `permission.enabled` not true, the action
+is owner only, as before, and the permission is not asked. A key of true with `permission.enabled` not true logs one warning at
+startup that names both keys. A static token of the MCP server is a service, and the action refuses it. Only `list-app-secrets`
+calls `requireListableSystem`. `register-app-secret` and `ensure-app-login-client` keep `requireOwnedSystem` and `findOwnedSystem`,
+and their dependencies do not carry the permission service, so they cannot read it. The writer role, its session name, and the
+source identity of the user are the same as before.
 
 **Consequences:** A holder sees, for each configured environment, the declared names of any app the catalog shows, and whether each
-one has a value. A holder cannot write a secret or a login client for an app they do not own. Whether the grant should be narrowed
-to environments is not decided here. The policy that grants the permission lives outside this workspace.
+one has a value and when it last changed. A holder cannot write a secret or a login client for an app they do not own. Whether the
+grant should be narrowed to environments is not decided here. The policy that grants the permission lives outside this workspace,
+and the key does not replace it.

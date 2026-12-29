@@ -17,6 +17,7 @@ const settings: AppSecretsSettings = {
   declarationFile: 'config/{environment}.yaml',
   reservedNames: ['PORT', 'OTEL_SERVICE_NAME'],
   reservedPrefixes: ['OTEL_'],
+  listAll: false,
 };
 
 describe('checkSecretName', () => {

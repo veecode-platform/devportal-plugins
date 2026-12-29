@@ -368,7 +368,7 @@ describe('list-app-secrets: the list permission', () => {
     });
     const world = fakeWorldWithTwoEnvironments({
       ownershipRefs: otherTeam,
-      permissionsEnabled: true,
+      readAllEnabled: true,
       holdsListAll: true,
     });
 
@@ -397,22 +397,25 @@ describe('list-app-secrets: the list permission', () => {
     expect(mockStsSend).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the owner path when the framework is on and the caller holds no grant', async () => {
+  it('accepts the owner without asking the grant, even when the grant check would fail', async () => {
     secretsByPath({});
     const world = fakeWorldWithTwoEnvironments({
-      permissionsEnabled: true,
+      readAllEnabled: true,
       holdsListAll: false,
+      permissionFails: true,
     });
 
     await expect(list(world.deps)).resolves.toMatchObject({
       output: { environments: { dev: expect.any(Object) } },
     });
+    expect(world.permissions.authorize).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it('does not ask for the grant when the framework is off, and refuses a non-owner', async () => {
+  it('does not ask for the grant when the key is off, and refuses a non-owner', async () => {
     const world = fakeWorldWithTwoEnvironments({
       ownershipRefs: otherTeam,
-      permissionsEnabled: false,
+      readAllEnabled: false,
       holdsListAll: true,
     });
 
@@ -427,7 +430,7 @@ describe('list-app-secrets: the list permission', () => {
   it('refuses a non-owner who does not hold the grant, before any AWS call', async () => {
     const world = fakeWorldWithTwoEnvironments({
       ownershipRefs: otherTeam,
-      permissionsEnabled: true,
+      readAllEnabled: true,
       holdsListAll: false,
     });
 
@@ -439,9 +442,29 @@ describe('list-app-secrets: the list permission', () => {
     expect(mockSecretsSend).not.toHaveBeenCalled();
   });
 
+  it('refuses a non-owner with the same message when the grant check fails, and logs no one', async () => {
+    const world = fakeWorldWithTwoEnvironments({
+      ownershipRefs: otherTeam,
+      readAllEnabled: true,
+      holdsListAll: false,
+      permissionFails: true,
+    });
+
+    const error = await failureOf(list(world.deps));
+
+    expect(error.message).toBe(notOwned);
+    expect(mockStsSend).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const logged = logger.warn.mock.calls[0][0] as string;
+    expect(logged).toContain('aws-app-secrets.list.all');
+    expect(logged).not.toContain('example.user');
+    expect(logged).not.toContain('other-team');
+    expect(logged).not.toContain('example-app');
+  });
+
   it('refuses a holder who is not a user, before the grant is asked', async () => {
     const world = fakeWorldWithTwoEnvironments({
-      permissionsEnabled: true,
+      readAllEnabled: true,
       holdsListAll: true,
     });
 
@@ -459,7 +482,7 @@ describe('list-app-secrets: the list permission', () => {
   it('still needs the System: a holder gets the not-found refusal for an app outside the catalog', async () => {
     const world = fakeWorldWithTwoEnvironments({
       system: undefined,
-      permissionsEnabled: true,
+      readAllEnabled: true,
       holdsListAll: true,
     });
 
@@ -468,6 +491,7 @@ describe('list-app-secrets: the list permission', () => {
     expect(error.message).toBe(
       'System "system:default/example-app" was not found, or the user cannot read it',
     );
+    expect(world.permissions.authorize).not.toHaveBeenCalled();
     expect(mockStsSend).not.toHaveBeenCalled();
   });
 });

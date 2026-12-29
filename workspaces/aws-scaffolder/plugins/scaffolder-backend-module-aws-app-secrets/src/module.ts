@@ -27,6 +27,7 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
         actionsRegistry: actionsRegistryServiceRef,
         permissions: coreServices.permissions,
         permissionsRegistry: coreServices.permissionsRegistry,
+        logger: coreServices.logger,
       },
       async init({
         config,
@@ -38,6 +39,7 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
         actionsRegistry,
         permissions,
         permissionsRegistry,
+        logger,
       }) {
         permissionsRegistry.addPermissions(appSecretsPermissions);
         const deps = {
@@ -53,11 +55,17 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
           createRegisterAppSecretAction(deps),
           createEnsureAppLoginClientAction(deps),
         );
+        const permissionsEnabled =
+          config.getOptionalBoolean('permission.enabled') ?? false;
+        if (deps.settings.listAll && !permissionsEnabled) {
+          logger.warn(
+            "appSecrets.listAll is true, but permission.enabled is not true, so aws-app-secrets.list.all is not checked and only the app owner can list an app's secrets. Set permission.enabled to true to use the key.",
+          );
+        }
         registerListAppSecretsAction(actionsRegistry, {
           ...deps,
           permissions,
-          permissionsEnabled:
-            config.getOptionalBoolean('permission.enabled') ?? false,
+          readAllEnabled: deps.settings.listAll && permissionsEnabled,
         });
       },
     });

@@ -7,6 +7,7 @@ import {
 import type {
   AuthService,
   BackstageCredentials,
+  LoggerService,
   PermissionsService,
   UserInfoService,
 } from '@backstage/backend-plugin-api';
@@ -23,8 +24,11 @@ export interface OwnershipServices {
 
 export interface ListPermissionServices {
   permissions: PermissionsService;
-  /** The root config's permission.enabled. With it off, aws-app-secrets.list.all is not asked. */
-  permissionsEnabled: boolean;
+  /**
+   * True only when appSecrets.listAll and permission.enabled are both true.
+   * Only then the permission is asked, and only for a caller who is not the owner.
+   */
+  readAllEnabled: boolean;
 }
 
 export interface OwnedSystem {
@@ -82,29 +86,33 @@ export async function findOwnedSystem(
 }
 
 /**
- * The read of list-app-secrets. A signed-in user who holds
- * aws-app-secrets.list.all reads a System they do not own, with the caller's
- * own credentials; everyone else gets requireOwnedSystem. Only the list action
- * calls this function. The register and login-client actions keep
- * requireOwnedSystem and findOwnedSystem, which have no exception.
+ * The read of list-app-secrets. The owner is accepted by the owner rule of
+ * lookupOwned, which this function repeats and leaves as it is. Only a caller
+ * who is not the owner is asked for aws-app-secrets.list.all (PDR-012), and only
+ * when appSecrets.listAll and permission.enabled are both on. A failed check
+ * refuses the caller as a non-owner. Only the list action calls this function:
+ * register-app-secret and ensure-app-login-client keep requireOwnedSystem and
+ * findOwnedSystem, which have no exception.
  */
 export async function requireListableSystem(
-  options: OwnershipOptions & ListPermissionServices,
+  options: OwnershipOptions &
+    ListPermissionServices & { logger: LoggerService },
 ): Promise<OwnedSystem> {
   const {
     auth,
     catalog,
     userInfo,
     permissions,
-    permissionsEnabled,
+    readAllEnabled,
+    logger,
     app,
     credentials,
   } = options;
+  if (!readAllEnabled) {
+    return requireOwnedSystem(options);
+  }
   if (!auth.isPrincipal(credentials, 'user')) {
     throw new Error('only a signed-in user can work with app secrets');
-  }
-  if (!permissionsEnabled || !(await holdsListAll(permissions, credentials))) {
-    return requireOwnedSystem(options);
   }
 
   const info = await userInfo.getUserInfo(credentials);
@@ -115,24 +123,48 @@ export async function requireListableSystem(
       `System "${ref}" was not found, or the user cannot read it`,
     );
   }
-  return {
-    system,
-    user: {
-      entityRef: info.userEntityRef,
-      name: parseEntityRef(info.userEntityRef).name,
-    },
+  const user = {
+    entityRef: info.userEntityRef,
+    name: parseEntityRef(info.userEntityRef).name,
   };
+
+  const owner = system.spec?.owner;
+  const ownedRefs = new Set(
+    [info.userEntityRef, ...info.ownershipEntityRefs].map(normalizedRef),
+  );
+  if (typeof owner === 'string' && ownedRefs.has(normalizedRef(owner))) {
+    return { system, user };
+  }
+  if (await holdsListAll(permissions, credentials, logger)) {
+    return { system, user };
+  }
+  throw new Error(`the user does not own System "${ref}"`);
 }
 
+/**
+ * Asks the permission for a caller who is not the owner. When the check itself
+ * fails, the caller is refused as a non-owner. The log names the error and no
+ * one: neither the caller nor the app.
+ */
 async function holdsListAll(
   permissions: PermissionsService,
   credentials: BackstageCredentials,
+  logger: LoggerService,
 ): Promise<boolean> {
-  const [decision] = await permissions.authorize(
-    [{ permission: appSecretsListAllPermission }],
-    { credentials },
-  );
-  return decision.result === AuthorizeResult.ALLOW;
+  try {
+    const [decision] = await permissions.authorize(
+      [{ permission: appSecretsListAllPermission }],
+      { credentials },
+    );
+    return decision.result === AuthorizeResult.ALLOW;
+  } catch (error) {
+    logger.warn(
+      `The aws-app-secrets.list.all check failed, so a caller who does not own the app was refused. Error: ${
+        error instanceof Error ? error.name : 'not an Error'
+      }.`,
+    );
+    return false;
+  }
 }
 
 async function lookupOwned(

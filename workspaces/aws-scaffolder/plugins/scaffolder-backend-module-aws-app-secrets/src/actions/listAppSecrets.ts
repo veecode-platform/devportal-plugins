@@ -86,6 +86,7 @@ export function registerListAppSecretsAction(
         ...deps,
         app: appRef,
         credentials,
+        logger,
       });
       const identity = pathIdentity(system, settings.pathPattern);
       const client = await writerClient({

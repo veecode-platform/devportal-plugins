@@ -22,7 +22,17 @@ describe('readAppSecretsConfig', () => {
     expect(readWith({})).toEqual({
       ...exampleSettings,
       declarationFile: DEFAULT_DECLARATION_FILE,
+      listAll: false,
     });
+  });
+
+  it('reads listAll as off by default, and on only when it is true', () => {
+    expect(readWith({}).listAll).toBe(false);
+    expect(readWith({ listAll: true }).listAll).toBe(true);
+  });
+
+  it('refuses a listAll that is not a boolean', () => {
+    expect(() => readWith({ listAll: 'yes' })).toThrow(/listAll/);
   });
 
   it('keeps a declaration file the app sets', () => {

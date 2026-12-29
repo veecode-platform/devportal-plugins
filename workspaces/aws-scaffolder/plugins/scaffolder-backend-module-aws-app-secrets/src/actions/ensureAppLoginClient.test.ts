@@ -1457,7 +1457,7 @@ describe('aws:cognito:app-login-client:ensure: the list permission does not open
   it('refuses an app the user does not own, even when the caller holds aws-app-secrets.list.all, and never asks for it', async () => {
     const world = fakeWorld({
       ownershipRefs: ['group:default/other-team'],
-      permissionsEnabled: true,
+      readAllEnabled: true,
       holdsListAll: true,
     });
     const { ctx } = contextWith(exampleInput);

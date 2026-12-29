@@ -24,17 +24,18 @@ The module reads the `appSecrets` key once at start. A missing key, or a value t
 parse, stops the backend before any action runs, and the error names the setting, for example
 `appSecrets.writerRoleArn must be an IAM role ARN`.
 
-| Key                | Meaning                                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `region`           | Region of the secrets and of the writer role's session.                                                                  |
-| `writerRoleArn`    | IAM role the portal assumes for every call. The only identity that writes.                                               |
-| `pathPattern`      | Secret name pattern. Must contain `{app}`, `{environment}` and `{name}`; may contain `{cluster}`.                        |
-| `cluster`          | Value of `{cluster}`. Required when the pattern uses it.                                                                 |
-| `environments`     | Environments an app may register secrets for, such as `dev`.                                                             |
-| `declarationFile`  | File in each component's folder that lists its secrets, containing `{environment}`. Default `config/{environment}.yaml`. |
-| `reservedNames`    | Names no app may register. Use an empty list when there are none.                                                        |
-| `reservedPrefixes` | Name prefixes no app may register. Use an empty list when there are none.                                                |
-| `login`            | Optional block for the login client action, described under [App login clients](#app-login-clients).                     |
+| Key                | Meaning                                                                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `region`           | Region of the secrets and of the writer role's session.                                                                             |
+| `writerRoleArn`    | IAM role the portal assumes for every call. The only identity that writes.                                                          |
+| `pathPattern`      | Secret name pattern. Must contain `{app}`, `{environment}` and `{name}`; may contain `{cluster}`.                                   |
+| `cluster`          | Value of `{cluster}`. Required when the pattern uses it.                                                                            |
+| `environments`     | Environments an app may register secrets for, such as `dev`.                                                                        |
+| `declarationFile`  | File in each component's folder that lists its secrets, containing `{environment}`. Default `config/{environment}.yaml`.            |
+| `reservedNames`    | Names no app may register. Use an empty list when there are none.                                                                   |
+| `reservedPrefixes` | Name prefixes no app may register. Use an empty list when there are none.                                                           |
+| `listAll`          | `true` lets a holder of `aws-app-secrets.list.all` list any app's secrets. Off by default; it needs `permission.enabled: true` too. |
+| `login`            | Optional block for the login client action, described under [App login clients](#app-login-clients).                                |
 
 With the pattern above, the secret for the app `example-app`, environment `dev` and name
 `DATABASE_PASSWORD` is `/example-cluster/apps/example-app/dev/DATABASE_PASSWORD`.
@@ -70,9 +71,17 @@ A scaffolder action. See [App login clients](#app-login-clients).
 An actions-registry action. The registry keys it as `scaffolder:list-app-secrets`, from the plugin
 id of the module.
 Input: `app`. Output: `environments`, where each configured environment maps each declared name to
-`{ hasValue, lastChangedDate? }`. It applies the same ownership check, unless the caller holds
-`aws-app-secrets.list.all` and the permission framework is on (PDR-012). It reads Secrets Manager
-metadata with `DescribeSecret` only. A secret scheduled for deletion counts as having no value.
+`{ hasValue, lastChangedDate? }`. It applies the same ownership check, unless `appSecrets.listAll` and `permission.enabled` are
+both `true` and the caller holds `aws-app-secrets.list.all` (PDR-012). It reads Secrets Manager metadata with `DescribeSecret` only.
+A secret scheduled for deletion counts as having no value. The tool needs a user identity: a static token of the MCP server is a
+service, and the tool refuses it.
+
+To let a role list the secrets of every app, grant the permission in your policy. The plugin `scaffolder` registers it, so with RBAC
+`scaffolder` must be in `permission.rbac.pluginsWithPermission`. RBAC `superUsers` always hold it.
+
+```csv
+p, role:default/app-support, aws-app-secrets.list.all, read, allow
+```
 
 ## App login clients
 
@@ -120,7 +129,7 @@ string of the wrong length. Each secret carries the registration tags and the ta
   still counts as existing and still has to be owned by the user. (The register action reads it with
   the user's credentials and refuses a System the user cannot see.)
 - The list action (`list-app-secrets`) also accepts a user who holds `aws-app-secrets.list.all`, when
-  `permission.enabled` is true (PDR-012). The register and login client actions never do.
+  `appSecrets.listAll` and `permission.enabled` are both true (PDR-012). The register and login client actions never do.
 - When the System is not in the catalog yet, the action may create a client only if no client with
   that name exists. A template that creates an app can therefore run it before the repository is
   published, so the first deploy finds the values.

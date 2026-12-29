@@ -29,6 +29,7 @@ export const exampleSettings: AppSecretsSettings = {
   declarationFile: 'config/{environment}.yaml',
   reservedNames: ['PORT', 'OTEL_SERVICE_NAME'],
   reservedPrefixes: ['OTEL_'],
+  listAll: false,
   login: exampleLoginSettings,
 };
 
@@ -89,10 +90,12 @@ export function fakeWorld(
     randomBytes?: (size: number) => Buffer;
     systemHiddenFromUsers?: boolean;
     userRef?: string;
-    /** The permission framework's root setting. Off by default, as in an app without it. */
-    permissionsEnabled?: boolean;
+    /** appSecrets.listAll and permission.enabled both on. Off by default, as in an app without them. */
+    readAllEnabled?: boolean;
     /** Whether the permission framework answers ALLOW for aws-app-secrets.list.all. */
     holdsListAll?: boolean;
+    /** Whether the permission framework fails when it is asked. */
+    permissionFails?: boolean;
   } = {},
 ): FakeWorld {
   const system = 'system' in options ? options.system : exampleSystem();
@@ -141,13 +144,18 @@ export function fakeWorld(
       } as unknown as BackstageCredentials),
   };
   const permissions = {
-    authorize: jest.fn(async (requests: unknown[]) =>
-      requests.map(() => ({
+    authorize: jest.fn(async (requests: unknown[]) => {
+      if (options.permissionFails) {
+        throw new Error(
+          'example permission failure for user:default/example.user',
+        );
+      }
+      return requests.map(() => ({
         result: options.holdsListAll
           ? AuthorizeResult.ALLOW
           : AuthorizeResult.DENY,
-      })),
-    ),
+      }));
+    }),
   };
   return {
     catalog,
@@ -163,7 +171,7 @@ export function fakeWorld(
       now: () => options.now ?? new Date('2026-11-04T12:00:00.000Z'),
       randomBytes: options.randomBytes ?? (size => Buffer.alloc(size, 1)),
       permissions: permissions as unknown as PermissionsService,
-      permissionsEnabled: options.permissionsEnabled ?? false,
+      readAllEnabled: options.readAllEnabled ?? false,
     },
   };
 }

@@ -729,7 +729,7 @@ describe('aws:secrets-manager:app-secret:register: the list permission does not 
       ownershipRefs: ['group:default/other-team'],
       components: [exampleComponent('example-component')],
       files: { [exampleDeclarationUrl]: exampleDeclaration },
-      permissionsEnabled: true,
+      readAllEnabled: true,
       holdsListAll: true,
     });
     const { ctx } = contextWith(exampleInput, {
