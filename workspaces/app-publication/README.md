@@ -153,6 +153,16 @@ the form above on a host with a GitLab integration, that the project sits direct
 through a group. The caller's GitLab user id comes from the `<host>/user-id` annotation of their User entity, as for the
 initiator-maintainer action. The reasons are in [DECISIONS.md](DECISIONS.md) (PDR-018).
 
+## What the status actions expect
+
+- **Merge requests merge by auto-merge.** `get-app-status`, `wait-for-app-publication` and `get-commit-checks` assume that
+  every merge request merges by GitLab's auto-merge, set with the push option `merge_request.auto_merge`. Where a person
+  merges by hand, `wait-for-app-publication` and `get-commit-checks` report a request whose checks passed as `blocked`, and
+  the next step they give is a push with that option. A flow with a manual merge is not supported.
+- **Job logs reach the app's owner.** The log lines in `untrustedJobOutput` are read with the portal's GitLab token, so the
+  app's owner receives them without access to the project in GitLab. Only e-mail addresses are replaced. Declare every
+  secret that a job uses as a masked CI/CD variable, and print no credential in a job.
+
 ## Configuration
 
 `appPublication.projectPathPrefix` is required: the GitLab group path under which every app project must sit, for
