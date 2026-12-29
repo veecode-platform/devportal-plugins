@@ -82,11 +82,17 @@ test('asks each subagent once', () => {
   assert.equal(run(edit(file, { agent_id: 'reviewer' })), undefined);
 });
 
+test('asks again in another session', () => {
+  const event = edit(path.join(repo, 'file.txt'));
+  run(event);
+  assert.equal(run({ ...event, session_id: 'another' }).permissionDecision, 'deny');
+});
+
 test('asks once for all the worktrees of a repository', () => {
   const worktree = path.join(parent, 'worktree');
   git(repo, 'worktree', 'add', '-q', worktree);
-  run(edit(path.join(repo, 'file.txt')));
-  assert.equal(run(edit(path.join(worktree, 'file.txt'))), undefined);
+  assert.equal(run(edit(path.join(worktree, 'file.txt'))).permissionDecision, 'deny');
+  assert.equal(run(edit(path.join(repo, 'file.txt'))), undefined);
 });
 
 test('reads the guidelines from origin/main when the branch does not have them', () => {
@@ -123,8 +129,9 @@ for (const [name, command] of [
   ['a long word before the folder', dir => `echo ${'x'.repeat(400)}; git -C ${dir} commit`],
   ['a line break', dir => `git -C ${dir} \\\n  commit -m "x"`],
 ]) {
-  test(`refuses the first commit: ${name}`, () => {
+  test(`refuses the first commit and lets the second through: ${name}`, () => {
     assert.equal(run(bash(command(repo))).permissionDecision, 'deny');
+    assert.equal(run(bash(command(repo))), undefined);
   });
 }
 
@@ -181,6 +188,7 @@ test('the project settings run this gate for every tool that changes files', () 
   }
   const script = hooks[0].args[0].replace('${CLAUDE_PROJECT_DIR}', path.join(here, '../..'));
   assert.equal(path.resolve(script), GATE);
+  assert.equal(hooks[0].onFailure, 'continue');
 });
 
 test('the repository guide has the section that the gate shows', () => {

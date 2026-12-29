@@ -21,7 +21,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/plugin-guidelines-gate.mjs"
             ],
-            "timeout": 10
+            "timeout": 10,
+            "onFailure": "continue"
           }
         ]
       }
