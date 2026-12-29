@@ -70,4 +70,8 @@ export const adminPtMessages = {
   'globalCluster.spend': 'Gasto de ontem',
   'globalCluster.efficiency': 'Eficiência de ontem',
   'globalCluster.error': 'Não foi possível ler o gasto no cluster de ontem.',
+  'globalCluster.off':
+    'O gasto no cluster está desligado neste portal, porque a fonte não está configurada.',
+  'globalCluster.needsPermission':
+    'Ler o gasto no cluster exige a permissão de leitura de custos.',
 };

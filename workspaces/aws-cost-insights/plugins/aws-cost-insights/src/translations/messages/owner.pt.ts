@@ -54,6 +54,10 @@ export const ownerPtMessages = {
     'Não foi possível carregar o gasto no cluster: {{error}}',
   'clusterCard.fetchErrorFallback':
     'Não foi possível carregar o gasto no cluster',
+  'clusterCard.off':
+    'O gasto no cluster está desligado neste portal, porque a fonte não está configurada.',
+  'clusterCard.needsPermission':
+    'Ler o gasto no cluster desta entidade exige a permissão de leitura de custos, porque as anotações de custo dela podem apontar para outra app.',
   'entityClusterCard.cpuCostHeader': 'Custo CPU (7 dias)',
   'entityClusterCard.ramCostHeader': 'Custo RAM (7 dias)',
   'entityClusterCard.totalHeader': 'Total (7 dias)',

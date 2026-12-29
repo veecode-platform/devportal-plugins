@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Card, CardContent, Divider, Typography } from '@material-ui/core';
+import Alert from '@material-ui/lab/Alert';
 import Skeleton from '@material-ui/lab/Skeleton';
 import {
   useApi,
@@ -9,31 +10,23 @@ import {
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../translations';
 import {
-  fetchOpenCostAllocations,
-  OpenCostAllocation,
+  fetchYesterdayClusterSpend,
+  isClusterCostForbidden,
+  isClusterCostOff,
 } from '../api/OpenCostClient';
 import { formatUsd } from '../api/CostPerAppClient';
 import { SectionError, TABULAR_NUMS } from './costShared';
 
-type Yesterday = { spend: number; efficiency: number | null };
+// What the card can show: yesterday's figures, or why it has none. An empty
+// answer from the backend is not a measured zero, so it is an error.
+type Outcome =
+  | { kind: 'figures'; spend: number; efficiency: number | null }
+  | { kind: 'off' | 'forbidden' | 'error' };
 
-// Yesterday only: the day is complete, so no month is projected from it. An
-// empty answer is not a measured zero, so it returns null.
-export function yesterdayFigures(
-  allocations: Record<string, OpenCostAllocation>,
-): Yesterday | null {
-  const values = Object.values(allocations);
-  if (values.length === 0) return null;
-  const spend = values.reduce((acc, a) => acc + (a.totalCost || 0), 0);
-  const active = values.filter(a => (a.totalCost || 0) > 0);
-  const efficiency =
-    active.length === 0
-      ? null
-      : active.reduce(
-          (acc, a) => acc + (a.totalEfficiency || a.cpuEfficiency || 0) * 100,
-          0,
-        ) / active.length;
-  return { spend, efficiency };
+function failureOf(error: unknown): 'off' | 'forbidden' | 'error' {
+  if (isClusterCostOff(error)) return 'off';
+  if (isClusterCostForbidden(error)) return 'forbidden';
+  return 'error';
 }
 
 export const GlobalClusterCostCard: React.FC = () => {
@@ -43,32 +36,40 @@ export const GlobalClusterCostCard: React.FC = () => {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{
     attempt: number;
-    figures: Yesterday | null;
+    outcome: Outcome;
   } | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    fetchOpenCostAllocations(discoveryApi, fetchApi, 'yesterday', 'namespace')
-      .then(allocations => {
-        if (mounted) {
-          setResult({ attempt, figures: yesterdayFigures(allocations) });
-        }
+    fetchYesterdayClusterSpend(discoveryApi, fetchApi)
+      .then(answer => {
+        if (!mounted) return;
+        const outcome: Outcome =
+          answer.spend === null
+            ? { kind: 'error' }
+            : {
+                kind: 'figures',
+                spend: answer.spend,
+                efficiency: answer.efficiency,
+              };
+        setResult({ attempt, outcome });
       })
-      .catch(() => {
-        if (mounted) setResult({ attempt, figures: null });
+      .catch(error => {
+        if (!mounted) return;
+        setResult({ attempt, outcome: { kind: failureOf(error) } });
       });
     return () => {
       mounted = false;
     };
   }, [discoveryApi, fetchApi, attempt]);
 
-  const current = result?.attempt === attempt ? result : null;
+  const current = result?.attempt === attempt ? result.outcome : null;
   const loading = current === null;
-  const figures = current?.figures ?? null;
+  const figures = current?.kind === 'figures' ? current : null;
   const spendText = figures ? formatUsd(figures.spend) : '—';
   const efficiencyText =
     figures && figures.efficiency !== null
-      ? `${figures.efficiency.toFixed(1)}%`
+      ? `${(figures.efficiency * 100).toFixed(1)}%`
       : '—';
 
   return (
@@ -125,7 +126,21 @@ export const GlobalClusterCostCard: React.FC = () => {
           </div>
         </Box>
 
-        {!loading && figures === null && (
+        {current?.kind === 'off' && (
+          <Box mt={2}>
+            <Typography variant="body2" color="textSecondary">
+              {t('globalCluster.off')}
+            </Typography>
+          </Box>
+        )}
+
+        {current?.kind === 'forbidden' && (
+          <Box mt={2}>
+            <Alert severity="info">{t('globalCluster.needsPermission')}</Alert>
+          </Box>
+        )}
+
+        {current?.kind === 'error' && (
           <Box mt={2}>
             <SectionError
               message={t('globalCluster.error')}

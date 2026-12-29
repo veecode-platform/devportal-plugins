@@ -53,6 +53,9 @@ export const ownerMessages = {
       'The cluster did not report efficiency for this app in the last 7 days.',
     errorFetching: 'Unable to load in-cluster spend: {{error}}',
     fetchErrorFallback: 'Could not load in-cluster spend',
+    off: 'In-cluster spend is off on this portal, because its source is not configured.',
+    needsPermission:
+      'Reading the in-cluster spend of this entity needs the cost read permission, because its cost annotations can point at another app.',
   },
   entityClusterCard: {
     cpuCostHeader: 'CPU Cost (7 days)',
