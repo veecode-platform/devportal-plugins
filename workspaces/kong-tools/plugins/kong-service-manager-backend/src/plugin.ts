@@ -71,6 +71,7 @@ export const kongServiceManagerBackendPlugin = createBackendPlugin({
         const editInCodeEnabled = config.getOptionalBoolean('kong.promotion.editInCode') ?? false;
 
         const router = await createRouter({
+          logger,
           httpAuth,
           permissions,
           kongService,

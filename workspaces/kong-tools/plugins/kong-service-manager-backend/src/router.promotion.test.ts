@@ -100,6 +100,7 @@ function gitlabClientMock(): jest.Mocked<GitlabClient> {
   return {
     resolveRepo: jest.fn(),
     resolveRefSha: jest.fn().mockResolvedValue('base-sha-fixed'),
+    fileExistsOnRef: jest.fn().mockResolvedValue(true),
     materializeChart: jest.fn(),
     pathsExistingOnRef: jest.fn(),
     ensureBranch: jest.fn(),
@@ -109,6 +110,11 @@ function gitlabClientMock(): jest.Mocked<GitlabClient> {
     openMergeRequest: jest.fn(),
     closeMergeRequest: jest.fn(),
   } as unknown as jest.Mocked<GitlabClient>;
+}
+
+/** The state and the decoded `detail` of each write to the promotion record. */
+function recordedDetails(promotionStore: jest.Mocked<PromotionStore>): Array<[string, unknown]> {
+  return promotionStore.transition.mock.calls.map(([, state, extra]) => [state, JSON.parse(extra!.detail!)]);
 }
 
 async function buildApp(deps: {
@@ -299,6 +305,56 @@ describe('promote to code (Task P3)', () => {
 
         const [, , , , existing] = gitlabClient.commitEdits.mock.calls[0];
         expect(existing.has('chart/templates/kongplugin-rate-limiting.yaml')).toBe(true);
+      } finally {
+        await chart.cleanup();
+      }
+    });
+
+    it.each([true, false])(
+      'records whether the repository has catalog-info.yaml at its root (%s) on every write of the record (PDR-029)',
+      async catalogInfoAtRoot => {
+        const kongService = kongServiceMock();
+        kongService.getRouteAssociatedPlugins.mockResolvedValue([routePlugin]);
+        const promotionStore = promotionStoreMock();
+        promotionStore.upsertDraft.mockResolvedValue(draftRow());
+        const gitlabClient = gitlabClientMock();
+        gitlabClient.fileExistsOnRef.mockResolvedValue(catalogInfoAtRoot);
+        gitlabClient.openMergeRequest.mockResolvedValue(mr);
+        const chart = withRealChart(gitlabClient);
+
+        const app = await buildApp({ kongService, promotionStore, gitlabClient });
+        try {
+          const res = await request(app).post(PROMOTE_URL).send({ entityRef: 'component:default/svc' });
+          expect(res.status).toBe(201);
+          expect(gitlabClient.fileExistsOnRef).toHaveBeenCalledWith(repo, 'base-sha-fixed', 'catalog-info.yaml');
+          expect(recordedDetails(promotionStore)).toEqual([
+            ['draft', expect.objectContaining({ catalogInfoAtRoot })],
+            ['mr-open', expect.objectContaining({ catalogInfoAtRoot, iid: mr.iid })],
+          ]);
+        } finally {
+          await chart.cleanup();
+        }
+      },
+    );
+
+    it('opens the merge request when GitLab does not answer about catalog-info.yaml', async () => {
+      const kongService = kongServiceMock();
+      kongService.getRouteAssociatedPlugins.mockResolvedValue([routePlugin]);
+      const promotionStore = promotionStoreMock();
+      promotionStore.upsertDraft.mockResolvedValue(draftRow());
+      const gitlabClient = gitlabClientMock();
+      gitlabClient.fileExistsOnRef.mockRejectedValue(new Error('GitLab request failed with status 500'));
+      gitlabClient.openMergeRequest.mockResolvedValue(mr);
+      const chart = withRealChart(gitlabClient);
+
+      const app = await buildApp({ kongService, promotionStore, gitlabClient });
+      try {
+        const res = await request(app).post(PROMOTE_URL).send({ entityRef: 'component:default/svc' });
+        expect(res.status).toBe(201);
+        expect(recordedDetails(promotionStore)).toEqual([
+          ['draft', expect.objectContaining({ catalogInfoAtRoot: false })],
+          ['mr-open', expect.objectContaining({ catalogInfoAtRoot: false, iid: mr.iid })],
+        ]);
       } finally {
         await chart.cleanup();
       }
@@ -1244,9 +1300,42 @@ describe('delete to code / demote (issue #3)', () => {
         { path: 'chart/values.yaml', op: 'delete-key', keyPath: ['kongPlugins', 'rateLimiting'] },
         { path: 'chart/templates/kongplugin-rate-limiting.yaml', op: 'delete' },
       ]);
+      // The teardown signal is recorded for a delete too (PDR-029).
+      expect(recordedDetails(promotionStore)).toEqual([
+        ['draft', expect.objectContaining({ catalogInfoAtRoot: true })],
+        ['mr-open', expect.objectContaining({ catalogInfoAtRoot: true, iid: mr.iid })],
+      ]);
       // A delete never creates/tags/removes anything in Kong.
       expect(kongService.editRoutePlugin).not.toHaveBeenCalled();
       expect(kongService.removeRoutePlugin).not.toHaveBeenCalled();
+    } finally {
+      await chart.cleanup();
+    }
+  });
+
+  it('opens the merge request when GitLab does not answer about catalog-info.yaml', async () => {
+    const kongService = kongServiceMock();
+    kongService.getRouteAssociatedPlugins.mockResolvedValue([codeOwnedRlPlugin]);
+    kongService.getInstanceDefaultTags.mockReturnValue(['portal-managed']);
+    const promotionStore = promotionStoreMock();
+    promotionStore.getActiveByRoute.mockResolvedValue(undefined);
+    promotionStore.upsertDraft.mockResolvedValue(draftRow({ mode: 'delete' }));
+    const gitlabClient = gitlabClientMock();
+    gitlabClient.fileExistsOnRef.mockRejectedValue(new Error('GitLab request failed with status 500'));
+    gitlabClient.pathsExistingOnRef.mockResolvedValue(
+      new Set(['chart/values.yaml', 'chart/templates/kongplugin-rate-limiting.yaml']),
+    );
+    gitlabClient.openMergeRequest.mockResolvedValue(mr);
+    const chart = withCodeOwnedChart(gitlabClient, rateLimitingAdapter.expectedTemplate().content);
+
+    const app = await buildApp({ kongService, promotionStore, gitlabClient, editInCodeEnabled: true });
+    try {
+      const res = await request(app).post(DEMOTE_URL).send({ entityRef: 'component:default/svc' });
+      expect(res.status).toBe(201);
+      expect(recordedDetails(promotionStore)).toEqual([
+        ['draft', expect.objectContaining({ catalogInfoAtRoot: false })],
+        ['mr-open', expect.objectContaining({ catalogInfoAtRoot: false, iid: mr.iid })],
+      ]);
     } finally {
       await chart.cleanup();
     }

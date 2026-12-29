@@ -916,3 +916,43 @@ fixed later lets the record carry on without a manual end.
 
 Known gap: a closed (unmerged) MR whose route is gone ends `failed` and keeps its
 promotion branch, because the untag that precedes the branch delete cannot run.
+
+## PDR-029: A Missing `catalog-info.yaml` Is a Teardown Only When the File Was There at Promote Time
+
+**Date:** 2026-12-29
+**Status:** Proposed. Awaits the owner's acceptance.
+
+Amendment to PDR-023. That record reads an absent `catalog-info.yaml` at the root of the
+default branch as "the service was unregistered". A repository may never have had the file
+there: a monorepo keeps one per component, and Backstage accepts any file name and location.
+For such a repository the absence says nothing about the service, and the abort removes a live
+plugin, closes the merge request and deletes its branch.
+
+Decision:
+
+- **Promote and demote record the signal's starting point.** Both read whether
+  `catalog-info.yaml` exists at the pinned base commit and store `catalogInfoAtRoot` in the
+  record's `detail`. One extra GitLab read per promotion.
+- **`unregistered` needs `catalogInfoAtRoot: true`.** Only then does the finalizer look for the
+  file. Its absence is then a file that was removed, which is what PDR-023 describes, and the
+  teardown runs as before.
+- **`false`, or no value, is an unknown state, and nothing is removed.** Records opened before
+  this decision have no value.
+- `archived` and `gone` do not change: both are answers about the project itself.
+
+Consequences: a service unregistered while its promotion is open is no longer noticed when the
+repository keeps its catalog file elsewhere, when GitLab did not answer about the file as the
+promotion was opened, or when the record is older than this decision. The
+record stays active, and a person closes the merge request, which ends it as `discarded`, or as
+`failed` when the route is gone too (PDR-028).
+
+Rejected:
+
+- **Keep the old rule for records without the value.** They are the records whose starting point
+  nobody read, so the abort would still act on an unknown state.
+- **Derive the file's path from the entity's `managed-by-location`.** It makes the signal work for
+  more repositories, but the location can be a branch, a glob or another repository. Without the
+  file at the root nothing is removed, which is safe on its own.
+
+Residual risk: a repository that had the file at its root and moves it elsewhere while a promotion
+is open still ends that promotion as a teardown.

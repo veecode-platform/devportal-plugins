@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { isDeepStrictEqual } from 'util';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { HttpAuthService, PermissionsService, UserInfoService } from '@backstage/backend-plugin-api';
+import { HttpAuthService, LoggerService, PermissionsService, UserInfoService } from '@backstage/backend-plugin-api';
 import { ConflictError, InputError, NotAllowedError, NotFoundError, ServiceUnavailableError } from '@backstage/errors';
 import { AuthorizeResult, type BasicPermission } from '@backstage/plugin-permission-common';
 import { z } from 'zod';
@@ -40,6 +40,7 @@ import { GitlabClient, type ResolvedRepo } from './services/GitlabClient';
 import type { PromotionRecordRow, PromotionStore } from './services/promotionStore';
 import { ActivePromotionExistsError } from './services/promotionStore';
 import { encodeMrDetail, decodeMrDetail } from './services/mrDetail';
+import { CATALOG_INFO_PATH } from './services/promotionFinalizer';
 import { EXPERIMENTAL_TAG_PREFIX, KIC_OWNERSHIP_TAG, promotionBranch } from './services/promotionTags';
 
 /**
@@ -91,7 +92,27 @@ function toPromotionDto(row: PromotionRecordRow): PromotionDto {
   };
 }
 
+// When GitLab does not answer, the file is unknown. It counts as absent, so that
+// a missing file never ends the promotion.
+async function readCatalogInfoAtRoot(
+  gitlabClient: GitlabClient,
+  repo: Parameters<GitlabClient['fileExistsOnRef']>[0],
+  baseSha: string,
+  logger?: LoggerService,
+): Promise<boolean> {
+  try {
+    return await gitlabClient.fileExistsOnRef(repo, baseSha, CATALOG_INFO_PATH);
+  } catch (error) {
+    logger?.warn(
+      `GitLab did not say whether ${repo.projectSlug} has ${CATALOG_INFO_PATH} at its root. ` +
+        `This promotion will not notice if the service is unregistered: ${error}`,
+    );
+    return false;
+  }
+}
+
 export async function createRouter({
+  logger,
   httpAuth,
   permissions,
   kongService,
@@ -103,6 +124,7 @@ export async function createRouter({
   helmTimeoutSeconds = 60,
   editInCodeEnabled = false,
 }: {
+  logger?: LoggerService;
   httpAuth: HttpAuthService;
   permissions: PermissionsService;
   kongService: KongServiceManagerService;
@@ -973,6 +995,7 @@ export async function createRouter({
       // landing on the default branch between the two never bases the branch on a
       // tree the render check never verified (TOCTOU).
       const baseSha = await gitlabClient.resolveRefSha(repo, repo.defaultBranch);
+      const catalogInfoAtRoot = await readCatalogInfoAtRoot(gitlabClient, repo, baseSha, logger);
 
       // Persist the repo coordinates on the still-draft record before the MR
       // exists (P4 handoff note 1): a crash between the MR actually being
@@ -980,7 +1003,7 @@ export async function createRouter({
       // `draft` row with no way to find the orphaned MR. `iid` is filled in
       // once the MR is open.
       await promotionStore.transition(promotion.id, 'draft', {
-        detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId }),
+        detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId, catalogInfoAtRoot }),
       });
 
       // Edit-in-code (B1): a code-only promotion targets a plugin whose chart
@@ -1084,7 +1107,7 @@ export async function createRouter({
         // Step 4: record mr-open with mr_ref.
         await promotionStore.transition(promotion.id, 'mr-open', {
           mrRef: mr.webUrl,
-          detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: mr.projectId, iid: mr.iid }),
+          detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: mr.projectId, iid: mr.iid, catalogInfoAtRoot }),
         });
 
         // Step 5: tag the experimental entity — skipped for `code-only`
@@ -1347,8 +1370,9 @@ export async function createRouter({
       const credentials = await httpAuth.credentials(req, { allow: ['user'] });
       const repo = await gitlabClient.resolveRepo(entityRef, credentials);
       const baseSha = await gitlabClient.resolveRefSha(repo, repo.defaultBranch);
+      const catalogInfoAtRoot = await readCatalogInfoAtRoot(gitlabClient, repo, baseSha, logger);
       await promotionStore.transition(promotion.id, 'draft', {
-        detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId }),
+        detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId, catalogInfoAtRoot }),
       });
 
       const edits = adapter.toChartRemoval();
@@ -1425,7 +1449,7 @@ export async function createRouter({
 
         await promotionStore.transition(promotion.id, 'mr-open', {
           mrRef: mr.webUrl,
-          detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: mr.projectId, iid: mr.iid }),
+          detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: mr.projectId, iid: mr.iid, catalogInfoAtRoot }),
         });
 
         res.status(201).json(toPromotionDto({ ...promotion, state: 'mr-open', mr_ref: mr.webUrl }));
