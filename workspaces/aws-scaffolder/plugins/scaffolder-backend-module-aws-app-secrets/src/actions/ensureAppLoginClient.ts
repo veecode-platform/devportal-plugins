@@ -85,7 +85,13 @@ export function createEnsureAppLoginClientAction(deps: AppSecretsDependencies) {
       const login = settings.login;
       if (!login) {
         throw new Error(
-          'appSecrets.login is not configured: set appSecrets.login.userPoolId and appSecrets.login.appUrlPattern to create app login clients',
+          'appSecrets.login is not configured: set appSecrets.login.userPoolId, appSecrets.login.appUrlPattern and appSecrets.login.identityProviders to create app login clients',
+        );
+      }
+      const { identityProviders } = login;
+      if (!identityProviders) {
+        throw new Error(
+          'appSecrets.login.identityProviders is not configured: list the identity providers of the user pool that app login clients sign in through',
         );
       }
       const environment = ctx.input.environment ?? settings.environments[0];
@@ -181,6 +187,7 @@ export function createEnsureAppLoginClientAction(deps: AppSecretsDependencies) {
       const { clientId, missing, values } = await settle(plan, {
         cognito,
         login,
+        identityProviders,
         clientName,
         appUrl,
         randomBytes: deps.randomBytes,
@@ -228,6 +235,7 @@ async function settle(
   context: {
     cognito: CognitoIdentityProviderClient;
     login: LoginSettings;
+    identityProviders: string[];
     clientName: string;
     appUrl: string;
     randomBytes: (size: number) => Buffer;
@@ -243,7 +251,7 @@ async function settle(
       userPoolId: login.userPoolId,
       clientName: context.clientName,
       appUrl: context.appUrl,
-      identityProviders: login.identityProviders,
+      identityProviders: context.identityProviders,
     });
     return {
       clientId: created.clientId,

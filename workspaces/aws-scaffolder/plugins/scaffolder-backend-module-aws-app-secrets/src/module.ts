@@ -6,7 +6,10 @@ import {
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { scaffolderActionsExtensionPoint } from '@backstage/plugin-scaffolder-node';
 import { randomBytes } from 'node:crypto';
-import { createEnsureAppLoginClientAction } from './actions/ensureAppLoginClient';
+import {
+  createEnsureAppLoginClientAction,
+  ENSURE_APP_LOGIN_CLIENT_ACTION_ID,
+} from './actions/ensureAppLoginClient';
 import { registerListAppSecretsAction } from './actions/listAppSecrets';
 import { createRegisterAppSecretAction } from './actions/registerAppSecret';
 import { readAppSecretsConfig } from './config';
@@ -19,6 +22,7 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
     reg.registerInit({
       deps: {
         config: coreServices.rootConfig,
+        logger: coreServices.logger,
         auth: coreServices.auth,
         userInfo: coreServices.userInfo,
         urlReader: coreServices.urlReader,
@@ -27,10 +31,10 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
         actionsRegistry: actionsRegistryServiceRef,
         permissions: coreServices.permissions,
         permissionsRegistry: coreServices.permissionsRegistry,
-        logger: coreServices.logger,
       },
       async init({
         config,
+        logger,
         auth,
         userInfo,
         urlReader,
@@ -39,7 +43,6 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
         actionsRegistry,
         permissions,
         permissionsRegistry,
-        logger,
       }) {
         permissionsRegistry.addPermissions(appSecretsPermissions);
         const deps = {
@@ -51,6 +54,12 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
           now: () => new Date(),
           randomBytes,
         };
+        const { login } = deps.settings;
+        if (login && !login.identityProviders) {
+          logger.warn(
+            `appSecrets.login.identityProviders is not configured: the action ${ENSURE_APP_LOGIN_CLIENT_ACTION_ID} refuses to run`,
+          );
+        }
         scaffolderActions.addActions(
           createRegisterAppSecretAction(deps),
           createEnsureAppLoginClientAction(deps),

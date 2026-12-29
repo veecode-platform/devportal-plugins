@@ -170,6 +170,10 @@ identity providers, and nothing else. The block refuses unknown keys, so a `scop
 backend at start. The cookie secret is 32 random bytes as URL-safe base64, the form oauth2-proxy
 documents and decodes to 32 bytes.
 
+`identityProviders` has no default, because the providers differ from pool to pool. Without it the
+login client action refuses to run and names the key, the backend logs it at start, and the other two
+actions work.
+
 **Consequences:** Changing the recipe is a code change with a test, not a setting. An existing client
 is not checked against the recipe; a client changed by hand keeps its changes.
 

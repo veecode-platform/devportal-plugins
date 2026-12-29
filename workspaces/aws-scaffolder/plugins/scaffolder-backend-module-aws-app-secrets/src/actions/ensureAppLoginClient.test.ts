@@ -687,7 +687,7 @@ describe('aws:cognito:app-login-client:ensure', () => {
       );
 
       expect(error.message).toBe(
-        'appSecrets.login is not configured: set appSecrets.login.userPoolId and appSecrets.login.appUrlPattern to create app login clients',
+        'appSecrets.login is not configured: set appSecrets.login.userPoolId, appSecrets.login.appUrlPattern and appSecrets.login.identityProviders to create app login clients',
       );
       expectNoAwsCall();
     });

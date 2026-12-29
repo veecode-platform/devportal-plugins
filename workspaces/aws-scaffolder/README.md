@@ -95,8 +95,18 @@ environments, default the first). Output: `clientId` (not secret), `created` (wh
 created the client) and `secretNames`. The client secret and the cookie secret are never an input,
 an output, a log line or an error message.
 
-The block `appSecrets.login` turns it on. Without the block the action is registered and refuses to
-run, with a message naming the missing setting.
+The block `appSecrets.login` turns it on. Without the block, or without `identityProviders` in it,
+the action is registered and refuses to run, with a message naming the missing setting. The backend
+log names a missing `identityProviders` at start. The other actions work without either.
+
+```yaml
+appSecrets:
+  login:
+    userPoolId: us-east-1_ExamplePool
+    appUrlPattern: https://{app}.example.test
+    identityProviders:
+      - Google
+```
 
 | Key                 | Meaning                                                                                                                                                                                                                                                                                                           |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,7 +114,7 @@ run, with a message naming the missing setting.
 | `region`            | Region of the pool. Default `appSecrets.region`.                                                                                                                                                                                                                                                                  |
 | `appUrlPattern`     | Where the app is served, such as `https://{app}.example.test`. https only, a bare origin. Must contain `{app}`; may contain `{environment}` and `{namespace}`.                                                                                                                                                    |
 | `clientNamePattern` | Name of the client in the pool. Default `{app}.{environment}`. Must contain both; may contain `{namespace}`. Neighbouring placeholders must be separated by one of `. _ + = , @`, which no name contains: with `{app}-{environment}`, the app `a-b` in `c` and the app `a` in `b-c` would share the name `a-b-c`. |
-| `identityProviders` | Identity providers the client signs in through. Default `["Google"]`.                                                                                                                                                                                                                                             |
+| `identityProviders` | Names of the identity providers the client signs in through, as the user pool has them, such as `Google`. `COGNITO` stands for the users of the pool itself. No default: without it the action refuses to run.                                                                                                    |
 
 The client is always created the same way, and nothing in the configuration changes it: the
 authorization code flow only, the scopes `openid`, `email` and `profile`, read attributes `email`
