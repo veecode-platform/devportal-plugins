@@ -28,6 +28,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import Chip from '@mui/material/Chip';
 import Button from '@mui/material/Button';
+import Alert from '@mui/material/Alert';
 
 import { ExtensionsPlugin } from '@red-hat-developer-hub/backstage-plugin-extensions-common';
 
@@ -144,16 +145,23 @@ export const PluginCard = ({ plugin }: { plugin: ExtensionsPlugin }) => {
   const canWrite = permissions.data?.write === Permission.ALLOW;
   const queryClient = useQueryClient();
   const enableMutation = useEnablePlugin(false);
+  // The message of an install, enable or disable that the backend refused.
+  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     confirmLabel: string;
     onConfirm: () => void;
   } | null>(null);
 
-  const invalidateQueries = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ['pending-changes'] });
-    queryClient.invalidateQueries({ queryKey: ['plugins'] });
-  }, [queryClient]);
+  const invalidateQueries = useCallback(
+    (res?: unknown) => {
+      const message = (res as any)?.error?.message;
+      setActionError(typeof message === 'string' ? message : null);
+      queryClient.invalidateQueries({ queryKey: ['pending-changes'] });
+      queryClient.invalidateQueries({ queryKey: ['plugins'] });
+    },
+    [queryClient],
+  );
 
   const handleInstall = useCallback(
     (e: React.MouseEvent) => {
@@ -328,6 +336,11 @@ export const PluginCard = ({ plugin }: { plugin: ExtensionsPlugin }) => {
           )}
         </Stack>
       </CardActions>
+      {actionError && (
+        <CardContent sx={{ pt: 0 }} onClick={e => e.stopPropagation()}>
+          <Alert severity="error">{actionError}</Alert>
+        </CardContent>
+      )}
       <ConfirmActionDialog
         open={confirmAction !== null}
         title={confirmAction?.title ?? ''}
