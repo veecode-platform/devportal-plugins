@@ -1,6 +1,6 @@
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
 import type { BackstageCredentials } from '@backstage/backend-plugin-api';
-import type { Entity } from '@backstage/catalog-model';
+import { type Entity, stringifyEntityRef } from '@backstage/catalog-model';
 import { ServiceUnavailableError } from '@backstage/errors';
 import { z } from 'zod/v3';
 import { addressesOf } from '../addresses';
@@ -145,6 +145,8 @@ async function openApp(
   const projectWebUrl = verifiedProjectAddress(project, info.web_url);
   const defaultBranch = info.default_branch ?? 'main';
   const { pieces, leftOut } = await appPieces(deps, system, credentials);
+  // One warning per environment and call: a sheet reads several deploys.
+  const unknownEnvironments = new Set<string>();
   const context: FailureContext = {
     gitlab,
     settings: deps.settings,
@@ -152,6 +154,19 @@ async function openApp(
     projectWebUrl,
     pieces: new Set(pieces.map(piece => piece.name)),
     noPieceName: pieces.length === 0 && leftOut > 0,
+    reportUnknownEnvironment(environment) {
+      if (unknownEnvironments.has(environment)) {
+        return;
+      }
+      unknownEnvironments.add(environment);
+      deps.logger.warn(
+        `The deploy job of ${stringifyEntityRef(
+          ref,
+        )} left a result file for the environment "${environment}", which is not in appPublication.environments (${deps.settings.environments.join(
+          ', ',
+        )}). The file is not used, so the deploy is not reported as published. Add the environment to that setting if its deploys count.`,
+      );
+    },
   };
   return {
     system,

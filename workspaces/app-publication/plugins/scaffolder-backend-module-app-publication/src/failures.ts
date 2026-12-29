@@ -48,6 +48,8 @@ export interface FailureContext {
   pieces: ReadonlySet<string>;
   /** True when the app has Components and none of their names is a piece name. */
   noPieceName: boolean;
+  /** Logs an environment a result file names that is not in the settings. */
+  reportUnknownEnvironment(environment: string): void;
 }
 
 /** The request whose pipeline failed: its number, and its GitLab diff, read once when first needed. */
@@ -553,6 +555,12 @@ export async function readDeployStep(
     ctx.settings.maxArtifactBytes,
   );
   const parsed = parseFile(text, SMOKE_RESULT);
+  if (
+    parsed !== undefined &&
+    !ctx.settings.environments.includes(parsed.environment)
+  ) {
+    ctx.reportUnknownEnvironment(parsed.environment);
+  }
   const file =
     parsed !== undefined &&
     smokeIsConsistent(parsed, {

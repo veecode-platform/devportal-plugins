@@ -167,6 +167,9 @@ initiator-maintainer action. The reasons are in [DECISIONS.md](DECISIONS.md) (PD
 - **A Component is a piece of the app only if its name fits.** Its name, without the `<app>-` prefix, must match
   `^[a-z][a-z0-9-]{0,30}$`. The status actions leave out any other Component, and the backend log names it. When none is
   left, the next step says that no Component name fits.
+- **A result file names a configured environment.** `appPublication.environments` lists them, `dev` by default. A deploy
+  whose result file names another environment does not count as published, and the backend log gives that environment and
+  the name of the setting.
 
 ## Configuration
 

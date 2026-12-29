@@ -13,7 +13,7 @@ export interface Config {
     projectPathPrefix: string;
     /**
      * Environments a deploy file may name. A file for any other environment is
-     * treated as unreadable. Default: dev.
+     * treated as unreadable, and the backend log names it. Default: dev.
      * @visibility backend
      */
     environments?: string[];
