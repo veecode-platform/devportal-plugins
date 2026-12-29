@@ -269,7 +269,7 @@ branch. For that commit the tool kept answering `waiting_for_push`, while `get-a
 
 - A published answer carries `addresses`: the System's links of the configured type whose address is http or https, with
   the catalog title. The fixed sentence says to give each address to the person, with its title as a label, and that an
-  empty or missing list means the app has no address of its own. No address is written into the sentence.
+  empty or missing list means the catalog entry lists no address for the app. No address is written into the sentence.
 - A failed deploy with a recognized result file returns the cleaned end of its log, with the cleaning and the
   `failedJobLogLines` limit of every other failed job. Its sentence and its unreadable-log clause are the generic ones.
 - When no merge request holds the commit, the wait tool looks for a pipeline of that commit on the default branch. If one

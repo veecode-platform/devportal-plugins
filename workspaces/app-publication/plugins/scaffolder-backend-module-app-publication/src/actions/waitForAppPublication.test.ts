@@ -1098,6 +1098,10 @@ describe('wait-for-app-publication: the addresses of a published app', () => {
 
     expect(output).toMatchObject({ state: 'published', addresses: [] });
     expectDeclared(w, WAIT, output);
+    expect(output.nextStep).toContain(
+      'the catalog entry lists no address for the app',
+    );
+    expect(output.nextStep).not.toContain('back end');
   });
 });
 
