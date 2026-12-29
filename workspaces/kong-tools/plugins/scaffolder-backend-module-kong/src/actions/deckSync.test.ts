@@ -188,3 +188,53 @@ describe('deck sync input validation', () => {
     expect(execMock).not.toHaveBeenCalled();
   });
 });
+
+describe('deck sync tag', () => {
+  const execMock = exec as unknown as jest.Mock;
+  const setting = 'scaffolder.actions.veecode.kong.deck.defaultSyncTag';
+  const run = async (input: Record<string, string>, defaultSyncTag?: string) => {
+    const ctx = createMockActionContext({ input }) as any;
+    const info = jest.spyOn(ctx.logger, 'info').mockImplementation(() => {});
+    const config = new ConfigReader(
+      defaultSyncTag ? { scaffolder: { actions: { veecode: { kong: { deck: { defaultSyncTag } } } } } } : {},
+    );
+    await createDeckSyncAction({ config }).handler(ctx);
+    return { command: execMock.mock.calls[0][0], logged: info.mock.calls.flat().join('\n') };
+  };
+
+  beforeEach(() => execMock.mockClear());
+
+  it('uses veecode-default without deckTag and without the setting, and logs how to change it', async () => {
+    const { command, logged } = await run({});
+    expect(command).toMatch(/ --select-tag veecode-default$/);
+    expect(logged).toContain(`'veecode-default'`);
+    expect(logged).toContain(setting);
+  });
+
+  it('uses the configured tag when the template gives none', async () => {
+    const { command, logged } = await run({}, 'team-a');
+    expect(command).toMatch(/ --select-tag team-a$/);
+    expect(logged).toContain(`'team-a'`);
+  });
+
+  it('uses the deckTag of the template over the configured tag', async () => {
+    const { command, logged } = await run({ deckTag: 'team-b' }, 'team-a');
+    expect(command).toMatch(/ --select-tag team-b$/);
+    expect(logged).not.toContain(setting);
+  });
+
+  it('selects no tag when deckTag is empty', async () => {
+    const { command } = await run({ deckTag: '' }, 'team-a');
+    expect(command).not.toContain('--select-tag');
+  });
+
+  it('refuses a configured tag with other characters', async () => {
+    await expect(run({}, 'team a')).rejects.toThrow('Invalid tag format');
+    expect(execMock).not.toHaveBeenCalled();
+  });
+
+  it('leaves deckTag unset when the template omits it, so that the setting applies', () => {
+    const schema = createDeckSyncAction({ config: new ConfigReader({}) }).schema?.input as any;
+    expect(schema.properties.deckTag.default).toBeUndefined();
+  });
+});

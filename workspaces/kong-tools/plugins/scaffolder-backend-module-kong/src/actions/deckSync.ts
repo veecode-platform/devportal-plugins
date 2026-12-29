@@ -46,8 +46,9 @@ export function createDeckSyncAction(options: { config: Config }) {
           }).optional().default(''),
         deckTag: z =>
           z.string({
-            description: 'Tag to filter Kong entities (passed to --select-tag)',
-          }).optional().default('veecode-default'),
+            description:
+              'Tag to filter Kong entities (passed to --select-tag). Without it: scaffolder.actions.veecode.kong.deck.defaultSyncTag, then veecode-default. An empty string selects every entity',
+          }).optional(),
       },
       output: {
         syncResult: z =>
@@ -63,7 +64,7 @@ export function createDeckSyncAction(options: { config: Config }) {
         kongInstance,
         kongAddr,
         deckFlags: rawDeckFlags = '',
-        deckTag = 'veecode-default'
+        deckTag: deckTagInput
       } = ctx.input;
 
       ctx.logger.info('Starting Kong deck sync operation');
@@ -101,6 +102,16 @@ export function createDeckSyncAction(options: { config: Config }) {
         throw new Error('kongConfigPath contains forbidden characters (shell metacharacters, wildcards, quotes or spaces)');
       }
       const configPath = resolveSafeChildPath(ctx.workspacePath, join('.', kongConfigPath));
+
+      const deckTag =
+        deckTagInput ??
+        options.config.getOptionalString('scaffolder.actions.veecode.kong.deck.defaultSyncTag') ??
+        'veecode-default';
+      if (deckTagInput === undefined) {
+        ctx.logger.info(
+          `No deckTag given: syncing only the entities tagged '${deckTag}'. The setting scaffolder.actions.veecode.kong.deck.defaultSyncTag changes this tag.`,
+        );
+      }
 
       // Validate deckTag to prevent command injection
       if (deckTag && !/^[a-zA-Z0-9._-]+$/.test(deckTag)) {

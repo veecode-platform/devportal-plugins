@@ -158,7 +158,7 @@ Syncs a Kong declarative configuration file to a Kong Gateway instance using dec
 | `kongInstance` | `string` | ❌ | - | Kong instance ID from `kong.instances` config. Takes priority over `kongAddr` |
 | `kongAddr` | `string` | ❌ | - | Kong Admin API address (e.g., `http://localhost:8001`). If not provided, deck uses environment variables like `DECK_KONG_ADDR` |
 | `deckFlags` | `string` | ❌ | `''` | Additional flags to pass to deck command |
-| `deckTag` | `string` | ❌ | `veecode-default` | Tag to filter Kong entities (passed to `--select-tag`) |
+| `deckTag` | `string` | ❌ | `defaultSyncTag`, then `veecode-default` | Tag to filter Kong entities (passed to `--select-tag`). See [Tag of a sync](#tag-of-a-sync) |
 
 #### Output (Sync Action)
 
@@ -334,6 +334,30 @@ scaffolder:
 
 A list in the configuration replaces the default, so keep the default command in it if your templates use it. The value
 in the template must match an entry exactly.
+
+### Tag of a sync
+
+`veecode:kong:deck:sync` creates, updates and deletes only the Kong entities that have the selected tag. The tag is the
+first of these that is set:
+
+1. The `deckTag` input of the step. An empty string (`deckTag: ''`) selects no tag: the sync then covers the whole
+   gateway, and deletes every entity that is not in the file.
+2. `defaultSyncTag` in `app-config.yaml`:
+
+   ```yaml
+   scaffolder:
+     actions:
+       veecode:
+         kong:
+           deck:
+             defaultSyncTag: example-org
+   ```
+
+3. `veecode-default`.
+
+The task log shows the tag when it does not come from the step.
+
+`veecode:kong:deck:generate` has no default tag. Pass the same `deckTag` to both steps.
 
 ### Environment Variables
 
