@@ -16,6 +16,7 @@ import { ClusterCostSource } from './source';
 
 const BASE = 'http://opencost.example/';
 const DAY = Date.parse('2026-12-27T12:00:00Z');
+const DAY_TTL_MS = 24 * 60 * 60 * 1000;
 
 const BODY = {
   data: [
@@ -45,6 +46,26 @@ function memoryCache() {
     set: jest.fn(async (key: string, value: any): Promise<void> => {
       store.set(key, value);
     }),
+  };
+}
+
+// A cache that ends each entry when its ttl passes, on the clock the test moves.
+function expiringCache(now: () => number) {
+  const store = new Map<string, { value: any; expiresAt: number }>();
+  return {
+    get: jest.fn(async (key: string): Promise<any> => {
+      const entry = store.get(key);
+      return entry && entry.expiresAt > now() ? entry.value : undefined;
+    }),
+    set: jest.fn(
+      async (
+        key: string,
+        value: any,
+        options: { ttl: number },
+      ): Promise<void> => {
+        store.set(key, { value, expiresAt: now() + options.ttl });
+      },
+    ),
   };
 }
 
@@ -254,5 +275,119 @@ describe('ClusterCostSource', () => {
     await source.allocations('yesterday', 'namespace');
 
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes one OpenCost call for concurrent reads of a key that is not cached yet', async () => {
+    let answerNow!: () => void;
+    const held = new Promise<void>(resolve => {
+      answerNow = resolve;
+    });
+    const fetcher = jest.fn(async () => {
+      await held;
+      return answer(200);
+    });
+    const source = sourceWith(fetcher, { cache: memoryCache() });
+
+    const reads = [1, 2, 3].map(() => source.allocations('7d', 'namespace'));
+    answerNow();
+    const [first, ...others] = await Promise.all(reads);
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(others).toEqual([first, first]);
+  });
+
+  it('lets the next read ask OpenCost again after a failed read', async () => {
+    const cache = memoryCache();
+    const fetcher = jest
+      .fn(async () => answer(200))
+      .mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+    const source = sourceWith(fetcher, { cache });
+
+    await expect(source.allocations('7d', 'namespace')).rejects.toBeInstanceOf(
+      CostSourceError,
+    );
+    await expect(source.allocations('7d', 'namespace')).resolves.toEqual({
+      'shared-namespace': {
+        name: 'shared-namespace',
+        cpuCost: 1,
+        ramCost: 1,
+        totalCost: 2,
+        efficiency: null,
+      },
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(cache.set).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one failed read among concurrent reads, and the next read asks again', async () => {
+    const fetcher = jest
+      .fn(async () => answer(200))
+      .mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+    const source = sourceWith(fetcher, { cache: memoryCache() });
+
+    const outcomes = await Promise.allSettled([
+      source.allocations('7d', 'namespace'),
+      source.allocations('7d', 'namespace'),
+    ]);
+
+    expect(outcomes.map(outcome => outcome.status)).toEqual([
+      'rejected',
+      'rejected',
+    ]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await expect(source.allocations('7d', 'namespace')).resolves.toBeDefined();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  describe('timeout and cache lifetime', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('gives an OpenCost read 45 seconds before it gives up', async () => {
+      const timeout = jest.spyOn(AbortSignal, 'timeout');
+
+      await sourceWith(jest.fn(async () => answer(200))).allocations(
+        '7d',
+        'namespace',
+      );
+
+      expect(timeout).toHaveBeenCalledWith(45_000);
+    });
+
+    it('keeps a 7-day read for an hour, so an app published later that day is counted', async () => {
+      let now = Date.parse('2026-12-27T10:00:00Z');
+      const fetcher = jest.fn(async () => answer(200));
+      const source = sourceWith(fetcher, {
+        cache: expiringCache(() => now),
+        now: () => now,
+        cacheTtlMs: DAY_TTL_MS,
+      });
+
+      await source.allocations('7d', 'namespace');
+      now = Date.parse('2026-12-27T10:59:00Z');
+      await source.allocations('7d', 'namespace');
+      expect(fetcher).toHaveBeenCalledTimes(1);
+
+      now = Date.parse('2026-12-27T11:00:01Z');
+      await source.allocations('7d', 'namespace');
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps yesterday for the configured TTL, past the first hour', async () => {
+      let now = Date.parse('2026-12-27T10:00:00Z');
+      const fetcher = jest.fn(async () => answer(200));
+      const source = sourceWith(fetcher, {
+        cache: expiringCache(() => now),
+        now: () => now,
+        cacheTtlMs: DAY_TTL_MS,
+      });
+
+      await source.allocations('yesterday', 'namespace');
+      now = Date.parse('2026-12-27T13:00:00Z');
+      await source.allocations('yesterday', 'namespace');
+
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    });
   });
 });

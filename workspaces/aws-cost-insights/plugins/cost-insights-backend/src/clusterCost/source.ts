@@ -17,7 +17,7 @@ import { utcDay } from '../costPerApp/usageDays';
 import { ClusterAllocation, reduceAllocations } from './allocations';
 
 /** A cluster card waits this long for OpenCost before it shows an error. */
-export const OPENCOST_TIMEOUT_MS = 15_000;
+export const OPENCOST_TIMEOUT_MS = 45_000;
 
 /** The only two windows the cluster cards read. Each has fixed OpenCost options. */
 export type ClusterWindow = 'yesterday' | '7d';
@@ -28,6 +28,10 @@ const ACCUMULATE: Record<ClusterWindow, boolean> = {
   '7d': true,
 };
 
+// The 7-day window includes the day in progress, so its read is kept for an
+// hour. Yesterday is complete and keeps the cache's own TTL.
+const SEVEN_DAY_TTL_MS = 60 * 60 * 1000;
+
 export type ClusterCostSourceOptions = {
   /** Base URL of the OpenCost API, from aws.costInsights.opencost.baseUrl. */
   baseUrl: string | undefined;
@@ -36,7 +40,7 @@ export type ClusterCostSourceOptions = {
   cacheTtlMs: number;
   cacheReadTimeoutMs: number;
   timeoutMs?: number;
-  /** Epoch milliseconds for "now"; a read is kept for the UTC day it was made on. */
+  /** Epoch milliseconds for "now"; a read is keyed by the UTC day it was made on. */
   now?: () => number;
   fetcher?: (url: string, init: { signal: AbortSignal }) => Promise<Response>;
 };
@@ -55,6 +59,10 @@ export class ClusterCostSource {
   private readonly timeoutMs: number;
   private readonly now: () => number;
   private readonly fetcher: NonNullable<ClusterCostSourceOptions['fetcher']>;
+  private readonly inFlight = new Map<
+    string,
+    Promise<Record<string, ClusterAllocation>>
+  >();
 
   constructor(options: ClusterCostSourceOptions) {
     this.baseUrl = options.baseUrl?.replace(/\/$/, '') || undefined;
@@ -70,15 +78,31 @@ export class ClusterCostSource {
 
   /**
    * The reduced rows of one window, by the aggregate OpenCost groups them with.
-   * An empty answer is not cached, so the next read asks again.
+   * Reads of one key that overlap share one call, and a failed read is not
+   * kept. An empty answer is not cached, so the next read asks again.
    */
-  async allocations(
+  allocations(
     window: ClusterWindow,
     aggregate: string,
   ): Promise<Record<string, ClusterAllocation>> {
     const key = `cluster-cost:${window}:${encodeURIComponent(
       aggregate,
     )}:${utcDay(this.now())}`;
+    let read = this.inFlight.get(key);
+    if (!read) {
+      read = this.readOrCached(key, window, aggregate).finally(() => {
+        this.inFlight.delete(key);
+      });
+      this.inFlight.set(key, read);
+    }
+    return read;
+  }
+
+  private async readOrCached(
+    key: string,
+    window: ClusterWindow,
+    aggregate: string,
+  ): Promise<Record<string, ClusterAllocation>> {
     const cached = await this.readCache(key);
     if (isRecord(cached)) {
       return cached as Record<string, ClusterAllocation>;
@@ -86,7 +110,11 @@ export class ClusterCostSource {
 
     const allocations = await this.read(window, aggregate);
     if (Object.keys(allocations).length > 0) {
-      await this.writeCache(key, allocations);
+      await this.writeCache(
+        key,
+        allocations,
+        window === '7d' ? SEVEN_DAY_TTL_MS : this.cacheTtlMs,
+      );
     }
     return allocations;
   }
@@ -160,12 +188,13 @@ export class ClusterCostSource {
   private async writeCache(
     key: string,
     allocations: Record<string, ClusterAllocation>,
+    ttlMs: number,
   ): Promise<void> {
     if (!this.cache) {
       return;
     }
     try {
-      await this.cache.set(key, allocations, { ttl: this.cacheTtlMs });
+      await this.cache.set(key, allocations, { ttl: ttlMs });
     } catch {
       // The next read asks OpenCost again; a cache write must not fail the card.
     }

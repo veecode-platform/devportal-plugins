@@ -17,7 +17,6 @@ import {
   ClusterAllocation,
   entityTarget,
   findAllocation,
-  hasCostAnnotation,
   parseLabelEquality,
   reduceAllocations,
   yesterdaySpend,
@@ -171,23 +170,6 @@ describe('findAllocation', () => {
     expect(
       findAllocation(ROWS, entityTarget(entityWith('aws-ec2-sandbox'))),
     ).toBeNull();
-  });
-});
-
-describe('hasCostAnnotation', () => {
-  it('is true for each annotation that chooses a row, even an empty one', () => {
-    expect(hasCostAnnotation(entityWith('app-a', { [NAMESPACE]: 'x' }))).toBe(
-      true,
-    );
-    expect(hasCostAnnotation(entityWith('app-a', { [ID]: '' }))).toBe(true);
-    expect(hasCostAnnotation(entityWith('app-a', { [SELECTOR]: 'a=b' }))).toBe(
-      true,
-    );
-  });
-
-  it('is false for an entity without those annotations', () => {
-    expect(hasCostAnnotation(entityWith('app-a', { other: 'x' }))).toBe(false);
-    expect(hasCostAnnotation(entityWith('app-a'))).toBe(false);
   });
 });
 

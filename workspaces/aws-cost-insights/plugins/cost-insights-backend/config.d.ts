@@ -2,7 +2,10 @@ export interface Config {
   aws?: {
     /** Cost insights settings; the per-app cost keys are declared here. */
     costInsights?: {
-      /** OpenCost, read by the backend for cluster cost per app. */
+      /**
+       * OpenCost, read by the backend for cluster cost per app. Its baseUrl also
+       * feeds the two cluster cost cards, which show as turned off without it.
+       */
       opencost?: {
         /**
          * Base URL of the OpenCost API, reachable from the backend.

@@ -17,16 +17,6 @@ export const SELECTOR_ANNOTATION = 'backstage.io/kubernetes-label-selector';
 export const NAMESPACE_ANNOTATION = 'backstage.io/kubernetes-namespace';
 export const ID_ANNOTATION = 'backstage.io/kubernetes-id';
 
-/**
- * The annotations that choose which OpenCost row an entity reads. The owner of
- * an entity can edit them, so an owner's read never depends on them.
- */
-export const COST_ANNOTATIONS: readonly string[] = [
-  SELECTOR_ANNOTATION,
-  NAMESPACE_ANNOTATION,
-  ID_ANNOTATION,
-];
-
 // Exactly one `key=value` or `key==value`. Inequality, set-based and multi-term
 // selectors do not match, so they keep the namespace rules.
 const SINGLE_EQUALITY =
@@ -76,14 +66,6 @@ export function entityTarget(entity: Entity): CostTarget {
     entity.metadata.name,
   ].filter((candidate): candidate is string => Boolean(candidate));
   return { kind: 'namespace', candidates };
-}
-
-/** True when the entity carries any annotation that chooses its OpenCost row, even an empty one. */
-export function hasCostAnnotation(entity: Entity): boolean {
-  const annotations = entity.metadata.annotations ?? {};
-  return COST_ANNOTATIONS.some(name =>
-    Object.prototype.hasOwnProperty.call(annotations, name),
-  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

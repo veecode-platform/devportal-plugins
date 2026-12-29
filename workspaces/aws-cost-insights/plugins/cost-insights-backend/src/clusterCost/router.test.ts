@@ -17,16 +17,11 @@ import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { Entity } from '@backstage/catalog-model';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { CostPerAppAccess, setCostPerAppAccess } from '../costPerApp/router';
-import {
-  clusterEntityRouteRef,
-  createClusterCostRouter,
-  OPENCOST_NOT_CONFIGURED,
-} from './router';
+import { createClusterCostRouter, OPENCOST_NOT_CONFIGURED } from './router';
 import { ClusterCostSource } from './source';
 
 const SELECTOR = 'backstage.io/kubernetes-label-selector';
 const NAMESPACE = 'backstage.io/kubernetes-namespace';
-const ID = 'backstage.io/kubernetes-id';
 
 const OPENCOST = 'http://opencost.example';
 const ROWS = {
@@ -66,7 +61,6 @@ const CATALOG: Entity[] = [
   }),
   // An annotation pointed at another app's namespace.
   entity('Component', 'pointed', { [NAMESPACE]: 'app-b' }),
-  entity('System', 'empty-id', { [ID]: '' }),
   entity('Component', 'plain'),
 ];
 
@@ -270,41 +264,16 @@ describe('GET /v1/cluster-cost/entity/:namespace/:kind/:name', () => {
     expect(response.body.allocation.name).toBe('app-b');
   });
 
-  it('reads only the owner’s own row, named after the app, when the owner has no cost annotation', async () => {
+  it('refuses an owner without the cost read permission, and asks OpenCost nothing', async () => {
     const fetcher = openCost();
 
     const response = await request(
       appWith({ access: 'owner', source: sourceWith(fetcher) }),
     ).get('/v1/cluster-cost/entity/default/system/app-a');
 
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({
-      window: '7d',
-      allocation: expect.objectContaining({ name: 'app-a', totalCost: 4 }),
-    });
-    expect(JSON.stringify(response.body)).not.toContain('app-b');
-    expect(fetcher.mock.calls[0][0]).toBe(
-      `${OPENCOST}/allocation/compute?window=7d&aggregate=namespace&accumulate=true`,
-    );
+    expect(response.status).toBe(403);
+    expect(fetcher).not.toHaveBeenCalled();
   });
-
-  it.each([
-    ['a namespace annotation pointed at another app', 'pointed', 'component'],
-    ['a selector annotation', 'sample-app', 'component'],
-    ['an empty id annotation', 'empty-id', 'system'],
-  ])(
-    'refuses an owner whose entity has %s, and asks OpenCost nothing',
-    async (_case, name, kind) => {
-      const fetcher = openCost();
-
-      const response = await request(
-        appWith({ access: 'owner', source: sourceWith(fetcher) }),
-      ).get(`/v1/cluster-cost/entity/default/${kind}/${name}`);
-
-      expect(response.status).toBe(403);
-      expect(fetcher).not.toHaveBeenCalled();
-    },
-  );
 
   it('answers no allocation when OpenCost has no row for the entity', async () => {
     const response = await request(
@@ -377,35 +346,5 @@ describe('GET /v1/cluster-cost/entity/:namespace/:kind/:name', () => {
 
     expect(response.status).toBe(400);
     expect(fetcher).not.toHaveBeenCalled();
-  });
-});
-
-describe('clusterEntityRouteRef', () => {
-  it('reads the entity of a cluster entity path below the mount', () => {
-    expect(
-      clusterEntityRouteRef('/cluster-cost/entity/default/Component/app-a/'),
-    ).toEqual({ namespace: 'default', kind: 'Component', name: 'app-a' });
-  });
-
-  it('decodes the names and refuses those the catalog would not accept', () => {
-    expect(
-      clusterEntityRouteRef('/cluster-cost/entity/default/component/a%20b'),
-    ).toBeUndefined();
-    expect(
-      clusterEntityRouteRef('/cluster-cost/entity/default/component/a%2Fb'),
-    ).toBeUndefined();
-    expect(
-      clusterEntityRouteRef('/cluster-cost/entity/default/component/%E0%A4%A'),
-    ).toBeUndefined();
-  });
-
-  it('is undefined for any other path', () => {
-    expect(clusterEntityRouteRef('/cluster-cost/yesterday')).toBeUndefined();
-    expect(
-      clusterEntityRouteRef('/cluster-cost/entity/default/component'),
-    ).toBeUndefined();
-    expect(
-      clusterEntityRouteRef('/cost-per-app/entity/default/component/app-a'),
-    ).toBeUndefined();
   });
 });

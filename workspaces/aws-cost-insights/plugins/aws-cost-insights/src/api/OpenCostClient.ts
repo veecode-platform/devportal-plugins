@@ -1,5 +1,6 @@
 import { CompoundEntityRef } from '@backstage/catalog-model';
 import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
+import { errorMessageOf } from './errorMessage';
 
 // The cluster cards read through this plugin's backend, which asks OpenCost
 // itself and returns only the figures a card shows. The browser sends an entity
@@ -66,12 +67,12 @@ async function getJson<T>(
 
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as {
-      error?: string;
+      error?: unknown;
       code?: string;
     };
     throw new ClusterCostError(
       response.status,
-      body.error ?? response.statusText,
+      errorMessageOf(body.error, response.statusText),
       body.code,
     );
   }

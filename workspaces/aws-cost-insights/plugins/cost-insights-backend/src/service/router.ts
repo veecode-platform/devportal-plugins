@@ -36,10 +36,7 @@ import {
   ownerRouteEntityRef,
   setCostPerAppAccess,
 } from '../costPerApp/router';
-import {
-  clusterEntityRouteRef,
-  createClusterCostRouter,
-} from '../clusterCost/router';
+import { createClusterCostRouter } from '../clusterCost/router';
 import { ClusterCostSource } from '../clusterCost/source';
 import { CostInsightsAwsConfig } from '../config';
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
@@ -127,11 +124,10 @@ export async function createRouter(
   // '/v1' also structurally excludes /health, which stays unauthenticated.
   //
   // Without the permission, a user may still read the owner route of an app
-  // System they own, and the entity's cluster cost route, which then answers
-  // only for an entity without cost annotations. Every other /v1 route,
-  // including the admin table and the tag-filtered /v1/entity route, stays
-  // behind the permission: an owner can edit the tags and annotations in
-  // their own catalog-info.
+  // System they own. Every other /v1 route, including the admin table, the
+  // cluster cost routes and the tag-filtered /v1/entity route, stays behind
+  // the permission: an owner can edit the tags and annotations in their own
+  // catalog-info.
   async function authorizeV1(
     request: express.Request,
   ): Promise<CostPerAppAccess> {
@@ -144,8 +140,7 @@ export async function createRouter(
       return 'full';
     }
 
-    const entityRef =
-      ownerRouteEntityRef(request.path) ?? clusterEntityRouteRef(request.path);
+    const entityRef = ownerRouteEntityRef(request.path);
     if (
       entityRef &&
       isAppSystem(entityRef) &&
@@ -175,9 +170,9 @@ export async function createRouter(
     router.use((req, res, next) => {
       // The cost per app reads days the hourly task keeps adding, so a cached
       // answer would hide them; its source caches the Cost Explorer bill instead.
-      // The cluster reads change with the UTC day, and their source keeps each
-      // day's read itself. Express matches routes without regard to case, so the
-      // check does too.
+      // The cluster reads are kept by their own source: yesterday for the UTC
+      // day, the 7-day read for an hour. Express matches routes without regard
+      // to case, so the check does too.
       const path = req.path.toLowerCase();
       if (
         path.startsWith('/v1/cost-per-app') ||

@@ -78,8 +78,48 @@ describe('fetchYesterdayClusterSpend', () => {
     ).catch(e => e);
 
     expect(error.status).toBe(502);
+    expect(error.message).toBe('status');
     expect(isClusterCostOff(error)).toBe(false);
     expect(isClusterCostForbidden(error)).toBe(false);
+  });
+
+  it('reads the whole sentence of an error the Backstage error middleware sends as an object', async () => {
+    const { discoveryApi, fetchApi } = clients({
+      ok: false,
+      status: 500,
+      body: {
+        error: { name: 'Error', message: 'the cluster cost could not be read' },
+        request: { method: 'GET', url: '/v1/cluster-cost/yesterday' },
+        response: { statusCode: 500 },
+      },
+    });
+
+    const error = await fetchYesterdayClusterSpend(
+      discoveryApi,
+      fetchApi,
+    ).catch(e => e);
+
+    expect(error.message).toBe('the cluster cost could not be read');
+  });
+
+  it('falls back to the status text for the middleware answer to a refused read, which has no message', async () => {
+    const { discoveryApi, fetchApi } = clients({
+      ok: false,
+      status: 403,
+      body: {
+        error: { name: 'NotAllowedError', message: '' },
+        request: { method: 'GET', url: '/v1/cluster-cost/yesterday' },
+        response: { statusCode: 403 },
+      },
+    });
+
+    const error = await fetchYesterdayClusterSpend(
+      discoveryApi,
+      fetchApi,
+    ).catch(e => e);
+
+    expect(error.message).toBe('status');
+    expect(isClusterCostForbidden(error)).toBe(true);
   });
 });
 

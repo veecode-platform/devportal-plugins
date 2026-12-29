@@ -78,17 +78,6 @@ const CATALOG: Entity[] = [
   ownedBy('API', 'default', 'group:default/team-a'),
   ownedBy('System', 'other-ns', 'group:default/team-a'),
   ownedBy('Component', 'default', 'group:default/team-b'),
-  // team-a's own System, with a namespace annotation that names another app.
-  {
-    apiVersion: 'backstage.io/v1alpha1',
-    kind: 'System',
-    metadata: {
-      name: 'app-c',
-      namespace: 'default',
-      annotations: { 'backstage.io/kubernetes-namespace': 'app-b' },
-    },
-    relations: [{ type: RELATION_OWNED_BY, targetRef: 'group:default/team-a' }],
-  },
 ];
 
 const OWNER_ROUTE = '/v1/cost-per-app/entity/default/system/app-a';
@@ -646,14 +635,14 @@ describe('createRouter', () => {
     it.each([
       ['the cost read permission is denied', '/v1/cluster-cost/yesterday'],
       [
-        'the caller is a non-owner of the entity',
+        'the owner of the app System lacks the cost read permission',
         '/v1/cluster-cost/entity/default/system/app-a',
       ],
     ])('returns 403 when %s', async (_case, path) => {
       const fetch = openCost();
       const app = await buildApp({
         permissions: denied(),
-        userInfo: NOT_OWNER,
+        userInfo: OWNER,
         opencostBaseUrl: OPENCOST,
       });
 
@@ -683,70 +672,6 @@ describe('createRouter', () => {
         `${OPENCOST}/allocation/compute?window=yesterday&aggregate=namespace`,
         expect.anything(),
       );
-    });
-
-    it('lets an owner of an app System without a cost annotation read the row named after the app', async () => {
-      const fetch = openCost();
-      const app = await buildApp({
-        permissions: denied(),
-        userInfo: OWNER,
-        opencostBaseUrl: OPENCOST,
-      });
-
-      const response = await request(app).get(
-        '/v1/cluster-cost/entity/default/system/app-a',
-      );
-
-      expect(response.status).toEqual(200);
-      expect(response.body.allocation).toMatchObject({
-        name: 'app-a',
-        totalCost: 2,
-      });
-      expect(JSON.stringify(response.body)).not.toContain('app-b');
-      expect(fetch).toHaveBeenCalledWith(
-        `${OPENCOST}/allocation/compute?window=7d&aggregate=namespace&accumulate=true`,
-        expect.anything(),
-      );
-    });
-
-    it('refuses an owner whose System has a cost annotation pointed at another app', async () => {
-      const fetch = openCost();
-      const app = await buildApp({
-        permissions: denied(),
-        userInfo: OWNER,
-        opencostBaseUrl: OPENCOST,
-      });
-
-      const response = await request(app).get(
-        '/v1/cluster-cost/entity/default/system/app-c',
-      );
-
-      expect(response.status).toEqual(403);
-      expect(fetch).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      [
-        'an owner of an API with the app name',
-        '/v1/cluster-cost/entity/default/api/app-a',
-      ],
-      [
-        'an owner of a System in another namespace',
-        '/v1/cluster-cost/entity/other-ns/system/app-a',
-      ],
-      ['the owner for the whole-cluster route', '/v1/cluster-cost/yesterday'],
-    ])('returns 403 to %s without the permission', async (_case, path) => {
-      const fetch = openCost();
-      const app = await buildApp({
-        permissions: denied(),
-        userInfo: OWNER,
-        opencostBaseUrl: OPENCOST,
-      });
-
-      const response = await request(app).get(path);
-
-      expect(response.status).toEqual(403);
-      expect(fetch).not.toHaveBeenCalled();
     });
 
     it('returns 403 to a service caller without the permission', async () => {

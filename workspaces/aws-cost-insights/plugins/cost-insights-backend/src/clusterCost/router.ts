@@ -14,16 +14,13 @@
 import express from 'express';
 import Router from 'express-promise-router';
 import { HttpAuthService } from '@backstage/backend-plugin-api';
-import { CompoundEntityRef } from '@backstage/catalog-model';
 import { CatalogService } from '@backstage/plugin-catalog-node';
 import { costPerAppAccessOf, CostSourceError } from '../costPerApp/router';
 import {
   aggregateOf,
   ClusterAllocation,
-  CostTarget,
   entityTarget,
   findAllocation,
-  hasCostAnnotation,
   yesterdaySpend,
 } from './allocations';
 import { ClusterCostSource } from './source';
@@ -33,33 +30,6 @@ export const OPENCOST_NOT_CONFIGURED = 'opencost-not-configured';
 
 // Entity names as the catalog accepts them, checked before they reach a lookup.
 const NAME = /^[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$/;
-
-const ENTITY_PATH = /^\/cluster-cost\/entity\/([^/]+)\/([^/]+)\/([^/]+)\/?$/i;
-
-/**
- * The entity named by a cluster entity route, as the /v1 gate sees its path
- * below the mount. Undefined for any other path, and for names the catalog
- * would not accept, so such a request gets the same answer as a non-owner.
- */
-export function clusterEntityRouteRef(
-  path: string,
-): CompoundEntityRef | undefined {
-  const match = ENTITY_PATH.exec(path);
-  if (!match) {
-    return undefined;
-  }
-  let parts: string[];
-  try {
-    parts = match.slice(1).map(decodeURIComponent);
-  } catch {
-    return undefined;
-  }
-  const [namespace, kind, name] = parts;
-  if (![namespace, kind, name].every(part => NAME.test(part))) {
-    return undefined;
-  }
-  return { namespace, kind, name };
-}
 
 function notConfigured(response: express.Response): void {
   response.status(503).json({
@@ -88,10 +58,8 @@ async function readOrReport(
 }
 
 /**
- * The cluster cost routes behind the cost read permission. The whole-cluster
- * figures need the permission. An entity's figure needs it too, unless the
- * caller is the owner of an app System and the entity carries no cost
- * annotation: then the server reads the row named after the app alone.
+ * The cluster cost routes. Both answer only to a caller with the cost read
+ * permission.
  */
 export function createClusterCostRouter(options: {
   source: ClusterCostSource;
@@ -126,6 +94,12 @@ export function createClusterCostRouter(options: {
   router.get(
     '/v1/cluster-cost/entity/:namespace/:kind/:name',
     async (request, response) => {
+      if (costPerAppAccessOf(response) !== 'full') {
+        response
+          .status(403)
+          .json({ error: 'the cost read permission is needed' });
+        return;
+      }
       const { namespace, kind, name } = request.params;
       if (![namespace, kind, name].every(part => NAME.test(part))) {
         response
@@ -147,21 +121,7 @@ export function createClusterCostRouter(options: {
         return;
       }
 
-      let target: CostTarget;
-      if (costPerAppAccessOf(response) === 'full') {
-        target = entityTarget(entity);
-      } else if (hasCostAnnotation(entity)) {
-        // The owner may point an annotation at another app, so the row it
-        // names is not theirs to read.
-        response.status(403).json({
-          error:
-            'the cost read permission is needed: this entity has cost annotations',
-        });
-        return;
-      } else {
-        target = { kind: 'namespace', candidates: [entity.metadata.name] };
-      }
-
+      const target = entityTarget(entity);
       const allocations = await readOrReport(
         () => source.allocations('7d', aggregateOf(target)),
         response,
