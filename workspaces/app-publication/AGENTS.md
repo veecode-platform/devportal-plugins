@@ -41,5 +41,5 @@ that order: run proofs 1 and 2 before publishing, and state it in the overlay PR
 ## Pull requests and changesets
 
 Follow [Pull requests](../../CONTRIBUTING.md#pull-requests). The product package is private and ships through the
-export overlay, so this workspace adds no changeset until it is published. Record workspace-only decisions in
-`DECISIONS.md`.
+export overlay, which sets its version. A change still carries a changeset, because it holds the upgrade note. Record
+workspace-only decisions in `DECISIONS.md`.
