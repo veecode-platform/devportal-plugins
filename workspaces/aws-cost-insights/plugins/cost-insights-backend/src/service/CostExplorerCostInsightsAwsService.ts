@@ -16,10 +16,12 @@ import {
   Dimension,
   Expression,
   GetCostAndUsageCommand,
+  GetCostAndUsageCommandOutput,
   GetDimensionValuesCommand,
   Granularity,
   GroupDefinition,
   GroupDefinitionType,
+  ResultByTime,
 } from '@aws-sdk/client-cost-explorer';
 import {
   COST_INSIGHTS_AWS_ACCOUNT_ID_ANNOTATION,
@@ -481,23 +483,31 @@ export class CostExplorerCostInsightsAwsService
     startDate: Date,
     endDate: Date,
   ): Promise<Cost[]> {
-    const response = await this.costExplorerClient.send(
-      new GetCostAndUsageCommand({
-        TimePeriod: {
-          Start: this.formatDate(endDate),
-          End: this.formatDate(startDate),
-        },
-        Granularity: granularity,
-        Metrics: [costMetric],
-        Filter: filter,
-        GroupBy: groupBy,
-      }),
-    );
+    const results: ResultByTime[] = [];
+    let nextPageToken: string | undefined;
+    do {
+      const response: GetCostAndUsageCommandOutput =
+        await this.costExplorerClient.send(
+          new GetCostAndUsageCommand({
+            NextPageToken: nextPageToken,
+            TimePeriod: {
+              Start: this.formatDate(endDate),
+              End: this.formatDate(startDate),
+            },
+            Granularity: granularity,
+            Metrics: [costMetric],
+            Filter: filter,
+            GroupBy: groupBy,
+          }),
+        );
+      results.push(...response.ResultsByTime!);
+      nextPageToken = response.NextPageToken;
+    } while (nextPageToken);
 
     const aggregations: Record<string, DateAggregation[]> = {};
 
-    for (let i = 0; i < response.ResultsByTime!.length; i++) {
-      const result = response.ResultsByTime![i];
+    for (let i = 0; i < results.length; i++) {
+      const result = results[i];
       const resultDate = result.TimePeriod!.Start!;
 
       for (let j = 0; j < result.Groups!.length; j++) {

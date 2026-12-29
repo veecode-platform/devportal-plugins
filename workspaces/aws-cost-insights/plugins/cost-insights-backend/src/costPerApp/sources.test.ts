@@ -709,6 +709,215 @@ describe('createCostPerAppSource', () => {
   });
 });
 
+describe('the cluster in the report', () => {
+  const clusterBill = {
+    ResultsByTime: [
+      {
+        Groups: [
+          billGroup('Amazon Elastic Compute Cloud - Compute', 'BoxUsage', '60'),
+          billGroup('EC2 - Other', 'EBS:VolumeUsage', '9'),
+          billGroup(
+            'Amazon Elastic Container Service for Kubernetes',
+            'ClusterUsage',
+            '30',
+          ),
+          billGroup('Amazon Elastic Kubernetes Service', 'ClusterUsage', '1'),
+        ],
+      },
+    ],
+  };
+
+  it('takes its cost from the bill and its use from the measured days', async () => {
+    const withIdle = {
+      ...DAY_COST,
+      'app-a-dev/app-a': 2,
+      'app-b-dev/app-b': 4,
+      __idle__: 0,
+    };
+    const report = await createCostPerAppSource(
+      depsWith(jest.fn().mockResolvedValue(clusterBill)),
+      memoryUsageStore(fullMonth(() => ({ openCostWithIdle: withIdle }))),
+    ).getReport(MONTH);
+
+    expect(report.cluster.machines).toBe(toMicros(60));
+    expect(report.cluster.controlPlane).toBe(toMicros(31));
+    // A day's capacity is 7 dollars: apps 3, platform 0.75, unlabelled 0.25,
+    // and the 3 left are idle.
+    const { usage } = report.cluster;
+    expect(usage?.apps).toBeCloseTo(3 / 7);
+    expect(usage?.platform).toBeCloseTo(0.75 / 7);
+    expect(usage?.other).toBeCloseTo(0.25 / 7);
+    expect(usage?.idle).toBeCloseTo(3 / 7);
+    expect(usage?.platformNamespaces.map(entry => entry.namespace)).toEqual([
+      'observability',
+      'keda',
+    ]);
+    expect(usage?.platformNamespaces[0].share).toBeCloseTo(0.5 / 7);
+  });
+
+  it('keeps the cost and has no use when no day is measured', async () => {
+    const report = await createCostPerAppSource(
+      depsWith(jest.fn().mockResolvedValue(clusterBill)),
+      memoryUsageStore(),
+    ).getReport(MONTH);
+
+    expect(report.cluster).toEqual({
+      machines: toMicros(60),
+      controlPlane: toMicros(31),
+      usage: null,
+    });
+  });
+});
+
+describe('getBill', () => {
+  const dailyPage = (days: Record<string, Record<string, string>>) => ({
+    ResultsByTime: Object.entries(days).map(([date, services]) => ({
+      TimePeriod: { Start: date },
+      Groups: Object.entries(services).map(([service, amount]) => ({
+        Keys: [service],
+        Metrics: { UnblendedCost: { Amount: amount } },
+      })),
+    })),
+  });
+  const PERIOD = { from: '2026-10-01', to: '2026-11-01' };
+
+  it('reads every page by day and service, joins a day split between pages, and leaves out a day with no charge', async () => {
+    const send = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ...dailyPage({ '2026-10-02': { Tax: '1' } }),
+        NextPageToken: 'next',
+      })
+      .mockResolvedValueOnce(
+        dailyPage({
+          '2026-10-01': { Tax: '3' },
+          '2026-10-02': { 'Amazon EC2': '2' },
+          '2026-10-03': {},
+        }),
+      );
+
+    const days = await createCostPerAppSource(
+      depsWith(send, { linkedAccountId: '222222222222' }),
+      memoryUsageStore(),
+    ).getBill(PERIOD);
+
+    expect(days).toEqual([
+      {
+        date: '2026-10-01',
+        services: [{ service: 'Tax', amount: toMicros(3) }],
+      },
+      {
+        date: '2026-10-02',
+        services: [
+          { service: 'Tax', amount: toMicros(1) },
+          { service: 'Amazon EC2', amount: toMicros(2) },
+        ],
+      },
+    ]);
+    expect(send.mock.calls.map(([command]) => command.input)).toEqual([
+      expect.objectContaining({
+        NextPageToken: undefined,
+        Granularity: 'DAILY',
+        TimePeriod: { Start: '2026-10-01', End: '2026-11-01' },
+        Filter: {
+          Dimensions: { Key: 'LINKED_ACCOUNT', Values: ['222222222222'] },
+        },
+      }),
+      expect.objectContaining({ NextPageToken: 'next' }),
+    ]);
+  });
+
+  it('asks Cost Explorer once for a period it has in the cache', async () => {
+    const send = jest
+      .fn()
+      .mockResolvedValue(dailyPage({ '2026-10-01': { Tax: '3' } }));
+    const source = createCostPerAppSource(
+      {
+        ...depsWith(send),
+        billCache: billCacheWith(memoryCache(new Map())),
+      },
+      memoryUsageStore(),
+    );
+
+    const first = await source.getBill(PERIOD);
+    const second = await source.getBill(PERIOD);
+    await source.getBill({ from: '2026-10-01', to: '2026-10-15' });
+
+    expect(second).toEqual(first);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the lines and the days of the open month together, so the report and the days agree', async () => {
+    let total = 100;
+    const send = jest.fn(async command => {
+      const amount = String(total);
+      return command.input.Granularity === 'DAILY'
+        ? dailyPage({ '2026-11-01': { 'Amazon EC2': amount } })
+        : {
+            ResultsByTime: [
+              { Groups: [billGroup('Amazon EC2', 'BoxUsage', amount)] },
+            ],
+          };
+    });
+    const source = createCostPerAppSource(
+      {
+        ...depsWith(send as unknown as jest.Mock, {}, NOVEMBER_10_MORNING),
+        billCache: billCacheWith(memoryCache(new Map())),
+      },
+      memoryUsageStore(),
+    );
+
+    const report = await source.getReport(MONTH);
+    // The bill grows between the two requests of the page.
+    total = 130;
+    const days = await source.getBill({ from: '2026-11-01', to: '2026-12-01' });
+
+    expect(report.bill).toBe(toMicros(100));
+    expect(days).toEqual([
+      {
+        date: '2026-11-01',
+        services: [{ service: 'Amazon EC2', amount: toMicros(100) }],
+      },
+    ]);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the report of the open month when only the days cannot be read', async () => {
+    const send = jest.fn(async command => {
+      if (command.input.Granularity === 'DAILY') {
+        throw new Error('throttled');
+      }
+      return {
+        ResultsByTime: [
+          { Groups: [billGroup('Amazon EC2', 'BoxUsage', '100')] },
+        ],
+      };
+    });
+    const source = createCostPerAppSource(
+      depsWith(send as unknown as jest.Mock, {}, NOVEMBER_10_MORNING),
+      memoryUsageStore(),
+    );
+
+    const report = await source.getReport(MONTH);
+
+    expect(report.bill).toBe(toMicros(100));
+    await expect(
+      source.getBill({ from: '2026-11-01', to: '2026-12-01' }),
+    ).rejects.toMatchObject({ source: 'aws-bill' });
+  });
+
+  it('names the bill as the source that failed', async () => {
+    const source = createCostPerAppSource(
+      depsWith(jest.fn().mockRejectedValue(new Error('throttled'))),
+      memoryUsageStore(),
+    );
+
+    await expect(source.getBill(PERIOD)).rejects.toMatchObject({
+      source: 'aws-bill',
+    });
+  });
+});
+
 describe('databaseLoadQuery', () => {
   it.each([
     [

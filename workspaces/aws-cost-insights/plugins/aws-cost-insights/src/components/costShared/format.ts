@@ -1,3 +1,22 @@
+export function formatUsd(value: number, locale: string): string {
+  // Half a cent below zero would print as minus zero.
+  const cents = Math.round(value * 100) / 100 || 0;
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'USD',
+  }).format(cents);
+}
+
+// A share too small to print is not zero.
+export function formatShare(share: number, locale: string): string {
+  const format = (value: number) =>
+    new Intl.NumberFormat(locale, {
+      style: 'percent',
+      maximumFractionDigits: 1,
+    }).format(value);
+  return share > 0 && share < 0.001 ? `<${format(0.001)}` : format(share);
+}
+
 // Month keys are YYYY-MM in UTC, as the cost-per-app API uses them.
 export function formatMonth(month: string, locale: string): string {
   const label = new Intl.DateTimeFormat(locale, {
@@ -14,6 +33,24 @@ export function formatMonthShort(month: string, locale: string): string {
     month: 'short',
     timeZone: 'UTC',
   }).format(new Date(`${month}-01T00:00:00Z`));
+}
+
+/** The month inside a sentence, in the locale's own casing. */
+export function monthPhrase(month: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${month}-01T00:00:00Z`));
+}
+
+/** The day under a chart, such as "Nov 5". */
+export function formatDayShort(day: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
 }
 
 // Day keys are YYYY-MM-DD. A value that is not a date is shown as it came.

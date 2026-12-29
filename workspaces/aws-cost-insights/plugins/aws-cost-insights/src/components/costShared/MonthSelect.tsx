@@ -3,6 +3,7 @@ import { FormControl, InputLabel, MenuItem, Select } from '@material-ui/core';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';
 import { isOpenMonth } from '../../api/CostPerAppClient';
+import { CONTROL_WIDTH } from './CostGrid';
 import { formatMonth } from './format';
 
 export const MonthSelect: FC<{
@@ -15,7 +16,11 @@ export const MonthSelect: FC<{
   const { t } = useTranslationRef(costInsightsTranslationRef);
   const locale = t('costShared.locale');
   return (
-    <FormControl variant="outlined" size="small" style={{ minWidth: 200 }}>
+    <FormControl
+      variant="outlined"
+      size="small"
+      style={{ width: CONTROL_WIDTH }}
+    >
       <InputLabel id={`${id}-label`}>{t('costShared.monthLabel')}</InputLabel>
       <Select
         labelId={`${id}-label`}

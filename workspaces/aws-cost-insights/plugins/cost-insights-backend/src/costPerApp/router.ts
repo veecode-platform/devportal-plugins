@@ -19,6 +19,7 @@ import { CatalogService } from '@backstage/plugin-catalog-node';
 import { fromMicros, Micros } from './allocate';
 import {
   AppCost,
+  ClusterCost,
   COST_LINE_DEFINITIONS,
   COST_LINE_KEYS,
   CostAmounts,
@@ -42,11 +43,24 @@ export class CostSourceError extends Error {
   }
 }
 
+/** Days as YYYY-MM-DD, from `from` up to, not including, `to`. */
+export type BillPeriod = { from: string; to: string };
+
+export type BillDay = {
+  date: string;
+  services: Array<{ service: string; amount: Micros }>;
+};
+
 export interface CostPerAppSource {
   getReport(month: string): Promise<CostPerAppReport>;
+  /** The bill the report splits, by day and service. */
+  getBill(period: BillPeriod): Promise<BillDay[]>;
 }
 
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+/** Cost Explorer keeps daily data for about 14 months. */
+const MAX_BILL_DAYS = 366;
 const SORTS: readonly CostPerAppSort[] = ['total', 'databaseAndFiles'];
 
 /**
@@ -108,6 +122,37 @@ function monthParam(
   return undefined;
 }
 
+// A date such as 2026-02-31 does not survive the round trip.
+function isDay(value: string | undefined): value is string {
+  if (value === undefined || !DAY_PATTERN.test(value)) {
+    return false;
+  }
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
+  );
+}
+
+function periodParam(
+  request: express.Request,
+  response: express.Response,
+): BillPeriod | undefined {
+  const from = queryString(request.query.from);
+  const to = queryString(request.query.to);
+  if (!isDay(from) || !isDay(to)) {
+    response.status(400).json({ error: 'from and to must be YYYY-MM-DD' });
+    return undefined;
+  }
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  if (days < 1 || days > MAX_BILL_DAYS) {
+    response.status(400).json({
+      error: `to must be 1 to ${MAX_BILL_DAYS} days after from`,
+    });
+    return undefined;
+  }
+  return { from, to };
+}
+
 function lineMeta(key: CostLineKey) {
   return { key, ...COST_LINE_DEFINITIONS[key] };
 }
@@ -157,6 +202,14 @@ function detailJson(detail: DatabaseDetail | null, full = true) {
         sizeBytes: detail.sizeBytes,
       }
     : { ...own, sizeBytes: detail.sizeBytes };
+}
+
+function clusterJson(cluster: ClusterCost) {
+  return {
+    machines: fromMicros(cluster.machines),
+    controlPlane: fromMicros(cluster.controlPlane),
+    usage: cluster.usage,
+  };
 }
 
 function serverJson(server: DatabaseServer | null) {
@@ -225,17 +278,18 @@ export function tableJson(
       databaseAndFiles: nullableUsd(report.unassigned.databaseAndFiles),
       total: nullableUsd(report.unassigned.total),
     },
+    cluster: clusterJson(report.cluster),
     databaseServer: serverJson(report.databaseServer),
   };
 }
 
-async function loadReport(
-  source: CostPerAppSource,
-  month: string,
+// Runs a read of the source. A source that is down answers 502 with its name.
+async function readSource<T>(
+  read: () => Promise<T>,
   response: express.Response,
-): Promise<CostPerAppReport | undefined> {
+): Promise<T | undefined> {
   try {
-    return await source.getReport(month);
+    return await read();
   } catch (error) {
     if (error instanceof CostSourceError) {
       response
@@ -269,7 +323,7 @@ export function createCostPerAppRouter(options: {
       return;
     }
 
-    const report = await loadReport(source, month, response);
+    const report = await readSource(() => source.getReport(month), response);
     if (!report) {
       return;
     }
@@ -277,6 +331,29 @@ export function createCostPerAppRouter(options: {
     response.json(
       tableJson(report, month, sortRows(report.rows, sort as CostPerAppSort)),
     );
+  });
+
+  router.get('/v1/cost-per-app/bill', async (request, response) => {
+    const period = periodParam(request, response);
+    if (!period) {
+      return;
+    }
+
+    const days = await readSource(() => source.getBill(period), response);
+    if (!days) {
+      return;
+    }
+
+    response.json({
+      ...period,
+      currency: 'USD',
+      days: days.map(({ date, services }) => ({
+        date,
+        services: Object.fromEntries(
+          services.map(({ service, amount }) => [service, fromMicros(amount)]),
+        ),
+      })),
+    });
   });
 
   // The owner's view of one app. The app is the entity's name, read from the
@@ -300,7 +377,7 @@ export function createCostPerAppRouter(options: {
         return;
       }
 
-      const report = await loadReport(source, month, response);
+      const report = await readSource(() => source.getReport(month), response);
       if (!report) {
         return;
       }

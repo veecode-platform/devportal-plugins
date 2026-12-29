@@ -3,8 +3,7 @@ export const sharedMessages = {
     locale: 'en-US',
     monthLabel: 'Month',
     monthInProgress: '{{month}} (in progress)',
-    openMonth: 'Month in progress · updates daily',
-    soFar: 'so far',
+    openMonth: 'Month in progress',
     line: {
       clusterDirect: 'Your app in the cluster',
       idle: 'Your share of idle cluster capacity',
@@ -13,11 +12,11 @@ export const sharedMessages = {
     },
     lineHelp: {
       clusterDirect:
-        'Processor, memory and disk that the app’s own containers used in the cluster, priced at what the cluster machines cost.',
-      idle: 'Cluster capacity that was paid for but not used, divided among the apps in proportion to what each one uses.',
+        'Cluster cost that OpenCost allocates to the app’s own workloads.',
+      idle: 'The part of the cluster’s idle capacity that OpenCost assigns to the app.',
       database:
-        'The time your app’s queries kept the shared database server busy, at the server’s hourly cost, plus disk and backups divided by each app’s database size.',
-      files: 'File storage divided by the space each app’s files use.',
+        'The app’s part of the database server, by the load of its queries, plus its part of the other RDS charges, by the size of its database.',
+      files: 'The app’s part of the EFS charges, by the space its files use.',
     },
     group: {
       running: 'Running your app',
@@ -31,7 +30,7 @@ export const sharedMessages = {
     helpButton: 'How {{line}} is calculated',
     unmeasured: 'Not measured this month',
     unmeasuredHelp:
-      'This line had no measurement for the month, so it is left out instead of counted as zero.',
+      'This line has no measurement for the month. It is left out, not counted as zero.',
     incomplete: 'Incomplete: {{lines}} not measured',
     coverage:
       'Days measured out of the {{period}} of the period: cluster {{cluster}}, database {{database}}, files {{files}}.',
@@ -40,17 +39,14 @@ export const sharedMessages = {
     leftOut:
       'Not measured this month: {{lines}}. The total leaves that cost out.',
     sourceError: 'Could not read {{source}} for this month.',
+    loading: 'Loading',
     loadError: 'Could not load this section.',
     retry: 'Try again',
     delta: {
       same: 'About the same as {{month}}',
       up: '{{amount}} more than {{month}}',
       down: '{{amount}} less than {{month}}',
-      none: 'No data for {{month}} to compare',
-      sameShort: '≈ same as {{month}}',
-      upShort: '+{{amount}} vs {{month}}',
-      downShort: '−{{amount}} vs {{month}}',
-      noneShort: 'no {{month}} data',
+      none: 'No comparable data for {{month}}',
     },
     breakdown: {
       dayTotal: 'Day total',

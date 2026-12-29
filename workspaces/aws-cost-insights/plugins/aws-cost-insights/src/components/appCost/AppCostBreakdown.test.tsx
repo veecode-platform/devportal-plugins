@@ -114,7 +114,7 @@ describe('owner receipt', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps the database collapsed until opened, then shows its server and data rows with notes and no idle figure', async () => {
+  it('keeps the database collapsed until opened, then shows its server and data rows that add up to the line, with notes and no idle figure', async () => {
     await renderBreakdown(costWith(9.5, DETAIL));
 
     expect(databaseButton()).toHaveAttribute('aria-expanded', 'false');
@@ -124,7 +124,7 @@ describe('owner receipt', () => {
     fireEvent.click(databaseButton());
 
     expect(databaseButton()).toHaveAttribute('aria-expanded', 'true');
-    expect(within(rowWith('Server')).getByText('$6.00')).toBeInTheDocument();
+    expect(within(rowWith('Server')).getByText('$7.10')).toBeInTheDocument();
     expect(
       within(rowWith('Server')).getByText(
         "Your app averaged 0.12 active sessions, 6% of the server's capacity.",
@@ -152,7 +152,7 @@ describe('owner receipt', () => {
 
     fireEvent.click(databaseButton());
 
-    expect(within(rowWith('Server')).getByText('$6.00')).toBeInTheDocument();
+    expect(within(rowWith('Server')).getByText('$7.10')).toBeInTheDocument();
     expect(
       within(rowWith('Server')).queryByText(/active sessions|capacity/),
     ).not.toBeInTheDocument();
@@ -165,7 +165,7 @@ describe('owner receipt', () => {
 
   it('puts the note on what changes the amount in the database help, not under the rows', async () => {
     await renderBreakdown(costWith(9.5, DETAIL));
-    const note = /What changes this amount/;
+    const note = /This amount depends on/;
 
     expect(screen.queryByText(note)).not.toBeInTheDocument();
 

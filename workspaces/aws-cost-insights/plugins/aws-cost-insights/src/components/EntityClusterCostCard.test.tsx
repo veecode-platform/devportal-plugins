@@ -93,7 +93,7 @@ describe('EntityClusterCostCard', () => {
 
     expect(await screen.findByText('$7.00')).toBeInTheDocument();
     expect(screen.getByText('CPU Cost (7 days)')).toBeInTheDocument();
-    expect(screen.getByText('50.0%')).toBeInTheDocument();
+    expect(screen.getByText('50%')).toBeInTheDocument();
     expect(screen.queryByText('$30.00')).toBeNull();
     expect(fetchApi.fetch).toHaveBeenCalledWith(ENTITY_URL);
   });

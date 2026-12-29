@@ -19,9 +19,11 @@ import {
   GROUP_LABEL_KEYS,
   LINE_LABEL_KEYS,
   LineHelp,
+  Swatch,
   TABULAR_NUMS,
+  formatShare,
+  useCostColors,
 } from '../costShared';
-import { formatShare } from '../adminCost/AmountText';
 import { formatSessions, formatSize } from '../database/format';
 import { isMissing } from '../database/model';
 import { appCostGroups } from './groups';
@@ -31,8 +33,8 @@ const DATA_ROW_ID = 'app-cost-database-data';
 const LINE_INDENT = 40;
 const DETAIL_INDENT = 64;
 
-// The owner's part of the database line. The server's idle capacity is the
-// admin's to see, so no idle figure appears here. The sessions and the share
+// The owner's part of the database line. Idle capacity charged to the app is
+// part of its server cost here, so the rows add up to the line. The sessions and the share
 // of the server come only to holders of the cost read permission; without
 // them the server row has no note.
 const DatabaseDetailRows: FC<{
@@ -68,7 +70,7 @@ const DatabaseDetailRows: FC<{
         </TableCell>
         {showShares && <TableCell />}
         <TableCell align="right">
-          <CostValue value={detail.server} />
+          <CostValue value={detail.server + detail.idle} />
         </TableCell>
       </TableRow>
       <TableRow id={DATA_ROW_ID}>
@@ -93,6 +95,7 @@ const DatabaseDetailRows: FC<{
 // amount. Shares appear only when every line is measured.
 export const AppCostBreakdown: FC<{ cost: AppCost }> = ({ cost }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
+  const colors = useCostColors();
   const [databaseOpen, setDatabaseOpen] = useState(false);
   const locale = t('costShared.locale');
   const detail = isMissing(cost.database) ? null : cost.database;
@@ -117,13 +120,12 @@ export const AppCostBreakdown: FC<{ cost: AppCost }> = ({ cost }) => {
         <TableBody key={group.key}>
           <TableRow>
             <TableCell>
-              <Typography
-                variant="subtitle2"
-                component="h3"
-                color="textSecondary"
-              >
-                {t(GROUP_LABEL_KEYS[group.key])}
-              </Typography>
+              <Box display="flex" alignItems="center" style={{ gap: 8 }}>
+                <Swatch color={colors.group[group.key]} />
+                <Typography variant="subtitle2" component="h3">
+                  {t(GROUP_LABEL_KEYS[group.key])}
+                </Typography>
+              </Box>
             </TableCell>
             {total !== null && (
               <TableCell align="right">

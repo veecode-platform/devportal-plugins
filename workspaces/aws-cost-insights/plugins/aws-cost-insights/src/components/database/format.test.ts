@@ -9,6 +9,11 @@ describe('database figures', () => {
     expect(formatSessions(0.12, 'pt-BR')).toBe('0,12');
   });
 
+  it('does not write a small average as zero', () => {
+    expect(formatSessions(0.0004, 'en-US')).toBe('<0.01');
+    expect(formatSessions(0, 'en-US')).toBe('0');
+  });
+
   it('writes a size below one gibibyte in whole mebibytes, so a small database is not zero', () => {
     expect(formatSize(30 * MEBIBYTE, 'en-US')).toBe('30 MiB');
     expect(formatSize(0.4 * GIBIBYTE, 'en-US')).toBe('410 MiB');

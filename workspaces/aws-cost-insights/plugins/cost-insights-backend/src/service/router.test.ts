@@ -311,6 +311,29 @@ describe('createRouter', () => {
     });
   });
 
+  describe('GET /v1/cost-per-app/bill', () => {
+    it.each([
+      [AuthorizeResult.DENY, 403, 0],
+      [AuthorizeResult.ALLOW, 200, 1],
+    ])(
+      'with the cost read permission at %s answers %i',
+      async (result, status, reads) => {
+        const getBill = jest.fn().mockResolvedValue([]);
+        const app = await buildApp({
+          permissions: mockServices.permissions({ result }),
+          costPerApp: { getReport: jest.fn(), getBill },
+        });
+
+        const response = await request(app).get(
+          '/v1/cost-per-app/bill?from=2026-11-01&to=2026-12-01',
+        );
+
+        expect(response.status).toEqual(status);
+        expect(getBill).toHaveBeenCalledTimes(reads);
+      },
+    );
+  });
+
   describe('GET /v1/cost-per-app', () => {
     it('is gated by the cost read permission like the other routes', async () => {
       const getReport = jest
@@ -321,7 +344,7 @@ describe('createRouter', () => {
         permissions: mockServices.permissions({
           result: AuthorizeResult.DENY,
         }),
-        costPerApp: { getReport },
+        costPerApp: { getReport, getBill: jest.fn() },
       });
 
       const response = await request(app).get('/v1/cost-per-app?month=2026-11');
@@ -339,7 +362,7 @@ describe('createRouter', () => {
         permissions: mockServices.permissions({
           result: AuthorizeResult.ALLOW,
         }),
-        costPerApp: { getReport },
+        costPerApp: { getReport, getBill: jest.fn() },
       });
 
       const response = await request(app).get('/v1/cost-per-app?month=2026-11');
@@ -352,6 +375,7 @@ describe('createRouter', () => {
   describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     function fixtureSource() {
       return {
+        getBill: jest.fn(),
         getReport: jest
           .fn()
           .mockResolvedValue(buildCostPerApp(fixtureInputs())),

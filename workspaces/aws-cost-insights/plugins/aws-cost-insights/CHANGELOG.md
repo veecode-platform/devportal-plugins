@@ -1,5 +1,19 @@
 # @veecode-platform/plugin-aws-cost-insights
 
+## 0.9.0
+
+### Minor Changes
+
+- The cost page has four tabs instead of one long list and a "Diagnostics" section. Overview shows how the bill splits between the apps, the platform, the idle database and other costs, the apps that cost the most, the cluster and the database, the cost of each day and the last six months. Applications lists the apps beside the detail of the one chosen, and folds the smallest into one row. Cluster and database shows what each one costs, who used it, and how much of the money was idle, and ends with the cluster's spend and efficiency of yesterday. AWS bill shows any period by day and by service, for the current account, a group, a linked account or the whole organization. The tab, the month and the app are in the address.
+
+  Cards sit on one three-column grid with fixed heights, and on one column in a narrow window.
+
+- The Costs tab of an app shows the month and the last six months side by side. The technical section is gone: the AWS cost of the entity's tags shows under the month to holders of the cost read permission, by day and by service, or as one total for a kind that the backend does not split by service. Under it, the entity's cluster cost shows to the same holders when the entity has the label selector annotation.
+- An app of the list links to the Costs tab of its System. It linked to a Component of the same name, which an app does not have.
+- Amounts follow the language of the portal, a share under 0.1% no longer shows as 0%, and a custom period starts on the day chosen instead of the day before.
+- The two cluster cost cards keep their figures and states. The spend of yesterday is the last row of the Cluster and database tab, whatever month it shows. The cluster cost of an entity is on its Costs tab, after the AWS card. A missing figure shows a dash, never zero.
+- The daily chart, the AWS bill of the configured account, and the cost of the cluster, need version 0.17.0 of the backend. With an older one, the other scopes of the AWS bill and the rest of the page still work.
+
 ## 0.8.0
 
 ### Minor Changes

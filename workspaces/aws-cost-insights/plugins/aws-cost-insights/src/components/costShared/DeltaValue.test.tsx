@@ -9,7 +9,7 @@ const mockErrorApi = {
   error$: jest.fn(),
 } as unknown as ErrorApi;
 
-const renderCompact = (current: number | null, previous: number | null) =>
+const renderDelta = (current: number | null, previous: number | null) =>
   render(
     <TestApiProvider
       apis={[
@@ -18,7 +18,6 @@ const renderCompact = (current: number | null, previous: number | null) =>
       ]}
     >
       <DeltaValue
-        compact
         current={current}
         previous={previous}
         previousMonth="2026-10"
@@ -26,14 +25,19 @@ const renderCompact = (current: number | null, previous: number | null) =>
     </TestApiProvider>,
   );
 
-describe('DeltaValue compact', () => {
+describe('DeltaValue', () => {
   it.each([
-    ['a rise in dollars', 12.13, 10, '+$2.13 vs Oct'],
-    ['a fall in dollars', 9, 10, '−$1.00 vs Oct'],
-    ['a small move as the same', 10.2, 10, '≈ same as Oct'],
-    ['no earlier month, not zero', 10, null, 'no Oct data'],
-  ])('states %s on one line', (_, current, previous, text) => {
-    renderCompact(current, previous);
+    ['a rise in dollars', 12.13, 10, '$2.13 more than October 2026'],
+    ['a fall in dollars', 9, 10, '$1.00 less than October 2026'],
+    ['a small move as the same', 10.2, 10, 'About the same as October 2026'],
+    [
+      'no earlier month, not zero',
+      10,
+      null,
+      'No comparable data for October 2026',
+    ],
+  ])('states %s', (_, current, previous, text) => {
+    renderDelta(current, previous);
 
     expect(screen.getByText(text)).toBeInTheDocument();
   });

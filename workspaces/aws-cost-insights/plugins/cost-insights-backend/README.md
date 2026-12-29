@@ -1,16 +1,85 @@
 # Cost Insights AWS plugin for Backstage - Backend
 
-This is a backend plugin package for Backstage related to Cost Insights for AWS.
+This package is the backend of the Cost Insights AWS plugin. It reads AWS Cost
+Explorer, the cluster cost from OpenCost, and the database and file usage, and
+serves them to the frontend package `@veecode-platform/plugin-aws-cost-insights`.
 
-## Cluster cost
+## Routes
 
-The backend reads OpenCost at `aws.costInsights.opencost.baseUrl`, and answers two routes:
+Every route under `/v1` needs the `cost-insights-aws.cost.read` permission, with
+one exception: the owner route of one app, described below. `GET /health` needs
+no authentication.
+
+Cost per app:
+
+- `GET /v1/cost-per-app?month=YYYY-MM`: the table of one month, with one row per
+  app, the platform and the unassigned cost. `sort` is `total` (the default) or
+  `databaseAndFiles`. The table has `cluster`, what the bill charges for the EC2
+  instances and EKS, and how the cluster's capacity was used. `usage` is null
+  when no day of the month was measured.
+- `GET /v1/cost-per-app/bill?from=YYYY-MM-DD&to=YYYY-MM-DD`: the bill by day and
+  by service, for up to 366 days. The days add up to the bill of the table.
+- `GET /v1/cost-per-app/entity/:namespace/:kind/:name?month=YYYY-MM`: the owner
+  view of one app. The owner of the app's System can read it without the
+  permission, and gets only the app's own lines. An entity the caller cannot see
+  answers 404.
+
+Cluster cost, read from OpenCost:
 
 - `GET /v1/cluster-cost/yesterday`: the cluster's spend and efficiency of yesterday.
 - `GET /v1/cluster-cost/entity/:namespace/:kind/:name`: the 7-day cost of one entity.
+  The server reads the namespace or label from the entity, so the caller sends
+  only the entity reference.
 
-Both need the cost read permission, `cost-insights-aws.cost.read`. The `baseUrl` also feeds the two cluster cost cards, which show as turned off without it.
+AWS cost from Cost Explorer:
 
-The backend calls OpenCost with no authentication headers, so the address must answer without them. The cards show the figures in US dollars, so OpenCost has to report its costs in USD.
+- `GET /v1/entity/:namespace/:kind/:name/:intervals`: the AWS cost of the
+  entity's tags.
+- `GET /v1/projects` and `GET /v1/project/:project/:intervals`: the linked
+  accounts, and the cost of one of them.
+- `GET /v1/org/:intervals`: the cost of the whole organization.
 
-Install this backend, at 0.16.0 or later and with `baseUrl` set, before the frontend 0.8.0. The older backend does not have these routes.
+`:intervals` is an ISO 8601 interval of three parts separated by `/`, the first
+of them `R<count>`.
+
+Both cluster routes need the cost read permission. Each read is reduced to the
+fields the cluster cards show. Without a configured OpenCost address, the routes
+answer 503 with the code `opencost-not-configured`.
+
+## Configuration
+
+- `aws.costInsights.opencost.baseUrl`: the OpenCost API, reachable from the
+  backend. The backend calls it with no authentication headers, so the address
+  must answer without them. The cluster cards show the figures in US dollars, so
+  OpenCost has to report its costs in USD. Without this key, the cluster cards
+  show as turned off, and every cluster line of the cost per app is unmeasured.
+- `aws.costInsights.opencost.labelKey`: the label whose value names the app on
+  each pod. Default: `app.kubernetes.io/part-of`.
+- `aws.costInsights.opencost.platformNamespaces`: the namespaces of the platform.
+  Their cost is the platform line, not divided among apps. Default: `kong`,
+  `observability`, `kube-system`, `platform`, `platform-db`, `karpenter`,
+  `reloader`, `keda`, `cnpg-system`, `external-secrets` and
+  `opentelemetry-operator-system`.
+- `aws.costInsights.thanos.baseUrl`: the Thanos Query API, read for the database
+  and volume usage. Without it, the cluster lines of the cost per app are
+  unmeasured too.
+- `aws.costInsights.usage`: the rules that split database and file costs. The
+  database line is unavailable without `databaseVcpus`.
+- `aws.costInsights.costExplorer.sharedServices`: the AWS service names whose cost
+  is the platform's shared line, not divided among apps. Default: Amazon Elastic
+  Container Service for Kubernetes, Amazon Elastic Load Balancing, Amazon
+  CloudFront, Amazon Cognito and AmazonCloudWatch.
+- `aws.costInsights.costExplorer.linkedAccountId`: a quoted 12-digit id of the
+  linked account whose bill is split among apps. Unset, no linked account filter
+  applies. Every RDS and EFS charge of that account is split, so keep only the
+  apps' database server and file system in it.
+
+## Versions
+
+- Backend 0.16.0 added the cluster routes. The cluster cards need 0.16.0 or later,
+  with `baseUrl` set.
+- Backend 0.17.0 added `cluster` to the table and the bill route. The frontend
+  0.9.0 needs 0.17.0 for the daily chart, the cluster cost of the apps and the AWS
+  bill of the configured account.
+
+An older backend does not have these routes.
