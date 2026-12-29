@@ -147,7 +147,7 @@ export class GithubWorkflowsService implements GithubWorkflowsServiceApi {
               }
             : {
                 status: 'completed',
-                conclusion: 'failure',
+                conclusion: 'default',
               };
 
           return {

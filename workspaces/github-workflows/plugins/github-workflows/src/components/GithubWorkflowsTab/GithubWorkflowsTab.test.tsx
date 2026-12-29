@@ -111,6 +111,30 @@ describe('GithubWorkflowsTab', () => {
     expect(screen.getByText('Completed')).toBeInTheDocument();
   });
 
+  it('starts a workflow that never ran', async () => {
+    const startWorkflowRun = jest.fn(async () => 204);
+    await renderTab({
+      listWorkflows: async () => [
+        workflow({ status: 'completed', conclusion: 'default' }),
+      ],
+      startWorkflowRun,
+    });
+
+    expect(await screen.findByText('Run Workflow')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Run Workflow'));
+
+    await waitFor(() =>
+      expect(startWorkflowRun).toHaveBeenCalledWith(
+        'github.com',
+        'example-org/shop',
+        1,
+        'main',
+        {},
+      ),
+    );
+    expect(await screen.findByLabelText('Please wait')).toBeInTheDocument();
+  });
+
   it('keeps the run in progress and says why when the cancel is refused', async () => {
     const stopWorkflowRun = jest.fn(refuse('github.workflow.cancel'));
     const { errorApi } = await renderTab({

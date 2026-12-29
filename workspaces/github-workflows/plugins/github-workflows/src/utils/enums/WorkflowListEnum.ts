@@ -1,6 +1,7 @@
 export enum StatusWorkflowEnum {
     completed = "completed",
     failure = "failure",
+    startupFailure = "startup_failure",
     queued = "queued",
     aborted = "aborted",
     inProgress = "in_progress",

@@ -68,24 +68,50 @@ export const WorkFlowStatus: FC<WorkFlowStatusProps> = props => {
     case StatusWorkflowEnum.completed:
       switch (conclusion?.toLocaleLowerCase()) {
         case StatusWorkflowEnum.skipped:
+          return (
+            <div style={styles}>
+              <ReportOffIcon /> {!icon && 'Skipped'}
+            </div>
+          );
         case StatusWorkflowEnum.canceled:
         case StatusWorkflowEnum.aborted:
-        case StatusWorkflowEnum.default:
           return (
             <div style={styles}>
               <ReportOffIcon /> {!icon && 'Aborted'}
             </div>
           );
-        case StatusWorkflowEnum.timeOut:
+        case StatusWorkflowEnum.default:
+          return (
+            <div style={styles}>
+              <PlayCircleIcon /> {!icon && 'Run Workflow'}
+            </div>
+          );
         case StatusWorkflowEnum.actionRequired:
+          return (
+            <div style={styles}>
+              <WarningIcon /> {!icon && 'Action required'}
+            </div>
+          );
         case StatusWorkflowEnum.stale:
+          return (
+            <div style={styles}>
+              <WarningIcon /> {!icon && 'Stale'}
+            </div>
+          );
         case StatusWorkflowEnum.neutral:
+          return (
+            <div style={styles}>
+              <WarningIcon /> {!icon && 'Neutral'}
+            </div>
+          );
+        case StatusWorkflowEnum.timeOut:
           return (
             <div style={styles}>
               <WarningIcon /> {!icon && 'Timed out'}
             </div>
           );
         case StatusWorkflowEnum.failure:
+        case StatusWorkflowEnum.startupFailure:
         case null:
           return (
             <div style={styles}>
