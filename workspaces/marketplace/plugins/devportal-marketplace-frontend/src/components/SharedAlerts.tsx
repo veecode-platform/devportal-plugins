@@ -14,71 +14,11 @@
  * limitations under the License.
  */
 
-import { CodeSnippet, WarningPanel } from '@backstage/core-components';
 import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
-import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Link from '@mui/material/Link';
-import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import {
-  EXTENSIONS_CONFIG_YAML,
-  generateExtensionsEnableLineNumbers,
-} from '../utils';
 import { useTranslation } from '../hooks/useTranslation';
-
-const PRODUCTION_DOCS_URL =
-  'https://docs.redhat.com/en/documentation/red_hat_developer_hub/latest/html/installing_and_viewing_plugins_in_red_hat_developer_hub/rhdh-extensions-plugins_assembly-install-third-party-plugins-rhdh#con-extensions-managing-plugins_rhdh-extensions-plugins';
-
-const EXTENSIONS_ENABLE_DOCS_URL =
-  'https://docs.redhat.com/en/documentation/red_hat_developer_hub/latest/html/installing_and_viewing_plugins_in_red_hat_developer_hub/rhdh-extensions-plugins_assembly-install-third-party-plugins-rhdh#proc-extensions-enabling-plugins-installation_rhdh-extensions-plugins';
-
-export const ProductionEnvironmentAlert = () => {
-  const { t } = useTranslation();
-
-  return (
-    <Alert severity="info" sx={{ mb: '1rem' }}>
-      <AlertTitle>
-        {t('alert.productionDisabled')}
-        <Button color="primary" target="_blank" href={PRODUCTION_DOCS_URL}>
-          {t('button.viewDocumentation')} &nbsp; <OpenInNewIcon />
-        </Button>
-      </AlertTitle>
-    </Alert>
-  );
-};
-
-export const ExtensionsConfigurationAlert = () => {
-  const { t } = useTranslation();
-
-  return (
-    <>
-      <WarningPanel
-        title={t('alert.installationDisabled')}
-        severity="info"
-        message={
-          <>
-            {t('alert.extensionsExample')}
-            <CodeSnippet
-              language="yaml"
-              showLineNumbers
-              highlightedNumbers={generateExtensionsEnableLineNumbers()}
-              text={EXTENSIONS_CONFIG_YAML}
-            />
-            <Button
-              color="primary"
-              target="_blank"
-              href={EXTENSIONS_ENABLE_DOCS_URL}
-            >
-              {t('button.viewDocumentation')} &nbsp; <OpenInNewIcon />
-            </Button>
-          </>
-        }
-      />
-      <br />
-    </>
-  );
-};
 
 type BackendRestartAlertProps = {
   count: number;

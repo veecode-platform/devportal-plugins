@@ -13,7 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { renderInTestApp } from '@backstage/test-utils';
+import { configApiRef } from '@backstage/core-plugin-api';
+import {
+  mockApis,
+  renderInTestApp,
+  TestApiProvider,
+} from '@backstage/test-utils';
+import { screen } from '@testing-library/react';
 import { ExtensionsCatalogContent } from './ExtensionsCatalogContent';
 import { useFilteredPlugins } from '../hooks/useFilteredPlugins';
 import { useCollections } from '../hooks/useCollections';
@@ -101,5 +107,44 @@ describe('ExtensionsCatalogContent', () => {
     expect(
       getByText('Must enable the Extensions backend plugin'),
     ).toBeInTheDocument();
+  });
+
+  describe('links of the empty state', () => {
+    const renderEmptyState = (config: { extensions?: object } = {}) => {
+      useFilteredPluginsMock.mockReturnValue({ data: { totalItems: 0 } });
+      return renderInTestApp(
+        <TestApiProvider
+          apis={[[configApiRef, mockApis.config({ data: config as {} })]]}
+        >
+          <ExtensionsCatalogContent />
+        </TestApiProvider>,
+      );
+    };
+    const target = (name: RegExp) =>
+      screen.getByRole('button', { name }).getAttribute('href');
+
+    it('go to the VeeCode documentation by default', async () => {
+      await renderEmptyState();
+
+      expect(target(/View all plugins/)).toBe(
+        'https://docs.platform.vee.codes/devportal/plugins/ecosystem/',
+      );
+      expect(target(/View documentation/)).toBe(
+        'https://docs.platform.vee.codes/devportal/plugins/',
+      );
+    });
+
+    it('go to extensions.documentationUrl when it is set', async () => {
+      await renderEmptyState({
+        extensions: { documentationUrl: 'https://docs.example.com/portal' },
+      });
+
+      expect(target(/View all plugins/)).toBe(
+        'https://docs.example.com/portal',
+      );
+      expect(target(/View documentation/)).toBe(
+        'https://docs.example.com/portal',
+      );
+    });
   });
 });

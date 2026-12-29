@@ -17,16 +17,18 @@ Every key is optional and goes in `app-config.yaml`.
 
 ```yaml
 extensions:
+  documentationUrl: https://docs.example.com/portal/plugins
   installation:
     enabled: true
     saveToSingleFile:
       file: /path/to/extensions-install.yaml
 ```
 
-| Key                                             | Default | What it does                                                                                                                                   |
-| ----------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `extensions.installation.enabled`               | `true`  | `false` refuses every install, enable, disable and configuration change with HTTP 403. The catalog and the stored configuration stay readable. |
-| `extensions.installation.saveToSingleFile.file` | not set | Path of the YAML file that receives the stored installations, for the program that installs the dynamic plugins when the portal starts.        |
+| Key                                             | Default                         | What it does                                                                                                                                   |
+| ----------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extensions.documentationUrl`                   | VeeCode DevPortal documentation | Address of the "View all plugins" and "View documentation" buttons, which appear when the Marketplace has no plugins to list.                  |
+| `extensions.installation.enabled`               | `true`                          | `false` refuses every install, enable, disable and configuration change with HTTP 403. The catalog and the stored configuration stay readable. |
+| `extensions.installation.saveToSingleFile.file` | not set                         | Path of the YAML file that receives the stored installations, for the program that installs the dynamic plugins when the portal starts.        |
 
 ## Warnings of a change
 
