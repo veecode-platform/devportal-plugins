@@ -1,5 +1,11 @@
 # @veecode-platform/backstage-plugin-about
 
+## 1.2.2
+
+### Patch Changes
+
+- The About page no longer asks GitHub for the newest DevPortal version, and the "New" mark is gone. The address answered 404, so the notice never appeared, and there is no public source that lists only final 4.x versions. The page shows the installed version, with or without internet access.
+
 ## 1.2.1
 
 ### Patch Changes

@@ -6,6 +6,11 @@ const shot = (n: string) => `node_modules/.cache/e2e-capturas/about-${n}.png`;
 test('About: item de menu e página com os dados do backend', async ({ page }) => {
   const erros: string[] = [];
   page.on('pageerror', e => erros.push(String(e)));
+  const github: string[] = [];
+  page.on('request', q => {
+    if (new URL(q.url()).hostname.endsWith('githubusercontent.com'))
+      github.push(q.url());
+  });
   await entrar(page, '/about');
   await expect(page.getByText('Operating System')).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText('NodeJS Version')).toBeVisible();
@@ -17,4 +22,5 @@ test('About: item de menu e página com os dados do backend', async ({ page }) =
   await expect(page).toHaveURL(/\/about\/support$/);
   await page.screenshot({ path: shot('support') });
   expect(erros).toEqual([]);
+  expect(github).toEqual([]);
 });
