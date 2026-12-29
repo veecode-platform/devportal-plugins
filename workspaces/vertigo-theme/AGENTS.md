@@ -15,6 +15,8 @@ contains the frontend product, theme providers, and the global-header badge.
 
 ## Architecture
 
+This workspace serves a single brand by design: its names, colors and assets are Vertigo's.
+
 The product is a frontend plugin with light/dark providers and a header badge.
 The static app registers the providers with `createApp`; `dynamic-plugins.yaml`
 expresses the equivalent themes and mount-point contract.
