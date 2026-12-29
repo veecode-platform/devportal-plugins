@@ -42,6 +42,9 @@ describe('PromotionReviewDialog', () => {
     expect(
       screen.getByText(/merge request in the service's repository/i),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/When it merges, .* the route runs without this plugin until the chart is deployed/),
+    ).toBeInTheDocument();
 
     // let the preview promise settle so it doesn't resolve after the test tears down
     await waitFor(() => expect(screen.getByText(/chart\/values\.yaml/)).toBeInTheDocument());

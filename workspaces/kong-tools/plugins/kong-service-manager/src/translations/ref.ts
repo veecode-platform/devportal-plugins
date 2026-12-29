@@ -138,7 +138,7 @@ export const kongServiceManagerMessages = {
     editDescription:
       "This opens a merge request in the service's repository with the edited configuration. This plugin is already managed by the Kong Ingress Controller from the chart — no experiment is created, tagged, or removed.",
     promoteDescription:
-      "This opens a merge request in the service's repository with the equivalent chart configuration. Once it merges and deploys, the portal verifies the code-owned plugin and removes this experiment.",
+      "This opens a merge request in the service's repository with the equivalent chart configuration. When it merges, the portal removes this experiment, and the route runs without this plugin until the chart is deployed. The portal then verifies the code-owned plugin.",
     liveConfigCurrent: 'Live config (current)',
     liveConfig: 'Live config',
     editedConfig: 'Edited config',

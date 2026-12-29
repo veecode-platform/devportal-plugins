@@ -128,7 +128,7 @@ const kongServiceManagerTranslationPtBR = createTranslationMessages({
     'promotionReviewDialog.editDescription':
       'Isso abre uma merge request no repositório do serviço com a configuração editada. Este plugin já é gerenciado pelo Kong Ingress Controller a partir do chart — nenhum experimento é criado, marcado ou removido.',
     'promotionReviewDialog.promoteDescription':
-      'Isso abre uma merge request no repositório do serviço com a configuração equivalente do chart. Assim que ela for mesclada e implantada, o portal verifica o plugin definido no código e remove este experimento.',
+      'Isso abre uma merge request no repositório do serviço com a configuração equivalente do chart. Quando ela for mesclada, o portal remove este experimento, e a rota fica sem este plugin até a implantação do chart. Depois, o portal verifica o plugin definido no código.',
     'promotionReviewDialog.liveConfigCurrent': 'Configuração atual (em uso)',
     'promotionReviewDialog.liveConfig': 'Configuração em uso',
     'promotionReviewDialog.editedConfig': 'Configuração editada',

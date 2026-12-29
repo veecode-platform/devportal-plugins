@@ -279,6 +279,10 @@ describe('promote to code (Task P3)', () => {
           expect.arrayContaining(['chart/values.yaml']),
         );
         expect(gitlabClient.openMergeRequest).toHaveBeenCalledTimes(1);
+        // The reviewer who merges learns that the merge removes the experiment (ADR-020).
+        const description = gitlabClient.openMergeRequest.mock.calls[0][3].replace(/\s+/g, ' ');
+        expect(description).toContain('When this merges, the portal removes the experimental plugin');
+        expect(description).toContain('runs without the plugin until the chart is deployed');
         expect(promotionStore.transition).toHaveBeenCalledWith(
           draftRow().id,
           'mr-open',
