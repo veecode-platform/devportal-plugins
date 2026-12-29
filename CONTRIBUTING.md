@@ -35,7 +35,7 @@ and templates:
   replace a workspace's package manager or lockfile.
 
 The root `Makefile` and `README.md` remain repository-level entry points; program
-roadmaps and milestones live in `devportal-plugins-parent`. Workspace work starts
+roadmaps and milestones are kept outside this repository. Workspace work starts
 from the affected workspace root.
 
 ## Workspace layout
@@ -170,8 +170,7 @@ file whenever the copy is re-synced.
 
 Plugins are generic products, designed with the guidelines in
 [AGENTS.md](AGENTS.md#building-reusable-plugins). Keep the context of one installation in the
-repository that consumes the plugin, and link the relevant business decision in
-[`devportal-plugins-parent`](https://github.com/veecode-platform/devportal-plugins-parent).
+repository that consumes the plugin.
 
 VeeCode is the default brand. Configuration can replace its name, logo and links. Package
 and image names that are already published, such as the `@veecode-platform` scope and
@@ -182,9 +181,8 @@ and image names that are already published, such as the `@veecode-platform` scop
 
 Put an ADR in [`docs/adr/`](docs/adr/README.md) only when the decision constrains every
 workspace. Put a workspace-only decision in that workspace's `DECISIONS.md` as a PDR, in
-the format described in the same README. Roadmap, milestones and business context live in
-[`devportal-plugins-parent`](https://github.com/veecode-platform/devportal-plugins-parent);
-link it rather than copying it into this repository.
+the format described in the same README. Roadmap, milestones and business context live
+outside this repository; do not copy them here.
 
 ## Pull requests
 

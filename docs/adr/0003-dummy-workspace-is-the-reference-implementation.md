@@ -4,10 +4,10 @@
 - **Date**: 2026-09-09
 - **Revised**: 2026-09-10 (three revisions), after owner review (see **Alternatives**)
 - **Deciders**: André Fernandes (program owner)
-- **Migrated**: the enforceable rules are restated in `devportal-plugins` `CONTRIBUTING.md` (Reference implementation) — 2026-09-18, per [0007](https://github.com/veecode-platform/devportal-plugins-parent/blob/47ab25b/docs/adr/0007-rules-live-with-the-code-parent-keeps-business-decisions.md) §5
+- **Migrated**: the enforceable rules are restated in `devportal-plugins` `CONTRIBUTING.md` (Reference implementation) — 2026-09-18, per parent ADR-0007 §5
 - **Supersedes**: —
 - **Superseded by**: partially — §2, §4, §5 by [0012](0012-workspaces-are-scaffolded-from-a-template-dummy-is-its-proof.md); §3 amended by [0009](0009-four-named-proofs-and-the-official-test-flow.md) (2026-09-17, proposed)
-- **Moved**: from `devportal-plugins-parent` `docs/adr/` to this repository on 2026-09-22, under [parent ADR-0007](https://github.com/veecode-platform/devportal-plugins-parent/blob/main/docs/adr/0007-rules-live-with-the-code-parent-keeps-business-decisions.md) §1 (a rule lives in the repository whose code it governs). Number kept, so `plugins ADR-NNNN` citations stay valid; history before the move is in [the parent](https://github.com/veecode-platform/devportal-plugins-parent/blob/47ab25b/docs/adr).
+- **Moved**: from the program's planning repository to this one on 2026-09-22, because a rule lives in the repository whose code it governs. Number kept, so `plugins ADR-NNNN` citations stay valid.
 
 ## Context
 
@@ -60,7 +60,7 @@ normative, current, and usable piecewise.
    the reason recorded in the workspace's `AGENTS.md`. Independently, every workspace that
    exports dynamic artifacts carries the container harness that loads them on the host
    image. The exact trigger and its check are in
-   [standard 01](https://github.com/veecode-platform/devportal-plugins-parent/blob/47ab25b/docs/standards/01-workspace-layout.md) (retired 2026-09-22; superseded by ADR-0009 §5).
+   standard 01 (retired 2026-09-22; superseded by ADR-0009 §5).
 4. **Workspaces are assembled, not copied**, by two tools that present the catalogue as a
    checklist and cherry-pick the chosen elements from dummy, renamed and wired together:
    - `create-workspace` (work in progress) creates a new workspace: the hosting app
