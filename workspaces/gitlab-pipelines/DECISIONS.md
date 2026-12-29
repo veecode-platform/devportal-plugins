@@ -78,3 +78,7 @@ on every project whose entity the catalog shows the caller. The read routes
 expose pipeline and job metadata, branch names, and teardown operations with
 their requester references. Grant it to roles that need that view, not to
 every engineer by default.
+
+With the permission framework on, a policy that allows everything also grants
+this permission: an allow-all policy, and RBAC `superUsers`. If reads must stay
+with owners only, deny `gitlab.pipeline.read.all` explicitly in that policy.

@@ -57,8 +57,8 @@ describe('authorize funnel (writes)', () => {
   });
   it('rejects service credentials', async () => {
     const { authorize } = build();
-    const r = req(); r.headers.authorization = mockCredentials.service.header({ onBehalfOf: mockCredentials.service(), targetPluginId: 'gitlab-pipelines' });
-    await expect(authorize(r, gitlabPipelinePlayPermission)).rejects.toThrow();
+    const r = req(); r.headers.authorization = mockCredentials.service.header({ onBehalfOf: mockCredentials.service(), targetPluginId: 'test' });
+    await expect(authorize(r, gitlabPipelinePlayPermission)).rejects.toThrow(/does not allow 'service'/);
   });
 });
 
@@ -98,7 +98,7 @@ describe('authorize funnel (reads)', () => {
   });
   it('rejects service credentials', async () => {
     const { authorizeRead } = build();
-    const r = req(); r.headers.authorization = mockCredentials.service.header({ onBehalfOf: mockCredentials.service(), targetPluginId: 'gitlab-pipelines' });
-    await expect(authorizeRead(r)).rejects.toThrow();
+    const r = req(); r.headers.authorization = mockCredentials.service.header({ onBehalfOf: mockCredentials.service(), targetPluginId: 'test' });
+    await expect(authorizeRead(r)).rejects.toThrow(/does not allow 'service'/);
   });
 });

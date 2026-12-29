@@ -242,10 +242,7 @@ describe('read routes with gitlab.pipeline.read.all', () => {
     };
     for (const path of READ_ROUTES) {
       const res = await request(app).get(url(path)).set(service);
-      expect({ path, refused: res.status >= 400 }).toEqual({
-        path,
-        refused: true,
-      });
+      expect({ path, status: res.status }).toEqual({ path, status: 403 });
     }
   });
 });

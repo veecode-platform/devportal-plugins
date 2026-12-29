@@ -30,6 +30,11 @@ permission framework is off (`permission.enabled` is false), the read-all grant
 is not evaluated and only the owner reads. See
 [PDR-002](DECISIONS.md#pdr-002-read-all-permission-for-pipelines).
 
+With the permission framework on, a policy that allows everything also grants
+`gitlab.pipeline.read.all`. That covers an allow-all policy and RBAC
+`superUsers`. If reads must stay with owners only, deny
+`gitlab.pipeline.read.all` explicitly in that policy.
+
 The entity is still resolved with the caller's own credentials, so an entity
 the catalog hides from the caller is not found, whatever the grant.
 
@@ -41,20 +46,26 @@ routes never return job logs or pipeline and job variables. The reads go through
 the integration token, not the caller's GitLab token, so a holder sees what that
 token can read on each project.
 
-An RBAC CSV policy can grant all four resource permissions to a developer role:
+An RBAC CSV policy can grant all four resource permissions to a developer role.
+The role also needs catalog read access to the entities. The plugin resolves
+each entity with the caller's credentials, so without `catalog.entity.read` the
+catalog hides the entity. The last line of the example grants it:
 
 ```csv
 p, role:default/developer, gitlab.pipeline.read, read, allow
 p, role:default/developer, gitlab.pipeline.trigger, create, allow
 p, role:default/developer, gitlab.pipeline.play, update, allow
 p, role:default/developer, gitlab.pipeline.cancel, delete, allow
+p, role:default/developer, catalog.entity.read, read, allow
 ```
 
 To let a platform role read the pipelines of every entity without owning them,
-grant only the read-all permission:
+grant the read-all permission. The role also needs `catalog.entity.read`, for
+the same reason as above:
 
 ```csv
 p, role:default/platform-reader, gitlab.pipeline.read.all, read, allow
+p, role:default/platform-reader, catalog.entity.read, read, allow
 ```
 
 The `integrations.gitlab` token must have the `api` scope. Use a GitLab group
