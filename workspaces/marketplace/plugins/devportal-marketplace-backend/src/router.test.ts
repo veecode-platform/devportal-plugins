@@ -8,6 +8,7 @@ import type {
   ExtensionsPackage,
   ExtensionsPlugin,
 } from '@red-hat-developer-hub/backstage-plugin-extensions-common';
+import type { JsonObject } from '@backstage/types';
 import express from 'express';
 import request from 'supertest';
 
@@ -161,9 +162,11 @@ function loadedPlugins(names: string[]): DynamicPluginProvider {
 async function bootPortal(options: {
   loaded: string[];
   storedBeforeBoot: Array<{ package: string; disabled: boolean }>;
+  config?: JsonObject;
 }): Promise<express.Express> {
+  const config = mockServices.rootConfig({ data: options.config ?? {} });
   const installationDataService = await InstallationDataService.create({
-    config: mockServices.rootConfig(),
+    config,
     extensionsApi: extensionsApi as ExtensionsApi,
     logger: mockServices.logger.mock(),
     database: mockServices.database({
@@ -181,7 +184,7 @@ async function bootPortal(options: {
     installationDataService,
     pluginProvider: loadedPlugins(options.loaded),
     logger: mockServices.logger.mock(),
-    config: mockServices.rootConfig(),
+    config,
   });
   return express().use(router);
 }
@@ -500,6 +503,90 @@ describe('POST /plugin/:namespace/:name/configuration', () => {
         .get('/plugin/default/example-editor/configuration')
         .expect(200);
       expect(stored.body.configYaml ?? '').not.toContain('sonarqube');
+    },
+  );
+});
+
+describe('extensions.installation.enabled', () => {
+  const editorYaml = [
+    `- package: ${EDITOR}`,
+    '  disabled: false',
+    '  pluginConfig:',
+    '    sonarqube:',
+    '      baseUrl: https://sonar.example.com',
+    '',
+  ].join('\n');
+  const packageYaml = [`package: ${INSTALLED_NOW}`, 'disabled: false', ''].join(
+    '\n',
+  );
+  const writes: Array<[string, (app: express.Express) => request.Test]> = [
+    [
+      'POST /plugin/:namespace/:name/configuration',
+      app =>
+        request(app)
+          .post('/plugin/default/example-editor/configuration')
+          .send({ configYaml: editorYaml }),
+    ],
+    [
+      'PATCH /plugin/:namespace/:name/configuration/disable',
+      app =>
+        request(app)
+          .patch('/plugin/default/example-editor/configuration/disable')
+          .send({ disabled: false }),
+    ],
+    [
+      'POST /package/:namespace/:name/configuration',
+      app =>
+        request(app)
+          .post('/package/default/example-fresh/configuration')
+          .send({ configYaml: packageYaml }),
+    ],
+    [
+      'PATCH /package/:namespace/:name/configuration/disable',
+      app =>
+        request(app)
+          .patch('/package/default/example-fresh/configuration/disable')
+          .send({ disabled: false }),
+    ],
+  ];
+
+  it.each(writes)(
+    'refuses %s and stores nothing when it is false',
+    async (_route, write) => {
+      const app = await bootPortal({
+        loaded: [],
+        storedBeforeBoot: [],
+        config: { extensions: { installation: { enabled: false } } },
+      });
+
+      const response = await write(app);
+
+      expect(response.status).toBe(403);
+      expect(response.body.error.message).toContain(
+        'extensions.installation.enabled',
+      );
+      for (const path of [
+        '/plugin/default/example-editor/configuration',
+        '/package/default/example-fresh/configuration',
+      ]) {
+        const stored = await request(app).get(path).expect(200);
+        expect(stored.body.configYaml).toBeUndefined();
+      }
+    },
+  );
+
+  it.each(writes)(
+    'accepts %s when it is true or not set',
+    async (_r, write) => {
+      const enabled = await bootPortal({
+        loaded: [],
+        storedBeforeBoot: [],
+        config: { extensions: { installation: { enabled: true } } },
+      });
+      await write(enabled).expect(200);
+
+      const notSet = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+      await write(notSet).expect(200);
     },
   );
 });

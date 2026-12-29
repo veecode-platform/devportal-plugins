@@ -78,6 +78,21 @@ export async function createRouter(
     next();
   };
 
+  const requireInstallationEnabled = (
+    _req: Request,
+    _res: Response,
+    next: NextFunction,
+  ) => {
+    if (
+      config.getOptionalBoolean('extensions.installation.enabled') === false
+    ) {
+      throw new NotAllowedError(
+        "Plugin installation is disabled: 'extensions.installation.enabled' is false",
+      );
+    }
+    next();
+  };
+
   const router = Router();
   const permissionsIntegrationRouter = createPermissionIntegrationRouter({
     resourceType: RESOURCE_TYPE_EXTENSIONS_PLUGIN,
@@ -253,6 +268,7 @@ export async function createRouter(
 
   router.post(
     '/package/:namespace/:name/configuration',
+    requireInstallationEnabled,
     requireInitializedInstallationDataService,
     async (req, res) => {
       const extensionsPackage = await getAuthorizedPackage(
@@ -287,6 +303,7 @@ export async function createRouter(
 
   router.patch(
     '/package/:namespace/:name/configuration/disable',
+    requireInstallationEnabled,
     requireInitializedInstallationDataService,
     async (req, res) => {
       const extensionsPackage = await getAuthorizedPackage(
@@ -434,6 +451,7 @@ export async function createRouter(
 
   router.post(
     '/plugin/:namespace/:name/configuration',
+    requireInstallationEnabled,
     requireInitializedInstallationDataService,
     async (req, res) => {
       const plugin = await getAuthorizedPlugin(
@@ -478,6 +496,7 @@ export async function createRouter(
 
   router.patch(
     '/plugin/:namespace/:name/configuration/disable',
+    requireInstallationEnabled,
     requireInitializedInstallationDataService,
     async (req, res) => {
       const plugin = await getAuthorizedPlugin(
