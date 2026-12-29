@@ -956,3 +956,31 @@ Rejected:
 
 Residual risk: a repository that had the file at its root and moves it elsewhere while a promotion
 is open still ends that promotion as a teardown.
+
+## PDR-030: Promoting an Experiment Requires a Chart That Attaches the Plugin
+
+**Date:** 2026-12-29
+**Status:** Proposed. Awaits the owner's acceptance.
+
+Amendment to PDR-013. That record keeps the `konghq.com/plugins` annotation out of the edits and
+out of the render check, because the golden-path Ingress composes it. A chart without that idiom
+renders the same `KongPlugin`, so the check passes, but nothing attaches it: after the merge the
+experiment is gone (PDR-020) and the route runs without the plugin until the record ends as `failed`.
+
+Decision:
+
+- **The annotation is still not an edit.** The render check now reads it: for an experiment, once
+  the config matches, the rendered chart must hold an attachment. That is an entry in a
+  `konghq.com/plugins` annotation, or an `ExtensionRef` filter of an `HTTPRoute` that names a
+  `KongPlugin`.
+- **The name only has to end in `-<plugin type>`.** The check renders with a placeholder release
+  name, and a chart may build the attached name from another value, such as a component id.
+- **`kong.promotion.requireAttachment: false` turns it off**, for a chart that is attached from
+  outside, or whose Ingress renders only with values from the deploy. The refusal names the setting.
+- An edit in code and a delete in code are not checked: their plugin is already on the route.
+
+Rejected: comparing the exact name (it refuses charts that work today, see above); adding the
+annotation as an edit (an Ingress template is authored by the service team, PDR-013 and PDR-024).
+
+Residual risk: an annotation on a `Service` passes and yields a plugin scoped to the service, which
+the finalizer does not find on the route.

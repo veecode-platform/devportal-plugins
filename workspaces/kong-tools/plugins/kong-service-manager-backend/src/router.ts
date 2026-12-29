@@ -123,6 +123,7 @@ export async function createRouter({
   helmPath = 'helm',
   helmTimeoutSeconds = 60,
   editInCodeEnabled = false,
+  requireAttachment = true,
 }: {
   logger?: LoggerService;
   httpAuth: HttpAuthService;
@@ -151,6 +152,12 @@ export async function createRouter({
    * @default false
    */
   editInCodeEnabled?: boolean;
+  /**
+   * `kong.promotion.requireAttachment` (PDR-030) — whether promoting an
+   * experiment needs a rendered resource that attaches the plugin.
+   * @default true
+   */
+  requireAttachment?: boolean;
 }): Promise<express.Router> {
   const router = Router();
   router.use(express.json());
@@ -343,12 +350,32 @@ export async function createRouter({
     adapter: KongPluginAdapter,
     edits: FileEdit[],
     liveConfig: NormalizedConfig,
+    mode: PromotionMode,
   ): Promise<{ dir: string; cleanup: () => Promise<void>; check: EquivalenceResult }> {
     // `ref` is a pinned commit SHA (F3), not the moving default-branch name, so
     // the render check and the promotion branch are cut from the same tree.
     const { dir, cleanup } = await client.materializeChart(repo, ref);
-    const check = await renderCheck({ repoDir: dir, adapter, edits, liveConfig, helmPath, helmTimeoutSeconds });
+    const check = await renderCheck({
+      repoDir: dir,
+      adapter,
+      edits,
+      liveConfig,
+      helmPath,
+      helmTimeoutSeconds,
+      // An edit in code targets a plugin that the chart already attaches.
+      requireAttachment: requireAttachment && mode === 'experiment',
+    });
     return { dir, cleanup, check };
+  }
+
+  /** Why the generated chart of a promotion was refused, for promote and preview. */
+  function promotionRefusal(
+    adapter: KongPluginAdapter,
+    check: EquivalenceResult,
+  ): string | undefined {
+    return check.unattached
+      ? check.diff
+      : `Generated chart does not reproduce the live config for '${adapter.pluginType}': ${check.diff}`;
   }
 
   /**
@@ -1017,7 +1044,7 @@ export async function createRouter({
         mode === 'code-only'
           ? adapter.toChartEdits(snapshot).filter(e => e.op !== 'create')
           : adapter.toChartEdits(snapshot);
-      const { dir, cleanup, check } = await materializeAndCheck(gitlabClient, repo, baseSha, adapter, edits, snapshot);
+      const { dir, cleanup, check } = await materializeAndCheck(gitlabClient, repo, baseSha, adapter, edits, snapshot, mode);
 
       try {
         if (!check.equal) {
@@ -1036,7 +1063,7 @@ export async function createRouter({
           throw new ConflictError(
             mode === 'code-only'
               ? `The chart does not expose '${adapter.pluginType}' as an editable value on this route, so editing in code can't reproduce the requested config — edit the plugin directly in the service's chart. Detail: ${check.diff}`
-              : `Generated chart does not reproduce the live config for '${adapter.pluginType}': ${check.diff}`,
+              : promotionRefusal(adapter, check),
           );
         }
 
@@ -1180,16 +1207,14 @@ export async function createRouter({
         mode === 'code-only'
           ? adapter.toChartEdits(previewConfig).filter(e => e.op !== 'create')
           : adapter.toChartEdits(previewConfig);
-      const { dir, cleanup, check } = await materializeAndCheck(gitlabClient, repo, baseSha, adapter, edits, previewConfig);
+      const { dir, cleanup, check } = await materializeAndCheck(gitlabClient, repo, baseSha, adapter, edits, previewConfig, mode);
 
       try {
         if (!check.equal) {
           // Unlike promote, a preview has nothing in flight to conflict
           // with — a mismatch here just means the current live config
           // wouldn't reproduce from the chart yet, a client-facing 400.
-          throw new InputError(
-            `Generated chart does not reproduce the live config for '${adapter.pluginType}': ${check.diff}`,
-          );
+          throw new InputError(promotionRefusal(adapter, check));
         }
 
         const files = await Promise.all(

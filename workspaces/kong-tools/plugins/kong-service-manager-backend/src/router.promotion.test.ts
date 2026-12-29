@@ -122,6 +122,7 @@ async function buildApp(deps: {
   promotionStore?: jest.Mocked<PromotionStore>;
   gitlabClient?: jest.Mocked<GitlabClient>;
   editInCodeEnabled?: boolean;
+  requireAttachment?: boolean;
   /** Stubs the ADR-018 helm gate present whenever promotion is actually enabled — needed to exercise the capabilities endpoint's non-disabled branch. */
   helmAvailable?: boolean;
 }) {
@@ -135,6 +136,7 @@ async function buildApp(deps: {
     promotionStore: deps.promotionStore,
     gitlabClient: deps.gitlabClient,
     editInCodeEnabled: deps.editInCodeEnabled,
+    requireAttachment: deps.requireAttachment,
     helmGate:
       deps.helmAvailable === undefined
         ? undefined
@@ -162,6 +164,16 @@ function withRealChart(gitlabClient: jest.Mocked<GitlabClient>): { cleanup: () =
       if (dir) await fs.rm(dir, { recursive: true, force: true });
     },
   };
+}
+
+/** Removes the Ingress from the charts the mock materializes from now on, so that nothing in them attaches a plugin. */
+function withoutIngress(gitlabClient: jest.Mocked<GitlabClient>): void {
+  const materialize = gitlabClient.materializeChart.getMockImplementation()!;
+  gitlabClient.materializeChart.mockImplementation(async (...args) => {
+    const chart = await materialize(...args);
+    await fs.rm(path.join(chart.dir, 'chart/templates/ingress.yaml'));
+    return chart;
+  });
 }
 
 /** A rate-limiting KongPlugin template that routes `minute` through chart values (the golden-path scaffolder shape) — editing the value in `values.yaml` changes the rendered config. */
@@ -666,6 +678,51 @@ describe('promote to code (Task P3)', () => {
     });
   });
 
+  describe('a chart that does not attach the plugin (PDR-030)', () => {
+    async function promoteWithoutIngress(url: string, requireAttachment?: boolean) {
+      const kongService = kongServiceMock();
+      kongService.getRouteAssociatedPlugins.mockResolvedValue([routePlugin]);
+      const promotionStore = promotionStoreMock();
+      promotionStore.upsertDraft.mockResolvedValue(draftRow());
+      const gitlabClient = gitlabClientMock();
+      gitlabClient.openMergeRequest.mockResolvedValue(mr);
+      const chart = withRealChart(gitlabClient);
+      withoutIngress(gitlabClient);
+      const app = await buildApp({ kongService, promotionStore, gitlabClient, requireAttachment });
+      try {
+        const res = await request(app).post(url).send({ entityRef: 'component:default/svc' });
+        return { res, promotionStore, gitlabClient };
+      } finally {
+        await chart.cleanup();
+      }
+    }
+
+    it('promote 409s, opens no merge request, and ends the record as failed', async () => {
+      const { res, promotionStore, gitlabClient } = await promoteWithoutIngress(PROMOTE_URL);
+      expect(res.status).toBe(409);
+      expect(res.body.error.message).toContain('kong.promotion.requireAttachment');
+      expect(res.body.error.message).not.toContain('does not reproduce');
+      expect(gitlabClient.openMergeRequest).not.toHaveBeenCalled();
+      expect(promotionStore.transition).toHaveBeenLastCalledWith(
+        draftRow().id,
+        'failed',
+        { detail: expect.stringContaining('konghq.com/plugins') },
+      );
+    });
+
+    it('preview 400s with the same reason', async () => {
+      const { res } = await promoteWithoutIngress(PREVIEW_URL);
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain('kong.promotion.requireAttachment');
+      expect(res.body.error.message).not.toContain('does not reproduce');
+    });
+
+    it('promote and preview go through when requireAttachment is false', async () => {
+      expect((await promoteWithoutIngress(PROMOTE_URL, false)).res.status).toBe(201);
+      expect((await promoteWithoutIngress(PREVIEW_URL, false)).res.status).toBe(200);
+    });
+  });
+
   describe('edit in code (issue #135)', () => {
     // Code-owned in the only shape edit-in-code accepts: no portal
     // defaultTags, and reconciled by the Kong Ingress Controller — the same
@@ -746,6 +803,30 @@ describe('promote to code (Task P3)', () => {
         const writtenValues = await fs.readFile(path.join(materialized.dir, 'chart/values.yaml'), 'utf8');
         expect(writtenValues).toMatch(/minute: 30/);
         expect(writtenValues).toMatch(/kongPlugins is intentionally empty/);
+      } finally {
+        await chart.cleanup();
+      }
+    });
+
+    it('promote 201s an edit in code whose chart does not render the attachment — the plugin is already on the route (PDR-030)', async () => {
+      const promotionStore = promotionStoreMock();
+      promotionStore.upsertDraft.mockResolvedValue(draftRow({ mode: 'code-only', config_snapshot: { minute: 30 } }));
+      const gitlabClient = gitlabClientMock();
+      gitlabClient.openMergeRequest.mockResolvedValue(mr);
+      const chart = withCodeOwnedChart(gitlabClient, VALUES_ROUTED_RL_TEMPLATE);
+      withoutIngress(gitlabClient);
+
+      const app = await buildApp({
+        kongService: kongServiceForCodeOwned(),
+        promotionStore,
+        gitlabClient,
+        editInCodeEnabled: true,
+      });
+      try {
+        const res = await request(app)
+          .post(PROMOTE_URL)
+          .send({ entityRef: 'component:default/svc', config: { minute: 30 } });
+        expect(res.status).toBe(201);
       } finally {
         await chart.cleanup();
       }

@@ -123,6 +123,38 @@ default (`{{ .Values.image.tag | default .Chart.AppVersion }}`) and keep the
 relies on: values that only CI overrides never influence the rendered
 `KongPlugin` objects — only those are compared.
 
+**The target chart must attach the plugin to the route.** Promote generates the
+`KongPlugin` as `<release name>-<plugin type>`. A `KongPlugin` acts only where
+another resource names it, so the check also looks in the rendered chart for:
+
+- an entry that ends in `-<plugin type>` in a `konghq.com/plugins` annotation; or
+- an `ExtensionRef` filter of an `HTTPRoute` that names such a `KongPlugin`.
+
+Without one, preview and promote are refused and the experimental plugin stays.
+For example, this Ingress template attaches the rate limit once the promotion
+adds its values:
+
+```yaml
+metadata:
+  annotations:
+    {{- if (.Values.kongPlugins).rateLimiting }}
+    konghq.com/plugins: {{ .Release.Name }}-rate-limiting
+    {{- end }}
+```
+
+If the attachment is outside the chart, or depends on values that only the
+deploy provides, turn this part of the check off:
+
+```yaml
+kong:
+  promotion:
+    requireAttachment: false # default: true
+```
+
+The check accepts the annotation on any resource. On a `Service` it attaches the
+plugin to the service, not to the route, and the finalizer reads the route: such
+a promotion ends as `failed` even with the plugin active on the service.
+
 **The deploy job must declare a GitLab `environment:`.** The promotion
 finalizer decides "the merge was deployed" from the GitLab *deployments* API
 (a successful deployment of the default branch created at or after the merge —

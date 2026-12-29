@@ -119,6 +119,74 @@ describe('renderCheck', () => {
     expect(result.diff).toContain('rate-limiting');
   });
 
+  describe('requireAttachment (PDR-030)', () => {
+    const liveConfig = { minute: 60 };
+    const check = (requireAttachment?: boolean) =>
+      renderCheck({
+        repoDir,
+        adapter: rateLimitingAdapter,
+        edits: rateLimitingAdapter.toChartEdits(liveConfig),
+        liveConfig,
+        requireAttachment,
+      });
+    /** Replaces the fixture's Ingress, which attaches the plugin, with the given resource. */
+    const replaceIngress = (manifest: string) =>
+      fs.writeFile(path.join(repoDir, 'chart/templates/ingress.yaml'), manifest, 'utf8');
+    const ingress = (annotation: string) => `apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}
+  annotations:
+    ${annotation}
+`;
+    const httpRoute = (pluginName: string) => `apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  rules:
+    - backendRefs:
+        - name: {{ .Release.Name }}
+    - filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: configuration.konghq.com
+            kind: KongPlugin
+            name: ${pluginName}
+`;
+
+    it('accepts a chart whose Ingress attaches the generated plugin', async () => {
+      expect(await check(true)).toEqual({ equal: true });
+    });
+
+    it.each([
+      ['an Ingress annotation built from another name', ingress('konghq.com/plugins: my-cors, my-service-rate-limiting')],
+      ['an HTTPRoute filter with the generated name', httpRoute('{{ .Release.Name }}-rate-limiting')],
+      ['an HTTPRoute filter built from another name', httpRoute('my-service-rate-limiting')],
+    ])('accepts %s', async (_case, manifest) => {
+      await replaceIngress(manifest);
+      expect(await check(true)).toEqual({ equal: true });
+    });
+
+    it.each([
+      ['no annotation', ingress('example.org/team: one')],
+      ['an annotation for other plugins only', ingress('konghq.com/plugins: my-service-correlation-id')],
+      ['an HTTPRoute filter for another plugin', httpRoute('my-service-correlation-id')],
+    ])('refuses a chart with %s, and names the attachment and the setting', async (_case, manifest) => {
+      await replaceIngress(manifest);
+      const result = await check(true);
+      expect(result.equal).toBe(false);
+      expect(result.diff).toContain('konghq.com/plugins');
+      expect(result.diff).toContain('-rate-limiting');
+      expect(result.diff).toContain('kong.promotion.requireAttachment');
+    });
+
+    it('does not look for an attachment unless asked to', async () => {
+      await replaceIngress(ingress('example.org/team: one'));
+      expect(await check()).toEqual({ equal: true });
+    });
+  });
+
   // --- delete-in-code (issue #3): expectAbsent inverts the contract ---
 
   it('expectAbsent: succeeds once the generated template is removed', async () => {
