@@ -170,6 +170,55 @@ initiator-maintainer action. The reasons are in [DECISIONS.md](DECISIONS.md) (PD
 - **A result file names a configured environment.** `appPublication.environments` lists them, `dev` by default. A deploy
   whose result file names another environment does not count as published, and the backend log gives that environment and
   the name of the setting.
+- **The deploy job leaves a result file.** A deploy counts as published only when the deploy job succeeds and leaves a valid
+  result file. A job that succeeds without one gives the state `failed` and a next step that says publication cannot be
+  confirmed.
+
+### The deploy result file
+
+The job named in `appPublication.deployJobName` (`deploy` by default) writes the artifact named in
+`appPublication.deployResultArtifact` (`smoke-result.json` by default). Both names are configurable; the format is not:
+
+```json
+{
+  "schema": 2,
+  "job": "deploy",
+  "result": "passed",
+  "code": "ok",
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "environment": "dev",
+  "chart": null,
+  "pieces": [
+    {
+      "piece": "back",
+      "result": "passed",
+      "code": "ok",
+      "checks": [
+        {
+          "target": "service",
+          "path": "/ready",
+          "status": 200,
+          "ok": true,
+          "attempts": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `job` and `commit` are the name and the commit of the GitLab job that wrote the file.
+- `environment` is one of `appPublication.environments`, and each `piece` is a piece of the app, listed once.
+- `code` is `ok`, `validate_failed`, `install_failed`, `path_failed` or `not_run`, for the file and for each piece. The file
+  can also have `platform_failed`, or `superseded` with the result `skipped` and no pieces.
+- `result` is `passed` for `ok` and `failed` for a failure. A piece the job did not reach has `not_attempted`.
+- A file with the code `ok` lists at least one piece, and every piece in it has the code `ok`.
+- After it writes a failure code, the job must end with an error. The failure code of a job that succeeded is not used.
+- A file with the code `validate_failed`, `install_failed`, `path_failed` or `not_run` lists at least one piece with the same
+  code. For `path_failed`, that piece has a check with `ok` set to `false`.
+- A check's `target` is `service`, and its `path` is `/ready` or `/health`. `status` is `null` when nothing answered.
+- `chart` is optional: `null`, or the `version` and the `sha256` `digest` of the chart. A piece may name its `release`. A file
+  with any other key is not used.
 
 ## Configuration
 

@@ -189,6 +189,9 @@ export const PLATFORM_FAILED = (link: string): string =>
 export const DEPLOY_NO_DETAIL = (link: string): string =>
   `The deploy failed and left no result the portal can read. Explain the cause to the user from the end of its log in failedJobs, without repeating any value that looks like a secret; if the cause is in the platform, give the platform team this link: ${link}. Do not change the code until they answer.`;
 
+export const DEPLOY_NOT_CONFIRMED = (link: string): string =>
+  `The deploy job succeeded but left no result the portal can read, so publication cannot be confirmed. Do not report the app as published and do not change the code. Give the platform team this link: ${link}.`;
+
 export const DEFAULT_PIPELINE_ENDED = (commit: string, link: string): string =>
   `The default-branch pipeline for commit \`${commit}\` was canceled or skipped before its deploy finished. Give the platform team this link: ${link}.`;
 

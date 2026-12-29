@@ -120,3 +120,32 @@ describe('a result file for an environment that is not configured', () => {
     expect(w.deps.logger.warn).not.toHaveBeenCalled();
   });
 });
+
+describe('a deploy job that succeeded and left no result the portal can read', () => {
+  it.each([
+    ['no file', undefined],
+    ['a file that is not a result', 'not a result file'],
+    ['a file for another environment', smokeFile(COMMIT, 'staging')],
+  ])(
+    'says that the job succeeded and publication is not confirmed, with %s',
+    async (_name, file) => {
+      const w = world();
+      deployed(w, [COMMIT]);
+      if (file !== undefined) {
+        w.gitlab.reply(paths.artifact(300, SMOKE_FILE), text(file));
+      }
+
+      for (const output of [
+        await run(w, WAIT_FOR_APP_PUBLICATION, wait),
+        await run(w, GET_APP_STATUS, status),
+      ]) {
+        expect(output.state).toBe('failed');
+        expect(output.nextStep).toContain('The deploy job succeeded');
+        expect(output.nextStep).toContain('cannot be confirmed');
+        expect(output.nextStep).toContain(`${PROJECT_WEB_URL}/-/jobs/300`);
+        expect(output.nextStep).not.toContain('The deploy failed');
+        expect(output.nextStep).not.toContain('its log');
+      }
+    },
+  );
+});

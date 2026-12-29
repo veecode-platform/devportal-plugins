@@ -595,7 +595,14 @@ export async function readDeployStep(
       };
     }
   }
-  return noDetailStep(ctx, job, pipeline);
+  return noDetailStep(
+    ctx,
+    job,
+    pipeline,
+    job.status === 'success' && file === undefined
+      ? S.DEPLOY_NOT_CONFIRMED(link)
+      : S.DEPLOY_NO_DETAIL(link),
+  );
 }
 
 /**
@@ -607,8 +614,8 @@ export async function noDetailStep(
   ctx: FailureContext,
   job: JobShape,
   pipeline: { sha: string },
+  sentence: string,
 ): Promise<Extract<DeployStep, { kind: 'failed' }>> {
-  const sentence = S.DEPLOY_NO_DETAIL(linkText(ctx.projectWebUrl, job.web_url));
   const deploy = noDetailDeploy(pipeline.sha);
   if (job.status !== 'failed') {
     return {
