@@ -78,6 +78,17 @@ const CATALOG: Entity[] = [
   ownedBy('API', 'default', 'group:default/team-a'),
   ownedBy('System', 'other-ns', 'group:default/team-a'),
   ownedBy('Component', 'default', 'group:default/team-b'),
+  // team-a's own System, with a namespace annotation that names another app.
+  {
+    apiVersion: 'backstage.io/v1alpha1',
+    kind: 'System',
+    metadata: {
+      name: 'app-c',
+      namespace: 'default',
+      annotations: { 'backstage.io/kubernetes-namespace': 'app-b' },
+    },
+    relations: [{ type: RELATION_OWNED_BY, targetRef: 'group:default/team-a' }],
+  },
 ];
 
 const OWNER_ROUTE = '/v1/cost-per-app/entity/default/system/app-a';
@@ -97,12 +108,16 @@ async function buildApp(options: {
   cache?: CacheService;
   userInfo?: UserInfoService;
   credentials?: BackstageCredentials;
+  opencostBaseUrl?: string;
 }): Promise<express.Express> {
   const config = readCostInsightsAwsConfig(
     new ConfigReader({
       aws: {
         costInsights: {
           cache: { enable: options.cacheEnable ?? false },
+          ...(options.opencostBaseUrl
+            ? { opencost: { baseUrl: options.opencostBaseUrl } }
+            : {}),
         },
       },
     }),
@@ -586,6 +601,207 @@ describe('createRouter', () => {
       expect(response.body).not.toEqual(ownerResponse);
       expect(primedGet).not.toHaveBeenCalled();
       expect(costPerApp.getReport).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET /v1/cluster-cost', () => {
+    const OPENCOST = 'http://opencost.example';
+    const denied = () =>
+      mockServices.permissions({ result: AuthorizeResult.DENY });
+    const allowed = () =>
+      mockServices.permissions({ result: AuthorizeResult.ALLOW });
+
+    // OpenCost answers with one row per app; the fetch is the only OpenCost call.
+    function openCost() {
+      return jest.spyOn(globalThis, 'fetch').mockImplementation(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  'app-a': {
+                    name: 'app-a',
+                    cpuCost: 1,
+                    ramCost: 1,
+                    totalCost: 2,
+                  },
+                  'app-b': {
+                    name: 'app-b',
+                    cpuCost: 3,
+                    ramCost: 1,
+                    totalCost: 4,
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      );
+    }
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it.each([
+      ['the cost read permission is denied', '/v1/cluster-cost/yesterday'],
+      [
+        'the caller is a non-owner of the entity',
+        '/v1/cluster-cost/entity/default/system/app-a',
+      ],
+    ])('returns 403 when %s', async (_case, path) => {
+      const fetch = openCost();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: NOT_OWNER,
+        opencostBaseUrl: OPENCOST,
+      });
+
+      const response = await request(app).get(path);
+
+      expect(response.status).toEqual(403);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('returns the whole-cluster spend to a caller with the permission', async () => {
+      const fetch = openCost();
+      const app = await buildApp({
+        permissions: allowed(),
+        opencostBaseUrl: OPENCOST,
+      });
+
+      const response = await request(app).get('/v1/cluster-cost/yesterday');
+
+      expect(response.status).toEqual(200);
+      // Both rows cost something but OpenCost gave no efficiency, so the efficiency is unmeasured.
+      expect(response.body).toEqual({
+        window: 'yesterday',
+        spend: 6,
+        efficiency: null,
+      });
+      expect(fetch).toHaveBeenCalledWith(
+        `${OPENCOST}/allocation/compute?window=yesterday&aggregate=namespace`,
+        expect.anything(),
+      );
+    });
+
+    it('lets an owner of an app System without a cost annotation read the row named after the app', async () => {
+      const fetch = openCost();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        opencostBaseUrl: OPENCOST,
+      });
+
+      const response = await request(app).get(
+        '/v1/cluster-cost/entity/default/system/app-a',
+      );
+
+      expect(response.status).toEqual(200);
+      expect(response.body.allocation).toMatchObject({
+        name: 'app-a',
+        totalCost: 2,
+      });
+      expect(JSON.stringify(response.body)).not.toContain('app-b');
+      expect(fetch).toHaveBeenCalledWith(
+        `${OPENCOST}/allocation/compute?window=7d&aggregate=namespace&accumulate=true`,
+        expect.anything(),
+      );
+    });
+
+    it('refuses an owner whose System has a cost annotation pointed at another app', async () => {
+      const fetch = openCost();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        opencostBaseUrl: OPENCOST,
+      });
+
+      const response = await request(app).get(
+        '/v1/cluster-cost/entity/default/system/app-c',
+      );
+
+      expect(response.status).toEqual(403);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'an owner of an API with the app name',
+        '/v1/cluster-cost/entity/default/api/app-a',
+      ],
+      [
+        'an owner of a System in another namespace',
+        '/v1/cluster-cost/entity/other-ns/system/app-a',
+      ],
+      ['the owner for the whole-cluster route', '/v1/cluster-cost/yesterday'],
+    ])('returns 403 to %s without the permission', async (_case, path) => {
+      const fetch = openCost();
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        opencostBaseUrl: OPENCOST,
+      });
+
+      const response = await request(app).get(path);
+
+      expect(response.status).toEqual(403);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 to a service caller without the permission', async () => {
+      const app = await buildApp({
+        permissions: denied(),
+        userInfo: OWNER,
+        credentials: mockCredentials.service(),
+        opencostBaseUrl: OPENCOST,
+      });
+
+      const response = await request(app).get(
+        '/v1/cluster-cost/entity/default/system/app-a',
+      );
+
+      expect(response.status).toEqual(403);
+    });
+
+    it('answers 503 with the not-configured code when no OpenCost address is set', async () => {
+      const fetch = openCost();
+      const app = await buildApp({ permissions: allowed() });
+
+      const response = await request(app).get('/v1/cluster-cost/yesterday');
+
+      expect(response.status).toEqual(503);
+      expect(response.body.code).toEqual('opencost-not-configured');
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('keeps the cluster answer out of the response cache, and stores the day it read instead', async () => {
+      openCost();
+      const set = jest.fn().mockResolvedValue(undefined);
+      const cache = mockServices.cache.mock({
+        get: jest.fn().mockResolvedValue(undefined),
+        set,
+        withOptions: jest.fn().mockReturnValue({
+          get: jest.fn().mockResolvedValue(undefined),
+          set,
+          delete: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+      const app = await buildApp({
+        permissions: allowed(),
+        cacheEnable: true,
+        cache,
+        opencostBaseUrl: OPENCOST,
+      });
+
+      const response = await request(app).get('/v1/cluster-cost/yesterday');
+
+      expect(response.status).toEqual(200);
+      const keys = set.mock.calls.map(([key]) => key as string);
+      expect(keys.some(key => key.startsWith('cost-insights:'))).toBe(false);
+      expect(
+        keys.some(key => /^cluster-cost:yesterday:namespace:/.test(key)),
+      ).toBe(true);
     });
   });
 });

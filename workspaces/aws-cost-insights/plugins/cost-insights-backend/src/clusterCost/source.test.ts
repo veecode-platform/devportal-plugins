@@ -1,0 +1,258 @@
+/**
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { CostSourceError } from '../costPerApp/router';
+import { ClusterCostSource } from './source';
+
+const BASE = 'http://opencost.example/';
+const DAY = Date.parse('2026-12-27T12:00:00Z');
+
+const BODY = {
+  data: [
+    {
+      'shared-namespace': {
+        name: 'shared-namespace',
+        cpuCost: 1,
+        ramCost: 1,
+        totalCost: 2,
+      },
+    },
+  ],
+};
+
+function answer(status: number, body: unknown = BODY): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function memoryCache() {
+  const store = new Map<string, any>();
+  return {
+    store,
+    get: jest.fn(async (key: string): Promise<any> => store.get(key)),
+    set: jest.fn(async (key: string, value: any): Promise<void> => {
+      store.set(key, value);
+    }),
+  };
+}
+
+function sourceWith(
+  fetcher: jest.Mock,
+  extra: Partial<ConstructorParameters<typeof ClusterCostSource>[0]> = {},
+) {
+  return new ClusterCostSource({
+    baseUrl: BASE,
+    cacheTtlMs: 1000,
+    cacheReadTimeoutMs: 100,
+    now: () => DAY,
+    fetcher,
+    ...extra,
+  });
+}
+
+describe('ClusterCostSource', () => {
+  it('is not configured without an OpenCost address', () => {
+    const source = new ClusterCostSource({
+      baseUrl: undefined,
+      cacheTtlMs: 1000,
+      cacheReadTimeoutMs: 100,
+    });
+
+    expect(source.configured).toBe(false);
+  });
+
+  it('asks OpenCost for the fixed options of the window, and nothing else', async () => {
+    const fetcher = jest.fn(async () => answer(200));
+    const source = sourceWith(fetcher);
+
+    await source.allocations('7d', 'label:app.kubernetes.io/part-of');
+
+    expect(fetcher).toHaveBeenCalledWith(
+      'http://opencost.example/allocation/compute?window=7d&aggregate=label%3Aapp.kubernetes.io%2Fpart-of&accumulate=true',
+      { signal: expect.any(AbortSignal) },
+    );
+  });
+
+  it('asks for yesterday without accumulating it', async () => {
+    const fetcher = jest.fn(
+      async (_url: string, _init: { signal: AbortSignal }) => answer(200),
+    );
+
+    await sourceWith(fetcher).allocations('yesterday', 'namespace');
+
+    expect(fetcher.mock.calls[0][0]).toBe(
+      'http://opencost.example/allocation/compute?window=yesterday&aggregate=namespace',
+    );
+  });
+
+  it('reduces the rows it returns', async () => {
+    const source = sourceWith(jest.fn(async () => answer(200)));
+
+    await expect(source.allocations('yesterday', 'namespace')).resolves.toEqual(
+      {
+        'shared-namespace': {
+          name: 'shared-namespace',
+          cpuCost: 1,
+          ramCost: 1,
+          totalCost: 2,
+          efficiency: null,
+        },
+      },
+    );
+  });
+
+  it('fails with a source error when OpenCost is unreachable', async () => {
+    const source = sourceWith(
+      jest.fn(async () => {
+        throw new Error('connect ECONNREFUSED');
+      }),
+    );
+
+    await expect(
+      source.allocations('yesterday', 'namespace'),
+    ).rejects.toBeInstanceOf(CostSourceError);
+  });
+
+  it('fails with a source error when OpenCost answers an error status', async () => {
+    const source = sourceWith(jest.fn(async () => answer(500, {})));
+
+    await expect(
+      source.allocations('yesterday', 'namespace'),
+    ).rejects.toMatchObject({ source: 'opencost' });
+  });
+
+  it('fails with a source error when OpenCost returns a body that is not JSON', async () => {
+    const source = sourceWith(
+      jest.fn(
+        async () => new Response('<html>gateway</html>', { status: 200 }),
+      ),
+    );
+
+    await expect(
+      source.allocations('yesterday', 'namespace'),
+    ).rejects.toMatchObject({ source: 'opencost' });
+  });
+
+  it('gives up on an OpenCost that does not answer in time', async () => {
+    const fetcher = jest.fn(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal.addEventListener('abort', () =>
+            reject(new Error('aborted')),
+          );
+        }),
+    );
+    const source = sourceWith(fetcher, { timeoutMs: 20 });
+
+    await expect(
+      source.allocations('yesterday', 'namespace'),
+    ).rejects.toBeInstanceOf(CostSourceError);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('serves a day it has read from the cache, without asking OpenCost again', async () => {
+    const cache = memoryCache();
+    const fetcher = jest.fn(async () => answer(200));
+    const source = sourceWith(fetcher, { cache });
+
+    const first = await source.allocations('yesterday', 'namespace');
+    const second = await source.allocations('yesterday', 'namespace');
+
+    expect(second).toEqual(first);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(cache.set).toHaveBeenCalledWith(
+      'cluster-cost:yesterday:namespace:2026-12-27',
+      first,
+      { ttl: 1000 },
+    );
+  });
+
+  it('asks OpenCost again on the next UTC day', async () => {
+    const cache = memoryCache();
+    const fetcher = jest.fn(async () => answer(200));
+    let now = DAY;
+    const source = sourceWith(fetcher, { cache, now: () => now });
+
+    await source.allocations('yesterday', 'namespace');
+    now = Date.parse('2026-12-28T00:30:00Z');
+    await source.allocations('yesterday', 'namespace');
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps each aggregate and window in its own cache entry', async () => {
+    const cache = memoryCache();
+    const fetcher = jest.fn(async () => answer(200));
+    const source = sourceWith(fetcher, { cache });
+
+    await source.allocations('7d', 'namespace');
+    await source.allocations('7d', 'label:app');
+    await source.allocations('yesterday', 'namespace');
+
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not keep an empty answer, so the next read asks again', async () => {
+    const cache = memoryCache();
+    const fetcher = jest.fn(async () => answer(200, { data: [] }));
+    const source = sourceWith(fetcher, { cache });
+
+    await source.allocations('yesterday', 'namespace');
+    await source.allocations('yesterday', 'namespace');
+
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads OpenCost when the cache fails or answers too slowly', async () => {
+    const failing = {
+      get: jest.fn(async () => {
+        throw new Error('cache down');
+      }),
+      set: jest.fn(async () => {
+        throw new Error('cache down');
+      }),
+    };
+    const slow = {
+      get: jest.fn(() => new Promise<undefined>(() => undefined)),
+      set: jest.fn(async () => undefined),
+    };
+    const fetcher = jest.fn(async () => answer(200));
+
+    await expect(
+      sourceWith(fetcher, { cache: failing }).allocations(
+        'yesterday',
+        'namespace',
+      ),
+    ).resolves.toBeDefined();
+    await expect(
+      sourceWith(fetcher, { cache: slow, cacheReadTimeoutMs: 20 }).allocations(
+        'yesterday',
+        'namespace',
+      ),
+    ).resolves.toBeDefined();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads OpenCost every time when the cache is off', async () => {
+    const fetcher = jest.fn(async () => answer(200));
+    const source = sourceWith(fetcher);
+
+    await source.allocations('yesterday', 'namespace');
+    await source.allocations('yesterday', 'namespace');
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
