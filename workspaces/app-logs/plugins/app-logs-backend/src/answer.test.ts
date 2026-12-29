@@ -14,6 +14,7 @@ import {
   settingsWith,
 } from './fixtures';
 import { type LogLine, LokiClient } from './loki';
+import { nextStepOf } from './nextStep';
 import { problemPatterns, REFUSED_VISITOR } from './problems';
 
 const APP: ReadableApp = {
@@ -396,6 +397,73 @@ describe('AppLogsReader', () => {
     expect(nextStep).toMatch(/no running copy now/);
     expect(nextStep).not.toMatch(/schedule/);
     expect(outside.nextStep).toMatch(/its schedule has it on at this time/);
+  });
+
+  it('tells an app that is off from one with a piece that is off', () => {
+    const saidWith = (
+      { offBySchedule = false, ...settings }: JsonObject,
+      ...copies: [running: number, wanted: number][]
+    ) =>
+      nextStepOf({
+        settings: settingsWith(settings),
+        logsRead: true,
+        stateNow: 'off',
+        offBySchedule: Boolean(offBySchedule),
+        pieces: copies.map(([running, wanted], index) => ({
+          piece: `piece${index}`,
+          state: wanted === 0 ? 'off' : 'running',
+          running,
+          wanted,
+          restarts: 0,
+        })),
+        fromElsewhere: 0,
+        past: false,
+        offWholeWindow: false,
+        searched: false,
+        linesFound: 0,
+        noLines: false,
+        healthChecksUnknown: false,
+        healthChecksCounted: true,
+        noRequests: false,
+        savesRefused: false,
+        stoppedInWindow: [],
+        problems: [],
+        withoutPiece: false,
+        pieceUnknown: false,
+        containerUnknown: false,
+        onlyBeforeCurrentVersion: false,
+        otherProblems: false,
+        doubtful: false,
+        tooLong: false,
+        problemsIncomplete: false,
+        onlyNewestRead: false,
+        slowRequests: 0,
+        silences: [],
+        withoutRhythm: [],
+        judged: true,
+        secretsFromApp: 0,
+        windowCut: false,
+      });
+    const said = (...copies: [running: number, wanted: number][]) =>
+      saidWith({}, ...copies);
+
+    expect(said([0, 0], [0, 0])).toMatch(/The app has no running copy now/);
+    expect(said([2, 2], [0, 0])).toMatch(
+      /^Kubernetes wants no copy of the piece piece1 now\. /,
+    );
+    expect(said([1, 0])).toMatch(/^Kubernetes wants no copy of the app now\. /);
+    for (const one of [said([2, 2], [0, 0]), said([1, 0])]) {
+      expect(one).not.toMatch(/no running copy/);
+    }
+    // The last copy is still stopping.
+    expect(
+      saidWith({ schedule: SCHEDULE, offBySchedule: true }, [1, 0]),
+    ).toMatch(
+      /^Kubernetes wants no copy of the app now, and its schedule has it off/,
+    );
+    expect(saidWith({ schedule: SCHEDULE }, [1, 0])).toMatch(
+      /^Kubernetes wants no copy of the app now, although its schedule has it on/,
+    );
   });
 
   it('names a schedule only when there is one', async () => {

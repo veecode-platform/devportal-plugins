@@ -200,11 +200,72 @@ describe('createRedactor', () => {
     // The README says that the rest of these shows.
     ['password=kq82 LmN9', 'password=[secret] LmN9'],
     ['password: kq82 LmN9', 'password: [secret] LmN9'],
+    ['password:>kq82LmN9', 'password:[secret]'],
   ])('hides the whole value that has no quotes: %s', (line, shown) => {
     const { text, found } = cleaned(line);
 
     expect(text).toBe(shown);
     expect(found.secrets).toBeGreaterThan(0);
+  });
+
+  it.each(['aB3xK9mP2,xK9;zz7', 'aB3,xK9mP2', 'dXNlcjpwYXNz'])(
+    'hides the whole credential of an authorization: %s',
+    credential => {
+      const forms = (value: string) => [
+        `Authorization: ${value} a`,
+        `authorization=${value} a`,
+        `"Authorization" => ${value} a`,
+        `Authorization: "${value}" a`,
+        `Authorization: \`${value}\` a`,
+        `map[Authorization:[${value}] a]`,
+        `{"authorization":"${value}","x":1} a`,
+        `{"authorization": ["${value}"]} a`,
+        `{\\"authorization\\":\\"${value}\\",\\"x\\":1} a`,
+      ];
+      for (const line of [
+        ...forms(`Bearer ${credential}`),
+        ...forms(`Token ${credential}`),
+        ...forms(credential),
+      ]) {
+        const { text, found } = cleaned(line);
+
+        for (const part of credential.split(/[,;]/).filter(Boolean)) {
+          expect(text).not.toContain(part);
+        }
+        expect(text).toContain('[secret]');
+        expect(found.secrets).toBe(1);
+      }
+    },
+  );
+
+  it.each([
+    '500: {"authorization":false,"error":"ECONNREFUSED","code":"57P01"}',
+    '500: {"authorization":null,"error":"ECONNREFUSED"}',
+    '500: {"authorization":{"allowed":false},"error":"ECONNREFUSED"}',
+    'authorization="denied: missing role billing-admin on project prod"',
+    'authorization: ***,user=x',
+    'user=x authorization=,status=401',
+  ])('keeps a message about an authorization: %s', line => {
+    expect(cleaned(line)).toEqual({ text: line, found: nothingFound() });
+  });
+
+  it('takes little time in what stands after a hidden authorization', () => {
+    const start = performance.now();
+    cleaned(`Authorization: [secret]${')'.repeat(63_000)}a`);
+
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
+  it('keeps what stands after an authorization', () => {
+    expect(cleaned('authorization=false,error=refused').text).toBe(
+      'authorization=[secret],error=refused',
+    );
+    expect(cleaned('authorization=aB3xK9, status=401').text).toBe(
+      'authorization=[secret] status=401',
+    );
+    expect(cleaned('{"authorization":"Basic aB3\\"xK9","a":1}').text).toBe(
+      '{"authorization":"[secret]","a":1}',
+    );
   });
 
   it.each([
@@ -1320,6 +1381,7 @@ describe('a hostile line', () => {
     ['many messages about a token', 'token:true,'],
     ['many cookies', 'cookie: '],
     ['many authorizations', 'authorization: a '],
+    ['an authorization before many parentheses', 'authorization:[secret])'],
     ['many at signs', 'a@'],
     ['many percent signs', 'a%25'],
     ['many spaces', 'token   '],

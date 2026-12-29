@@ -11,7 +11,12 @@ import {
   settingsWith,
 } from './fixtures';
 import type { LogLine } from './loki';
-import { problemPatterns, shortStack, sortEvents } from './problems';
+import {
+  problemPatterns,
+  REFUSED_VISITOR,
+  shortStack,
+  sortEvents,
+} from './problems';
 import { createRedactor } from './redact';
 import { summarize } from './requests';
 
@@ -1817,6 +1822,16 @@ describe('what counts as a problem', () => {
       expect(patterns.some(pattern => pattern.test(line))).toBe(true);
     },
   );
+
+  it('leaves out of a long period only the visitors that are no problem', async () => {
+    const line = (status: number, seconds: number) =>
+      accessLine({ path: '/prices', status, user: '-', seconds });
+    const { problems } = await sorted([lineAt(0, line(499, 12), PROXY)]);
+
+    expect(problems).toMatchObject([{ kind: 'unreachable', status: 499 }]);
+    expect(line(499, 12)).not.toMatch(fromLoki(REFUSED_VISITOR));
+    expect(line(403, 0.1)).toMatch(fromLoki(REFUSED_VISITOR));
+  });
 
   it('reads a JSON line that was cut in the middle of its stack', async () => {
     const whole = pinoLine(50, 'x', {

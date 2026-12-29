@@ -57,8 +57,11 @@ const URL_PARAMETER =
   /([?&;](?:code|state|sig|key|[\w-]{0,40}signature)=)[^&\s"'\\]+/gi;
 const COOKIES =
   /(\b(?:set-)?cookie\\?["']?\s{0,5}[:=]\s{0,5})(\[[^\]\r\n]{1,4000}|\\?["'][^"'\r\n]{1,4000}|(?=[^\r\n]{0,300}=)[^\r\n"']+)/gi;
+const QUOTED_AUTHORIZATION =
+  /(\bauthorization\\?["']?\s{0,5}(?:=>|[:=])\s{0,5}(?:\[\s{0,3})?(\\?["'`]))((?:(?!\2)(?:\\.|[^\\\r\n]))+)/gi;
+/** A scheme, such as Bearer, is a word that no comma ends. The credential goes up to the next space. */
 const AUTHORIZATION =
-  /(\bauthorization\\?["']?\s{0,5}[:=]\s{0,5}\\?["']?)([^\s,;"'\\}]+(?: [^\s,;"'\\}]+)?)/gi;
+  /(\bauthorization\\?["']?\s{0,5}(?:=>|[:=])\s{0,5})(?!(?:\[\s{0,3})?\\?["'`])((?:\S{0,40}[^\s,;] )?\S+)/gi;
 /** An empty value, and the end or the start of what holds it. */
 const NO_VALUE = /(?<![()[\]{},;&])[()[\]{},;&]+(?=\s|$)/y;
 const SPACE = /\s/g;
@@ -103,7 +106,7 @@ export function createRedactor(
     `(?:${secretName}|authorization|cookie|connect\\.sid)$`,
     'i',
   );
-  const named = `(?<![\\w.-])[\\w.-]{0,${MAX_NAME}}?${secretName}\\\\?["']?\\s{0,5}(?:=>|[:=](?!>))\\s{0,5}`;
+  const named = `(?<![\\w.-])[\\w.-]{0,${MAX_NAME}}?${secretName}\\\\?["']?\\s{0,5}(?:=>|=(?!>)|:)\\s{0,5}`;
   const quoted = new RegExp(
     `(${named}(?:\\[\\s{0,3})?)(\\\\?["'\`])((?:(?!\\2)(?:\\\\.|[^\\\\\\r\\n]))+)`,
     'gi',
@@ -162,9 +165,26 @@ export function createRedactor(
       const sure = isQuoted || isAssigned || /\d/.test(written);
       return hide(sure && !said && !PLACE_IN_A_LIST.test(name));
     };
-    const hideNamed = (_match: string, name: string, written: string) => {
-      const [bare] = written.split(/(?<![)\]}])[)\]}]+$/, 1);
-      return `${name}${masked(name, bare, false)}${written.slice(bare.length)}`;
+    /**
+     * Hides all that an authorization holds, because punctuation may be a part
+     * of a credential. After a message such as `false`, the rest is not of it.
+     */
+    const hideAuthorization = (
+      match: string,
+      name: string,
+      written: string,
+    ) => {
+      const [start] = /^[^\s,;"'`\\}]*(?: [^\s,;"'`\\}]+)?/.exec(written)!;
+      if (!written.includes(SECRET)) {
+        if (!/\w/.test(start) || masked(name, start, false) !== SECRET) {
+          return match;
+        }
+        if (isMessage(start)) {
+          return `${name}${SECRET}${written.slice(start.length)}`;
+        }
+      }
+      const end = /(?<![)\]}])[)\]}]+$/.exec(written.split(SECRET).pop()!);
+      return `${name}${SECRET}${end ? end[0] : ''}`;
     };
     /**
      * Nothing says where a value with no quotes ends. It is hidden up to the next
@@ -200,7 +220,10 @@ export function createRedactor(
       .replace(URL_PASSWORD, (_match, start) => `${start}${hide(true)}@`)
       .replace(URL_PARAMETER, (_match, start) => `${start}${hide(false)}`)
       .replace(COOKIES, (_match, name) => `${name}${hide(false)}`)
-      .replace(AUTHORIZATION, hideNamed)
+      .replace(QUOTED_AUTHORIZATION, (match, name, _quote, written) =>
+        hideAuthorization(match, name, written),
+      )
+      .replace(AUTHORIZATION, hideAuthorization)
       .replace(
         quoted,
         (_match, name, quote, written) =>

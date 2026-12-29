@@ -286,18 +286,34 @@ export function nextStepOf(facts: Facts): string {
 function stateSentences(facts: Facts): string[] {
   const { schedule } = facts.settings;
   const said: string[] = [];
-  if (facts.stateNow === 'off' && facts.offBySchedule && schedule) {
+  const off = facts.pieces.filter(({ state }) => state === 'off');
+  if (off.length < facts.pieces.length) {
     said.push(
-      `The app is off now, and its schedule has it off at this time: ${scheduleSentence(
-        schedule,
-      )}. Tell the person when it comes back.`,
+      ...off.map(
+        ({ piece }) =>
+          `Kubernetes wants no copy of the piece ${piece} now. If the person did not expect that, they can ask {contact}.`,
+      ),
     );
   } else if (facts.stateNow === 'off') {
-    said.push(
-      schedule
-        ? 'The app has no running copy now, and Kubernetes wants none, although its schedule has it on at this time. The person can ask {contact} about it.'
-        : 'The app has no running copy now, and Kubernetes wants none. If the person did not expect that, they can ask {contact}.',
-    );
+    const stopped = off.every(({ running }) => running === 0);
+    const wantsNone = stopped
+      ? 'The app has no running copy now, and Kubernetes wants none'
+      : 'Kubernetes wants no copy of the app now';
+    if (facts.offBySchedule && schedule) {
+      said.push(
+        `${
+          stopped ? 'The app is off now' : wantsNone
+        }, and its schedule has it off at this time: ${scheduleSentence(
+          schedule,
+        )}. Tell the person when it comes back.`,
+      );
+    } else {
+      said.push(
+        schedule
+          ? `${wantsNone}, although its schedule has it on at this time. The person can ask {contact} about it.`
+          : `${wantsNone}. If the person did not expect that, they can ask {contact}.`,
+      );
+    }
   }
   for (const piece of facts.pieces) {
     if (piece.state === 'failing' && piece.reason) {

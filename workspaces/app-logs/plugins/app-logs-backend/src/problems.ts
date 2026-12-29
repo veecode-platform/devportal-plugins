@@ -128,10 +128,11 @@ export function problemPatterns(
 /**
  * Requests that a login proxy refused to someone who did not sign in. A
  * scanner can write thousands of them, so the search for problems skips them.
+ * Not the ones who left before an answer, because the wait may be a problem.
  */
 export const REFUSED_VISITOR = `${proxyAccess(
   '-',
-)}.*" [1-4][0-9][0-9] [0-9]+ [0-9.]+$`;
+)}.*" (?:[1-3][0-9][0-9]|4(?:[0-8][0-9]|9[0-8])) [0-9]+ [0-9.]+$`;
 
 export async function sortEvents(
   events: LogEvent[],
