@@ -45,5 +45,5 @@ proof 2 on purpose. No publication is needed for proof 2.
 ## Pull requests and changesets
 
 Follow [Pull requests](../../CONTRIBUTING.md#pull-requests). The product package is private and
-ships through the export overlay, so this workspace adds no changeset until it is published.
-Record workspace-only decisions in `DECISIONS.md`.
+ships through the export overlay, which sets its version. A change still carries a changeset,
+because it holds the upgrade note. Record workspace-only decisions in `DECISIONS.md`.
