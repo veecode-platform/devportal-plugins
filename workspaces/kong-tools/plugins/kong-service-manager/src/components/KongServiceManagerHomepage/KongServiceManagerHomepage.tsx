@@ -16,7 +16,7 @@ import type { RouteResponse } from '@veecode-platform/backstage-plugin-kong-serv
 export function KongServiceManagerHomepage() {
   const { t } = useTranslation();
   const { serviceName } = useEntityAnnotations();
-  const { state, setServiceName } = useKongServiceManager();
+  const { state, setServiceName, fetchPromotionCapabilities } = useKongServiceManager();
   const permissions = useKongPermissions();
   const [tabIndex, setTabIndex] = useState(0);
 
@@ -44,6 +44,12 @@ export function KongServiceManagerHomepage() {
       setServiceName(serviceName);
     }
   }, [serviceName, setServiceName]);
+
+  useEffect(() => {
+    if (state.instance) {
+      fetchPromotionCapabilities();
+    }
+  }, [state.instance, fetchPromotionCapabilities]);
 
   const handleEnablePlugin = useCallback((pluginSlug: string) => {
     setDrawerPluginId(undefined);
@@ -111,6 +117,7 @@ export function KongServiceManagerHomepage() {
 
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {t('homepage.intro')}
+        {state.promotionCapabilities?.helm.available && ` ${t('homepage.introPromotion')}`}
       </Typography>
 
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
