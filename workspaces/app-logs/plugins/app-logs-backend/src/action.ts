@@ -71,6 +71,9 @@ function inputOf(zod: Zod) {
     .strict();
 }
 
+const OTHER_CONTAINER =
+  'The container that it is about, when that is neither the one of the app itself nor a login proxy.';
+
 function outputOf(zod: Zod, slowRequestSeconds: number) {
   const text = (said: string) => zod.string().describe(said);
   const number = (said: string) => zod.number().describe(said);
@@ -111,8 +114,9 @@ function outputOf(zod: Zod, slowRequestSeconds: number) {
                 .literal(true)
                 .optional()
                 .describe(
-                  'What stopped is not the app, but what runs next to it, such as a login proxy.',
+                  'What stopped is a login proxy next to the app, which appLogs.app.proxyContainers names.',
                 ),
+              container: zod.string().optional().describe(OTHER_CONTAINER),
             })
             .optional()
             .describe('The last time that the piece stopped by itself.'),
@@ -138,8 +142,9 @@ function outputOf(zod: Zod, slowRequestSeconds: number) {
             .literal(true)
             .optional()
             .describe(
-              'What fails is not the app, but what runs next to it, such as a login proxy.',
+              'What fails is a login proxy next to the app, which appLogs.app.proxyContainers names.',
             ),
+          container: zod.string().optional().describe(OTHER_CONTAINER),
           olderVersionAnswers: zod
             .boolean()
             .optional()
@@ -149,7 +154,7 @@ function outputOf(zod: Zod, slowRequestSeconds: number) {
         }),
       )
       .describe(
-        `The pieces whose state was looked for, ${MAX_PIECES_READ} at most. Empty when the catalog has none, or when appLogs.app.kubernetesNamespace is not set.`,
+        `The pieces whose state was looked for, ${MAX_PIECES_READ} at most. A Component that the catalog read from another address than the one of appLogs.app.location is left out, and nextStep says how many. Empty when no other is left, or when appLogs.app.kubernetesNamespace is not set.`,
       ),
     window: zod
       .object({
@@ -168,7 +173,7 @@ function outputOf(zod: Zod, slowRequestSeconds: number) {
           kind: zod
             .enum(PROBLEM_KINDS)
             .describe(
-              'did_not_start: a version failed to start. app_error: the app failed. unreachable: the piece that answers was not there, or did not answer in time. sign_in_down: the sign-in itself failed. refused_request: the app refused what was sent. sign_in: sign-in was missing or not allowed.',
+              'did_not_start: a version failed to start. app_error: the app failed. unhealthy: the app itself answered a health check with a status of 500 or more. unreachable: the piece that answers was not there, or did not answer in time. sign_in_down: the sign-in itself failed. refused_request: the app refused what was sent. sign_in: the login proxy refused a sign-in, or a web server wrote a status 401.',
             ),
           piece: zod
             .string()
@@ -304,7 +309,7 @@ function outputOf(zod: Zod, slowRequestSeconds: number) {
           reason: zod
             .enum(SILENCE_REASONS)
             .describe(
-              'off_by_schedule: the schedule has the app off. not_published_yet: it is before the first publication. collection_gap: the app was running and its logs were lost. unknown: nothing explains it.',
+              'off_by_schedule: the schedule has the app off. not_published_yet: it is before the first publication. collection_gap: no line arrived and the container did not restart, so the lines may be lost or never written. unknown: nothing explains it.',
             ),
           piece: zod
             .string()

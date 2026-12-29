@@ -59,6 +59,9 @@ const COOKIES =
   /(\b(?:set-)?cookie\\?["']?\s{0,5}[:=]\s{0,5})(\[[^\]\r\n]{1,4000}|\\?["'][^"'\r\n]{1,4000}|(?=[^\r\n]{0,300}=)[^\r\n"']+)/gi;
 const AUTHORIZATION =
   /(\bauthorization\\?["']?\s{0,5}[:=]\s{0,5}\\?["']?)([^\s,;"'\\}]+(?: [^\s,;"'\\}]+)?)/gi;
+/** An empty value, and the end or the start of what holds it. */
+const NO_VALUE = /(?<![()[\]{},;&])[()[\]{},;&]+(?=\s|$)/y;
+const SPACE = /\s/g;
 /** `token: 401 Unauthorized` says how a call ended. */
 const STATUS = /^[1-5]\d\d$/;
 /** `pageToken` says where the next page of a list starts. It is masked, and it is no leak. */
@@ -100,7 +103,7 @@ export function createRedactor(
     `(?:${secretName}|authorization|cookie|connect\\.sid)$`,
     'i',
   );
-  const named = `(?<![\\w.-])[\\w.-]{0,${MAX_NAME}}?${secretName}\\\\?["']?\\s{0,5}(?:=>|[:=])\\s{0,5}`;
+  const named = `(?<![\\w.-])[\\w.-]{0,${MAX_NAME}}?${secretName}\\\\?["']?\\s{0,5}(?:=>|[:=](?!>))\\s{0,5}`;
   const quoted = new RegExp(
     `(${named}(?:\\[\\s{0,3})?)(\\\\?["'\`])((?:(?!\\2)(?:\\\\.|[^\\\\\\r\\n]))+)`,
     'gi',
@@ -109,8 +112,9 @@ export function createRedactor(
     `(<(?:\\w{1,40}:)?[\\w.-]{0,40}?${secretName}(?:\\s[^<>]{0,300})?>)([^<]+)`,
     'gi',
   );
+  /** The value may start with anything but a quote. What a quote holds has a rule of its own. */
   const assigned = new RegExp(
-    `(${named})([^\\s,;"'\`&\\\\[{][^\\s,;"'\`&\\\\]*)`,
+    `(${named})(?!(?:\\[\\s{0,3})?\\\\?["'\`])(\\S[^\\s,;"'\`&\\\\]*)`,
     'gi',
   );
   const words = new Set(settings.messageWords.map(lowerCase));
@@ -162,6 +166,32 @@ export function createRedactor(
       const [bare] = written.split(/(?<![)\]}])[)\]}]+$/, 1);
       return `${name}${masked(name, bare, false)}${written.slice(bare.length)}`;
     };
+    /**
+     * Nothing says where a value with no quotes ends. It is hidden up to the next
+     * space, because what comes after often says what went wrong.
+     */
+    const hideAssigned = (line: string) => {
+      let done = '';
+      let end = 0;
+      for (const { index, 1: name, 2: first } of line.matchAll(assigned)) {
+        const start = index + name.length;
+        NO_VALUE.lastIndex = start;
+        if (start < end || NO_VALUE.test(line)) {
+          continue;
+        }
+        const [bare] = first.split(/(?<![)\]}])[)\]}]+$/, 1);
+        // What another rule hid is counted already.
+        if (
+          first.includes(SECRET) ||
+          masked(name, bare || first, false) === SECRET
+        ) {
+          done += `${line.slice(end, start)}${SECRET}`;
+          SPACE.lastIndex = start;
+          end = SPACE.exec(line)?.index ?? line.length;
+        }
+      }
+      return done + line.slice(end);
+    };
     let clean = raw.replace(ANSI, '').replace(INVISIBLE, ' ');
     for (const rule of CREDENTIALS) {
       clean = clean.replace(rule, () => hide(true));
@@ -179,12 +209,11 @@ export function createRedactor(
       .replace(
         element,
         (_match, name, written) => `${name}${masked(name, written, true)}`,
-      )
-      .replace(assigned, hideNamed)
-      .replace(EMAIL_RULE, () => {
-        found.personal += 1;
-        return EMAIL;
-      });
+      );
+    clean = hideAssigned(clean).replace(EMAIL_RULE, () => {
+      found.personal += 1;
+      return EMAIL;
+    });
     return hideOwn(clean, found);
   };
 

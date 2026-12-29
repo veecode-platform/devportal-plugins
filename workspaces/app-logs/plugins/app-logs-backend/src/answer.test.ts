@@ -22,6 +22,7 @@ const APP: ReadableApp = {
   reader: 'user:default/jane',
   access: 'owner',
   pieces: [{ name: 'back', componentRef: 'component:default/shop-back' }],
+  fromElsewhere: 0,
 };
 
 const SCHEDULE = {
@@ -231,6 +232,7 @@ function portalWith(options: {
     mostReads: () => mostReads,
     stateReads: () => kubernetesFetch.mock.calls.length,
     warnings: () => logger.warn.mock.calls.map(([said]) => said),
+    errors: () => logger.error.mock.calls.map(([said]) => said),
     read: (input: Partial<AppLogsInput> = {}, app: ReadableApp = APP) =>
       reader.read(app, { app: app.name, ...input }, mockCredentials.user()),
   };
@@ -334,7 +336,9 @@ describe('AppLogsReader', () => {
 
     expect(nextStep).toMatch(/No line of the app was read in this period/);
     expect(nextStep).toMatch(/its health checks could not be counted/);
-    expect(nextStep).toMatch(/cannot tell whether logs are missing/);
+    expect(nextStep).toMatch(
+      /cannot tell whether logs are missing, because the lines that match appLogs\.healthChecks could not be counted/,
+    );
     expect(nextStep).not.toMatch(OUTSIDE);
     // Here the lines that were read hold the health checks too.
     expect(everything.nextStep).not.toMatch(/could not be counted/);
@@ -429,8 +433,8 @@ describe('AppLogsReader', () => {
       settings: { supportContact: 'the operations group' },
     }).read();
 
-    expect(byDefault.nextStep).toMatch(/tell whoever runs this portal\./);
-    expect(configured.nextStep).toMatch(/tell the operations group\./);
+    expect(byDefault.nextStep).toMatch(/can ask whoever runs this portal\./);
+    expect(configured.nextStep).toMatch(/can ask the operations group\./);
     expect(configured.nextStep).not.toMatch(/whoever runs|[{}]/);
   });
 
@@ -455,7 +459,7 @@ describe('AppLogsReader', () => {
     }).read();
 
     expect(before.nextStep).toMatch(
-      /reach its database or another service, tell whoever runs this portal\./,
+      /reach its database or another service, the person can ask whoever runs this portal\./,
     );
     expect(says(before.nextStep)).toBe(1);
     expect(now.stateNow).toBe('failing');
@@ -1253,6 +1257,154 @@ describe('AppLogsReader', () => {
   });
 
   it.each([
+    [
+      'is not set and several clusters may run the app',
+      undefined,
+      /appLogs\.app\.kubernetesCluster is not set and several clusters/,
+    ],
+    [
+      'names no cluster that the portal reads',
+      'prdo',
+      /no cluster .* the name in appLogs\.app\.kubernetesCluster/,
+    ],
+  ])(
+    'names the key of the cluster when it %s',
+    async (_case, kubernetesCluster, reason) => {
+      const portal = portalWith({
+        clusters: { dev: 1, prod: 1 },
+        settings: {
+          app: {
+            location: 'https://example.com/{app}/',
+            labels: { namespace: '{app}' },
+            kubernetesNamespace: '{app}',
+            ...(kubernetesCluster ? { kubernetesCluster } : {}),
+          },
+        },
+      });
+
+      const { stateNow, pieces, nextStep } = await portal.read();
+
+      expect(stateNow).toBe('unknown');
+      expect(pieces).toEqual([
+        { piece: 'back', state: 'unknown', running: 0, wanted: 0, restarts: 0 },
+      ]);
+      expect(nextStep).toMatch(reason);
+      expect(nextStep).toMatch(/Tell whoever runs this portal/);
+      expect(portal.warnings()).toEqual([expect.stringMatching(reason)]);
+    },
+  );
+
+  it('says how many Components it did not take for a piece, and by which key', async () => {
+    const portal = portalWith({});
+    const one = await portal.read({}, { ...APP, fromElsewhere: 1 });
+    const none = await portalWith({}).read();
+
+    expect(one.nextStep).toMatch(
+      /1 Component that is part of the app comes from another address than the one of appLogs\.app\.location/,
+    );
+    expect(none.nextStep).not.toMatch(/another address/);
+    expect(portal.warnings()).toEqual([
+      expect.stringMatching(/shop.*appLogs\.app\.location/),
+    ]);
+  });
+
+  it('says that the app answered its health check with a failure, and not that it was away', async () => {
+    const { nextStep } = await portalWith({
+      lines: [
+        lineAt(
+          0,
+          pinoLine(30, 'request completed', {
+            req: { method: 'GET', url: '/ready' },
+            res: { statusCode: 503 },
+          }),
+        ),
+      ],
+    }).read();
+
+    expect(nextStep).toMatch(/the app itself answered a health check with/);
+    expect(nextStep).not.toMatch(/unreachable|was not there|No failure/);
+    expect(nextStep).not.toMatch(/Find the cause/);
+  });
+
+  const waiting = (reason: string) => ({
+    containers: [
+      {
+        name: 'app',
+        ready: false,
+        restartCount: 0,
+        state: { waiting: { reason } },
+      },
+    ],
+  });
+  it.each([
+    [
+      'an image that did not come',
+      waiting('ImagePullBackOff'),
+      /Kubernetes could not fetch the image of its current version/,
+    ],
+    [
+      'an image whose name is wrong',
+      waiting('InvalidImageName'),
+      /Kubernetes does not accept the name of the image/,
+    ],
+    [
+      'a configuration that Kubernetes refused',
+      waiting('CreateContainerConfigError'),
+      /Kubernetes could not prepare the configuration of its container/,
+    ],
+    [
+      'an app with no copy',
+      { replicas: 0 },
+      /no running copy now, and Kubernetes wants none/,
+    ],
+    [
+      'a sign-in that failed',
+      {
+        lines: [
+          lineAt(
+            0,
+            accessLine({ path: '/oauth2/callback', status: 500, user: '-' }),
+            PROXY,
+          ),
+        ],
+      },
+      /The sign_in_down problems mean that the sign-in failed\./,
+    ],
+    [
+      'a 401 of a web server',
+      {
+        lines: [
+          lineAt(
+            0,
+            '10.0.0.9 - - [04/Mar/2026:17:00:00 +0000] "GET /api/a HTTP/1.1" 401 5',
+          ),
+        ],
+      },
+      /a sign-in that the login proxy refused, or a status 401 that a web server wrote/,
+    ],
+  ])(
+    'concludes no cause and gives no order from %s',
+    async (_case, options, fact) => {
+      const { nextStep } = await portalWith(options).read();
+
+      expect(nextStep).toMatch(fact);
+      expect(nextStep).not.toMatch(
+        /not the cause|not an error of the app|switched off|missing in the cluster|[Tt]ell whoever/,
+      );
+    },
+  );
+
+  it('names every reason why Loki may refuse a query', async () => {
+    const portal = portalWith({
+      loki: () => new Response('no', { status: 400 }),
+    });
+
+    await portal.read();
+
+    expect(portal.errors()[0]).toMatch(/expression.*label.*limit.*3\.0/);
+  });
+
+  it.each([
     ['the only cluster', { main: 'no pods' as const }],
     ['another cluster', { main: 1, other: 'no pods' as const }],
   ])(
@@ -1587,9 +1739,23 @@ describe('AppLogsReader', () => {
       expect(pieces).toMatchObject([
         { state: 'failing', reason: 'CrashLoopBackOff', besideTheApp: true },
       ]);
-      expect(nextStep).toMatch(/what fails is not the app itself/);
-      expect(nextStep).toMatch(/tell whoever runs this portal/);
-      expect(nextStep).not.toMatch(/offer to fix it/);
+      expect(nextStep).toMatch(/what fails is the login proxy next to the app/);
+      expect(nextStep).toMatch(/can ask whoever runs this portal/);
+      expect(nextStep).not.toMatch(/offer to fix it|not the cause/);
+    });
+
+    it('names another container of the piece, and says of it what it says of the app', async () => {
+      const { pieces, nextStep } = await portalWith({
+        containers: [
+          { name: 'app', ready: true, restartCount: 0 },
+          { ...crashing, name: 'worker' },
+        ],
+      }).read();
+
+      expect(pieces).toMatchObject([{ state: 'failing', container: 'worker' }]);
+      expect(nextStep).toMatch(
+        /The container worker of the piece back does not run: it starts and stops.*offer to fix it/,
+      );
     });
   });
 
@@ -1845,10 +2011,14 @@ describe('AppLogsReader', () => {
     const never = await portalWith({ healthChecks: () => 0 }).read();
 
     expect(lost.silences).toMatchObject([{ reason: 'collection_gap' }]);
-    expect(lost.nextStep).toMatch(/its logs were lost/);
+    expect(lost.nextStep).toMatch(
+      /no line of the app arrived and its containers did not restart.*may be lost or never written/,
+    );
     expect(unknown.silences).toMatchObject([{ reason: 'unknown' }]);
     expect(unknown.nextStep).toMatch(/marked unknown or collection_gap/);
-    expect(never.nextStep).toMatch(/cannot tell whether logs are missing/);
+    expect(never.nextStep).toMatch(
+      /cannot tell whether logs are missing, because too few lines that match appLogs\.healthChecks were counted/,
+    );
   });
 
   it('leaves the piece out when only the proxy wrote about the failure', async () => {

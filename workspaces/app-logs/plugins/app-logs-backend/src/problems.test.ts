@@ -2946,7 +2946,29 @@ describe('a proxy or web server in front of the app', () => {
 
     expect(requests).toEqual([]);
     expect(activity).toEqual([]);
-    expect(problems).toMatchObject([{ kind: 'unreachable', status: 503 }]);
+    expect(problems).toMatchObject([
+      { kind: 'unhealthy', status: 503, route: 'GET /ready' },
+    ]);
+  });
+
+  it('says once that the app answered its health check with a failure, also when a proxy wrote it too', async () => {
+    const { problems } = await sorted([
+      lineAt(
+        0,
+        pinoLine(30, 'request errored', {
+          req: { method: 'GET', url: '/ready' },
+          res: { statusCode: 503 },
+          err: { type: 'Error', message: 'failed with status code 503' },
+        }),
+      ),
+      lineAt(0.002, accessLine({ path: '/ready', status: 503 }), PROXY),
+      lineAt(60, accessLine({ path: '/ready', status: 503 }), PROXY),
+    ]);
+
+    expect(problems).toMatchObject([
+      { kind: 'unhealthy', count: 1, resource: 'shop-back' },
+      { kind: 'unreachable', count: 1 },
+    ]);
   });
 
   it.each([

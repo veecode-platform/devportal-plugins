@@ -13,6 +13,7 @@ import {
 export const PROBLEM_KINDS = [
   'did_not_start',
   'app_error',
+  'unhealthy',
   'unreachable',
   'sign_in_down',
   'refused_request',
@@ -61,6 +62,7 @@ const MAX_SHAPE = 400;
 /** Kinds that are about the piece behind a proxy, which the line of the proxy does not name. */
 const ABOUT_THE_PIECE_BEHIND = new Set<ProblemKind>([
   'app_error',
+  'unhealthy',
   'unreachable',
   'refused_request',
 ]);
@@ -176,7 +178,7 @@ export async function sortEvents(
         : kindOfText(event);
     }
     if (isHealthCheck(event.request)) {
-      return kindOfHealthCheck(event.request);
+      return kindOfHealthCheck(event, event.request);
     }
     return kindOfRequest(event, event.request, signInPath);
   };
@@ -268,9 +270,13 @@ function writerOf(event: LogEvent): string {
   return `${event.pod}/${event.container}`;
 }
 
-function kindOfHealthCheck({ status, signedIn }: RequestOf): Meaning {
+function kindOfHealthCheck(
+  { server }: LogEvent,
+  { status, signedIn }: RequestOf,
+): Meaning {
   if (status >= 500) {
-    return 'unreachable';
+    // An app that writes the line was there to answer.
+    return server ? 'unreachable' : 'unhealthy';
   }
   if (status < 400) {
     return 'health';
@@ -438,7 +444,10 @@ async function failuresOf(
     ({ told: lines }) =>
       !lines.some(
         ({ kind, event }) =>
-          kind === 'unreachable' || !event.request || tellsWhy(event),
+          kind === 'unreachable' ||
+          kind === 'unhealthy' ||
+          !event.request ||
+          tellsWhy(event),
       ),
   );
   const byAction = requestsBy(events, ({ request }) => actionOf(request!));

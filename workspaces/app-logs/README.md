@@ -20,16 +20,19 @@ lines and one next step.
 | `leftOut`, `hidden`         | How many lines were counted and not shown, and how many values were masked                                                                                                                                      |
 | `nextStep`                  | What to do or to say now. It never holds text of a log                                                                                                                                                          |
 
+In a `collection_gap`, no line arrived and the container did not restart: the lines may be lost or never written.
+
 The kinds of problem, and what each one leads to:
 
 | Kind              | What happened                                                         | Next step                               |
 | ----------------- | --------------------------------------------------------------------- | --------------------------------------- |
 | `did_not_start`   | A version failed to start                                             | The code, or the service it needs       |
 | `app_error`       | The app failed                                                        | The code                                |
+| `unhealthy`       | The app itself answered a health check with 500 or more               | The other problems of that time         |
 | `unreachable`     | The piece that answers was away, or took so long that the person left | A restart, a publication, the schedule  |
-| `sign_in_down`    | The sign-in itself failed                                             | The support contact                     |
+| `sign_in_down`    | The sign-in itself failed                                             | The support contact, if it goes on      |
 | `refused_request` | A request ended with a status from 400 to 499                         | Only if it matches what the person says |
-| `sign_in`         | The person had to sign in, or may not enter                           | Not an error of the app                 |
+| `sign_in`         | The login proxy refused a sign-in, or a web server wrote a 401        | Only if it matches what the person says |
 
 The lines of one failure count once. The trace id joins them, or the same request in the log of each piece. An error with
 neither is joined to a failed request only when both happen within 300 ms and no other pairing would give another
@@ -48,7 +51,8 @@ The answer does not say whether anybody used the app. It says how many requests 
 - The person who owns the app in the catalog, directly or through a group.
 - Who holds the permission `app-logs.read.all`, which reads every app, when `appLogs.readAll` is true. The key is false by
   default, because a portal whose policy allows everything would give this permission to everyone. The plugin also ignores
-  the permission when `permission.enabled` is false. An RBAC policy grants it like this:
+  the permission when `permission.enabled` is not true, and the portal's log says so at the start. An RBAC policy grants it
+  like this:
 
   ```csv
   p, role:default/support, app-logs.read.all, read, allow
@@ -69,8 +73,8 @@ writes these events in its own log, so whoever reads that log sees them.
 
 ## Requirements
 
-- **Grafana Loki** with the logs of the apps, reachable from the portal. The collector must store the line as the
-  container wrote it, without a wrapper such as `{"log": "..."}` or the prefix of the container runtime.
+- **Grafana Loki 3.0 or later** with the logs of the apps, reachable from the portal. The collector must store the line as
+  the container wrote it, without a wrapper such as `{"log": "..."}` or the prefix of the container runtime.
 - **Three labels in Loki**, for the piece, the container and the pod of each line. `pieceLabel`, `containerLabel` and
   `podLabel` name them. When lines come without one of them, the portal's log has one warning with the key to set. Without
   the piece, the answer says that it is not known. Without the container, nothing tells a line of the app from one that a
@@ -85,7 +89,8 @@ writes these events in its own log, so whoever reads that log sees them.
   of the app is unknown.
 - **The catalog.** An app is a `System` with an owner, and each piece of it is a `Component` with `spec.system` set to it.
   With `appLogs.app.entityKind: Component`, an app is a `Component` with an owner, and its only piece is itself. The
-  pieces have the Kubernetes annotations. Every entity comes from the app's own address, and the name of the `Component`
+  pieces have the Kubernetes annotations. Every entity comes from the app's own address: a `Component` from another one is
+  not taken for a piece, and the answer and the portal's log say how many were left out. The name of the `Component`
   is the value of `appLogs.app.pieceLabel` in Loki. Pieces run as Kubernetes Deployments.
 
 ## Configure
@@ -217,9 +222,12 @@ stands before the request, and only when it starts with a date, a time, a level 
 These limits are part of the design:
 
 - **One environment.** `labels` and `kubernetesNamespace` name one place for each app.
-- **A namespace that holds the app's name.** One that several apps share is refused, because nothing there says whose a
-  line is.
-- **One cluster.** When several clusters may run the app and `kubernetesCluster` is not set, the state is unknown.
+- **One address for every app.** `location` holds one, so apps spread over several groups are not covered yet.
+- **A namespace of its own for the state.** `kubernetesNamespace` must hold `{app}`, because in a namespace that several apps
+  share nothing says whose a workload is. The logs of a shared namespace can be read, when another label in `labels` holds
+  `{app}`.
+- **One cluster.** The state is unknown when several clusters may run the app and `kubernetesCluster` is not set, or when no
+  cluster has the name that it gives. The answer and the portal's log name the key.
 - **One schedule for every app**, that starts and ends on the same day.
 - **The state of 10 pieces.** When an app has more, the answer says so, and `stateNow` is `unknown` unless one of the 10
   fails. The logs are the ones of every piece.
@@ -281,6 +289,8 @@ These limits are part of the design:
   who. These are not masked:
   - a name in a sentence, or in a field of JSON such as `user_id`
   - a password that nothing around it announces, such as `curl -u user:password`
+  - what follows the first space in a value without quotes, such as `password=two words`
+  - a value without quotes after `:` that starts with a common word of a message, such as `password: not so secret`
   - an e-mail address with an accent before the @, in whole or in part
   - an IP address in a plain line, or in a field of JSON with another name than the usual ones, such as `cf-connecting-ip`
     and `forwarded`

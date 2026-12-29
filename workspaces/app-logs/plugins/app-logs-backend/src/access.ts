@@ -47,6 +47,8 @@ export interface ReadableApp {
   /** How the caller got in: their own app, or the permission to read every app. */
   access: 'owner' | 'read_all';
   pieces: AppPieceRef[];
+  /** Components that say that they are part of the app and come from another address. */
+  fromElsewhere: number;
 }
 
 /**
@@ -118,19 +120,17 @@ export async function requireReadableApp(
     settings.app.entityKind === 'System'
       ? await catalog.getEntities({ filter }, { credentials })
       : { items: [entity] };
+  // Any repository may declare a Component as part of a System, so only the
+  // ones of the app's own repository count.
+  const own = items.filter(component => comesFrom(component, name, settings));
   return {
     name,
     appRef: ref,
     reader: info.userEntityRef,
     access: isOwner ? 'owner' : 'read_all',
-    // Any repository may declare a Component as part of a System, so only the
-    // ones of the app's own repository count.
-    pieces: items
-      .filter(
-        component =>
-          LABEL_VALUE.test(component.metadata.name) &&
-          comesFrom(component, name, settings),
-      )
+    fromElsewhere: items.length - own.length,
+    pieces: own
+      .filter(component => LABEL_VALUE.test(component.metadata.name))
       .map(component => ({
         name: pieceName(component.metadata.name, name),
         componentRef: stringifyEntityRef(component),

@@ -82,7 +82,8 @@ starts with who called, and a person types the name that follows. A plain line t
 no longer shows whether it held one, and the answer says that a failure may be missing. A request is judged by its status
 alone, except when the app answered it and holds an error in the same line, because an app may fail after its answer began.
 A line about a person who left explains one request, and only of the proxy that wrote it. When the person waited 10 seconds
-or more before leaving, the request counts as `unreachable`.
+or more before leaving, the request counts as `unreachable`. A health check that fails with 500 or more counts so only when
+a proxy wrote it. When the app wrote it, the app was there to answer, and the problem is `unhealthy`.
 
 oauth2-proxy 7.15.6 writes why a request ended with a 502 before the request itself, so the reason belongs to the next
 one. It writes the reason to stderr and the request to stdout, and the container runtime gives each its own time: in 2,000
@@ -100,12 +101,14 @@ the line of the proxy does not say which one is behind it.
 
 **Status:** Accepted
 
-**Context:** No line can mean that nobody used the app, that it was off, or that its logs were lost.
+**Context:** No line can mean that nobody used the app, that it was off, that it wrote nothing, or that its logs were
+lost.
 
 **Decision:** The health checks give each container a rhythm. No other line does, because the use of the app rises and
 falls. Where the rhythm stops, the answer has a silence, of the whole app or of one piece: explained by the schedule,
-before the first publication, a gap in the collection when a pod of each silent piece ran through it, or unknown. The next
-step forbids both wrong conclusions: that there was no error, and that the app was down.
+before the first publication, a gap in the collection when a pod of each silent piece ran through it, or unknown. A gap in
+the collection does not say whether the lines were lost or never written. The next step forbids both wrong conclusions:
+that there was no error, and that the app was down.
 
 The schedule is stated as a fact, "this period is outside its hours", and never as the cause. The answer does not say that
 nobody used the app, because the lines cannot prove it: an app may write no requests, a gap may be shorter than a silence,
@@ -135,7 +138,9 @@ they typed. The defaults are texts that nobody types by chance, which makes this
 
 In a field whose name marks a secret, only a sentence of known words is shown, such as "must have 8 characters", because
 validation messages use the name of the field that they refuse. One word or a number is masked, since it may be the
-password itself, and it starts no warning, since it may be a message. The patterns of `redact` run over numbers too.
+password itself, and it starts no warning, since it may be a message. Where a value has no quotes, nothing says where it
+ends: it is masked up to the next space. The rest of the line stays, because it often says what went wrong, as in
+`could not read secret: ENOENT: no such file`, and a password with spaces shows from its second word on. The patterns of `redact` run over numbers too.
 
 The audit event says who read which app and whether as its owner. It carries no period, no text and no reason of a
 refusal, because many portals write it in a log that more people read.
@@ -178,6 +183,7 @@ Without a schedule or a retention, the answer does not mention one. A key that i
 have, is named in the portal's log.
 
 `nextStep` states what the plugin read and offers what may come next. It gives no likely cause, because that differs from one
-app to another. The assistant offers a change, and makes and publishes it only when the person asks.
+app to another. The person may ask `supportContact`; the answer says to tell them only for what the platform alone can
+change, such as a key of `appLogs`. The assistant offers a change, and makes and publishes it only when the person asks.
 
 **Consequences:** A platform that does not set them gets answers that are correct and less precise.

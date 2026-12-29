@@ -22,6 +22,13 @@ const REVISION = 'deployment.kubernetes.io/revision';
 /** Whoever publishes an app writes the tag of its image, and it is no place for a text. */
 const VERSION_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
 
+export const CLUSTER_NOT_SET =
+  'appLogs.app.kubernetesCluster is not set and several clusters may run the app';
+export const CLUSTER_NOT_FOUND =
+  'no cluster that the Kubernetes plugin returned has the name in appLogs.app.kubernetesCluster';
+
+class ClusterUnknown extends Error {}
+
 export const PIECE_STATES = [
   'running',
   'starting',
@@ -50,7 +57,15 @@ export const FAILURE_REASONS = [
 ] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
 
-export interface PieceStatus {
+/** Which container it is about, when that is not the one of the app itself. */
+interface Which {
+  /** A login proxy, as `proxyContainers` names it. */
+  besideTheApp?: true;
+  /** The name of any other one, which may be a part of the app. */
+  container?: string;
+}
+
+export interface PieceStatus extends Which {
   piece: string;
   state: PieceState;
   running: number;
@@ -59,15 +74,15 @@ export interface PieceStatus {
   /** Since when it runs without a stop. */
   startedAt?: number;
   /** The last time that it stopped by itself, and why. */
-  lastStop?: { at: number; reason: FailureReason; besideTheApp?: true };
+  lastStop?: { at: number; reason: FailureReason } & Which;
   /** When it was published for the first time. */
   publishedAt?: number;
   version?: string;
   /** When Kubernetes got this version, or started it again: the age of the ReplicaSet. */
   versionSince?: number;
   reason?: FailureReason;
-  /** What fails is not the container of the app, but one next to it, such as a login proxy. */
-  besideTheApp?: true;
+  /** Unknown because `kubernetesCluster` does not say which cluster to read. */
+  clusterUnknown?: true;
   /** The newest version does not start and an older one still answers. */
   olderVersionAnswers?: boolean;
 }
@@ -166,7 +181,12 @@ export async function readPieces(
             error instanceof Error ? error.message : 'unknown error'
           }`,
         );
-        return unknown(piece.name);
+        return {
+          ...unknown(piece.name),
+          ...(error instanceof ClusterUnknown
+            ? { clusterUnknown: true as const }
+            : {}),
+        };
       }
     }),
   );
@@ -210,6 +230,12 @@ async function workloadsOf(
   }
   const { items = [] }: { items?: ClusterObjects[] } = JSON.parse(text);
   const { kubernetesCluster } = deps.settings.app;
+  if (
+    kubernetesCluster &&
+    !items.some(({ cluster }) => cluster?.name === kubernetesCluster)
+  ) {
+    throw new ClusterUnknown(CLUSTER_NOT_FOUND);
+  }
   // A cluster that did not list them all may hold a copy of the app too.
   const clusters = items
     .filter(({ cluster }) =>
@@ -224,7 +250,7 @@ async function workloadsOf(
           .some(object => object.metadata?.namespace === namespace),
     );
   if (clusters.length > 1) {
-    throw new Error('several clusters may run it: set app.kubernetesCluster');
+    throw new ClusterUnknown(CLUSTER_NOT_SET);
   }
   return clusters[0] ?? { deployments: [], replicasets: [], pods: [] };
 }
@@ -286,9 +312,16 @@ export function statusOf(
   const wanted = deployment.spec?.replicas ?? 1;
   const running = pods.filter(isReady).length;
   const ownContainer = ownContainerOf(deployment, rules);
-  const own = ownContainer?.name;
+  const whichOf = ({ name }: ContainerStatus): Which => {
+    if (!name || !ownContainer?.name || name === ownContainer.name) {
+      return {};
+    }
+    return rules.proxyContainers.includes(name)
+      ? { besideTheApp: true }
+      : { container: name };
+  };
   const failure =
-    pods.map(pod => failureOf(pod, own, now)).find(Boolean) ??
+    pods.map(pod => failureOf(pod, whichOf, now)).find(Boolean) ??
     (gaveUp(deployment) ? { reason: 'other' as const } : undefined);
   const olderVersionAnswers =
     running === 0 && wanted > 0 && olderPods.some(isReady);
@@ -297,7 +330,7 @@ export function statusOf(
     .map(runningSince)
     .filter((time): time is number => time !== undefined);
   const lastStop = pods
-    .flatMap(pod => stopsOf(pod, own))
+    .flatMap(pod => stopsOf(pod, whichOf))
     .sort((a, b) => b.at - a.at)
     .at(0);
   const publishedAt = millis(deployment.metadata?.creationTimestamp);
@@ -355,7 +388,7 @@ function isReady(pod: KubernetesObject): boolean {
 /** Why a pod that is not ready failed, or undefined while it is still starting. */
 function failureOf(
   pod: KubernetesObject,
-  own: string | undefined,
+  whichOf: (container: ContainerStatus) => Which,
   now: number,
 ): Failure | undefined {
   if (isReady(pod)) {
@@ -370,7 +403,7 @@ function failureOf(
     if (reason) {
       return {
         reason,
-        ...(containers.includes(container) ? besideOf(container, own) : {}),
+        ...(containers.includes(container) ? whichOf(container) : {}),
       };
     }
   }
@@ -381,17 +414,17 @@ function failureOf(
   if (!containers.some(({ state }) => state?.running)) {
     return { reason: 'other' };
   }
-  const late = containers.filter(({ ready }) => !ready);
+  // The app itself comes first, then what may be a part of it.
+  const late = containers.filter(({ ready }) => !ready).map(whichOf);
   return {
     reason: 'NotReady',
-    ...(late.every(container => besideOf(container, own).besideTheApp)
-      ? { besideTheApp: true as const }
-      : {}),
+    ...(late.find(which => !which.besideTheApp && !which.container) ??
+      late.find(which => which.container) ??
+      late[0]),
   };
 }
 
-type Failure = Required<Pick<PieceStatus, 'reason'>> &
-  Pick<PieceStatus, 'besideTheApp'>;
+type Failure = Required<Pick<PieceStatus, 'reason'>> & Which;
 
 function reasonOf({
   ready,
@@ -417,15 +450,6 @@ function reasonOf({
   return undefined;
 }
 
-function besideOf(
-  { name }: ContainerStatus,
-  own: string | undefined,
-): Pick<PieceStatus, 'besideTheApp'> {
-  return name !== undefined && own !== undefined && name !== own
-    ? { besideTheApp: true }
-    : {};
-}
-
 /** Since when every container of the pod runs without a stop. */
 function runningSince(pod: KubernetesObject): number | undefined {
   const starts = (pod.status?.containerStatuses ?? [])
@@ -439,7 +463,7 @@ function runningSince(pod: KubernetesObject): number | undefined {
 /** The last time that each container of the pod stopped. */
 function stopsOf(
   pod: KubernetesObject,
-  own: string | undefined,
+  whichOf: (container: ContainerStatus) => Which,
 ): NonNullable<PieceStatus['lastStop']>[] {
   return (pod.status?.containerStatuses ?? []).flatMap(container => {
     const stop = container.lastState?.terminated;
@@ -448,7 +472,7 @@ function stopsOf(
       return [];
     }
     const reason = knownReason(stop.reason ?? 'Error');
-    return [{ at, reason, ...besideOf(container, own) }];
+    return [{ at, reason, ...whichOf(container) }];
   });
 }
 

@@ -117,7 +117,12 @@ export class AppLogsReader {
     window: Window,
     credentials: BackstageCredentials,
   ): Promise<AppLogsAnswer> {
-    const { settings, now } = this.deps;
+    const { settings, logger, now } = this.deps;
+    if (app.fromElsewhere > 0) {
+      logger.warn(
+        `${app.fromElsewhere} of the Components that are part of ${app.appRef} are not taken for its pieces, because the catalog read them from another address than the one of appLogs.app.location.`,
+      );
+    }
     const [pieces, logs] = await Promise.all([
       readPieces(
         this.deps,
@@ -201,7 +206,7 @@ export class AppLogsReader {
           error instanceof Error ? error.message : 'unknown error'
         }${
           error instanceof LokiRefusal && error.status === 400
-            ? '. Loki does not accept the query: check the regular expressions and labels of appLogs'
+            ? '. Loki does not accept the query: a regular expression or a label of appLogs is not valid there, the query passes a limit of Loki such as max_entries_limit_per_query, or Loki is older than 3.0'
             : ''
         }`,
       );
@@ -329,9 +334,9 @@ async function assemble(options: {
     input.search === undefined &&
     events.length === 0 &&
     !healthChecks;
+  const healthChecksCounted = logs?.healthChecks !== undefined;
   // With everything, the lines that were read hold the health checks too.
-  const healthChecksUnknown =
-    logs?.healthChecks === undefined && !input.everything;
+  const healthChecksUnknown = !healthChecksCounted && !input.everything;
   const past = now - window.to > PAST_MS;
   // A visitor's text in the log of a proxy may hide a real line next to it.
   const doubtful = events.some(event => event.doubtful);
@@ -341,7 +346,7 @@ async function assemble(options: {
     stateNow,
     pieces: pieces
       .slice(0, MAX_PIECES_READ)
-      .map(({ publishedAt: _, ...piece }) => ({
+      .map(({ publishedAt: _, clusterUnknown: _reason, ...piece }) => ({
         ...piece,
         startedAt:
           piece.startedAt === undefined ? undefined : at(piece.startedAt),
@@ -420,6 +425,7 @@ async function assemble(options: {
       stateNow,
       offBySchedule: offNow,
       pieces,
+      fromElsewhere: app.fromElsewhere,
       past,
       stoppedInWindow: pieces.filter(
         ({ lastStop }) =>
@@ -435,6 +441,7 @@ async function assemble(options: {
       searched: input.search !== undefined,
       linesFound: events.length,
       noLines,
+      healthChecksCounted,
       healthChecksUnknown,
       noRequests:
         requests.total === 0 &&

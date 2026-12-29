@@ -10,7 +10,8 @@ export interface Config {
     /** Where the logs are. */
     loki?: {
       /**
-       * Address of Loki, for example http://loki.example.internal:3100. Required.
+       * Address of Loki, for example http://loki.example.internal:3100, with no
+       * user and no password: those go in `headers`. Required.
        * @visibility backend
        */
       baseUrl?: string;
@@ -59,7 +60,8 @@ export interface Config {
        * name of another app. End the address with the main branch, because who
        * may propose a change can write a file in any other one. Where the
        * branch is in the query, write the whole query: an entity whose address
-       * has another one is refused. Required.
+       * has another one is refused. It is one address, so apps spread over
+       * several groups are not covered yet. Required.
        * @visibility backend
        */
       location?: string;
@@ -95,7 +97,9 @@ export interface Config {
       /**
        * Containers that hold oauth2-proxy. A line there in no format of
        * oauth2-proxy is text that a visitor sent, and no rule reads it as
-       * something the app says. Set it to [] when no app has a login proxy.
+       * something the app says. When one of them fails, the answer says that it
+       * is the login proxy, and it names any other container that is not the
+       * app itself. Set it to [] when no app has a login proxy.
        * Default: ['oauth2-proxy'].
        * @visibility backend
        */
@@ -130,7 +134,8 @@ export interface Config {
       /**
        * Name of the cluster where the apps run, as in the portal's Kubernetes
        * plugin. Needed when that plugin reads more than one: a copy of the app
-       * in another cluster makes the state unknown without this key.
+       * in another cluster makes the state unknown without this key, and so
+       * does a name that no cluster has.
        * @visibility backend
        */
       kubernetesCluster?: string;
@@ -138,19 +143,19 @@ export interface Config {
     /**
      * Set to true to let whoever holds the permission app-logs.read.all read
      * every app, and not only their own. A policy that allows everything also
-     * allows this permission, so it has no effect without this key.
-     * Default: false.
+     * allows this permission, so it has no effect without this key. The key
+     * has no effect unless permission.enabled is true. Default: false.
      * @visibility backend
      */
     readAll?: boolean;
     /**
      * Regular expressions of the paths of health checks, each for a whole path.
      * Each one starts with a slash. A request to one is never the use of a
-     * person, and a failed one means that the piece did not answer. One with a
-     * status from 400 to 499 is shown as a refusal. A request of the kubelet
-     * counts as a health check on any path. Default: /health, /healthz, /ready,
-     * /readyz, /livez, /ping, /metrics, /oauth2/ready, /oauth2/ping and the
-     * ones of Spring Boot.
+     * person. One that ends with 500 or more is shown as unhealthy when the app
+     * wrote it, and as unreachable when a proxy did. One with a status from 400
+     * to 499 is shown as a refusal. A request of the kubelet counts as a health
+     * check on any path. Default: /health, /healthz, /ready, /readyz, /livez,
+     * /ping, /metrics, /oauth2/ready, /oauth2/ping and the ones of Spring Boot.
      * @visibility backend
      */
     healthPaths?: unknown;
@@ -202,8 +207,9 @@ export interface Config {
      */
     ownCode?: unknown;
     /**
-     * More values to mask, as a list of name and pattern. Credentials and
-     * e-mail addresses are always masked.
+     * More values to mask, as a list of name and pattern. The credentials and
+     * e-mail addresses that the plugin recognizes are masked without this key.
+     * The README lists what it does not recognize.
      * @visibility backend
      */
     redact?: unknown;
@@ -221,9 +227,9 @@ export interface Config {
      */
     messageWords?: unknown;
     /**
-     * Who the person calls when the cause is not in the app. It completes
-     * sentences such as "tell the operations group". Default: whoever runs this
-     * portal.
+     * Who can help the person with what is not in the app's code. It completes
+     * sentences such as "the person can ask the operations group". Default:
+     * whoever runs this portal.
      * @visibility backend
      */
     supportContact?: string;

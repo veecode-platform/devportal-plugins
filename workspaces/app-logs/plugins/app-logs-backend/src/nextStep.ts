@@ -2,6 +2,8 @@ import type { AppLogsSettings } from './config';
 import type { Silence } from './coverage';
 import type { Problem, ProblemKind } from './problems';
 import {
+  CLUSTER_NOT_FOUND,
+  CLUSTER_NOT_SET,
   type FailureReason,
   MAX_PIECES_READ,
   type PieceState,
@@ -14,29 +16,25 @@ const CANNOT_SEE =
 
 /** Stands for the people that the configuration names in `supportContact`. */
 const CONTACT = '{contact}';
-const IMAGE_SENTENCE =
-  'its published version cannot be fetched. The code is not the cause: tell {contact}.';
+const HELP_SENTENCE = 'The person can ask {contact} about it.';
+const IMAGE_SENTENCE = `Kubernetes could not fetch the image of its current version. ${HELP_SENTENCE}`;
 const RESTART_SENTENCE =
-  'it starts and stops. Look for the reason in the problems and in the last lines. When it is in the code or in a setting of the app, offer to fix it, and publish only when the person asks. When the app cannot reach its database or another service, tell {contact}.';
-const BESIDE_SENTENCE =
-  "not the app itself, but what runs next to it, such as the login. The app's code is not the cause: tell {contact}.";
+  'it starts and stops. Look for the reason in the problems and in the last lines. When it is in the code or in a setting of the app, offer to fix it, and publish only when the person asks. When the app cannot reach its database or another service, the person can ask {contact}.';
+const BESIDE_SENTENCE = `the login proxy next to the app, and not the app itself. ${HELP_SENTENCE}`;
 const REASONS: Record<FailureReason, string> = {
   CrashLoopBackOff: RESTART_SENTENCE,
   RunContainerError: RESTART_SENTENCE,
   Error: RESTART_SENTENCE,
   ImagePullBackOff: IMAGE_SENTENCE,
   ErrImagePull: IMAGE_SENTENCE,
-  InvalidImageName: IMAGE_SENTENCE,
-  CreateContainerConfigError:
-    'something that it needs to start is missing in the cluster, so there are no logs of this attempt. Tell {contact}.',
-  CreateContainerError:
-    'it could not be started, so there are no logs of this attempt. Tell {contact}.',
+  InvalidImageName: `Kubernetes does not accept the name of the image of its current version. ${HELP_SENTENCE}`,
+  CreateContainerConfigError: `Kubernetes could not prepare the configuration of its container, so there are no logs of this attempt. ${HELP_SENTENCE}`,
+  CreateContainerError: `Kubernetes could not create its container, so there are no logs of this attempt. ${HELP_SENTENCE}`,
   OOMKilled:
     'it used more memory than it may and was stopped. Look in its last lines for what it was doing.',
   NotReady:
     'it runs and says that it cannot answer yet. Look at its last lines.',
-  other:
-    'it does not start, for a reason the portal does not know. Tell {contact}.',
+  other: `it does not start, for a reason the portal does not know. ${HELP_SENTENCE}`,
 };
 
 const MAX_NAMED_PIECES = 10;
@@ -65,6 +63,8 @@ export interface Facts {
   stateNow: PieceState;
   offBySchedule: boolean;
   pieces: PieceStatus[];
+  /** Components of the app that the catalog read from another address. */
+  fromElsewhere: number;
   /** The period that was asked for ended before now. */
   past: boolean;
   offWholeWindow: boolean;
@@ -74,6 +74,8 @@ export interface Facts {
   noLines: boolean;
   /** The health checks of the period could not be counted. */
   healthChecksUnknown: boolean;
+  /** Loki counted the lines of `healthChecks`. */
+  healthChecksCounted: boolean;
   /** No line that was read is of a person who used the app. */
   noRequests: boolean;
   /** A login proxy refused an attempt to save, because nobody was signed in. */
@@ -114,7 +116,8 @@ export function nextStepOf(facts: Facts): string {
   const has = (kind: ProblemKind) =>
     facts.problems.some(problem => problem.kind === kind);
   const toFix = has('app_error') || has('did_not_start');
-  const failed = toFix || has('unreachable') || has('sign_in_down');
+  const failed =
+    toFix || has('unhealthy') || has('unreachable') || has('sign_in_down');
   const said: string[] = [];
 
   if (!facts.logsRead) {
@@ -132,7 +135,7 @@ export function nextStepOf(facts: Facts): string {
       // A piece that fails now already has a sentence that says it.
       if (has('did_not_start') && facts.stateNow !== 'failing') {
         said.push(
-          'When a did_not_start says that the app could not reach its database or another service, tell {contact}.',
+          'When a did_not_start says that the app could not reach its database or another service, the person can ask {contact}.',
         );
       }
       said.push(
@@ -145,13 +148,18 @@ export function nextStepOf(facts: Facts): string {
       said.push(
         'In the unreachable problems the piece that answers was not there at that moment, or took so long that the person left.',
         settings.schedule
-          ? 'Compare the time with a restart, a publication and the schedule before you blame the code.'
-          : 'Compare the time with a restart and a publication before you blame the code.',
+          ? 'Compare the time with a restart, a publication and the schedule before you change the code.'
+          : 'Compare the time with a restart and a publication before you change the code.',
+      );
+    }
+    if (has('unhealthy')) {
+      said.push(
+        'In the unhealthy problems the app itself answered a health check with a status of 500 or more: status says which. Compare the time with the other problems, a restart and a publication before you change the code.',
       );
     }
     if (has('sign_in_down')) {
       said.push(
-        "The sign_in_down problems mean that the sign-in failed. The app's code is not the cause: if it goes on, tell {contact}.",
+        'The sign_in_down problems mean that the sign-in failed. If it goes on, the person can ask {contact}.',
       );
     }
     if (has('refused_request')) {
@@ -161,7 +169,7 @@ export function nextStepOf(facts: Facts): string {
     }
     if (has('sign_in')) {
       said.push(
-        'The sign_in problems mean that the person had to sign in, or may not enter. They are not an error of the app.',
+        'The sign_in problems are a sign-in that the login proxy refused, or a status 401 that a web server wrote. Bring them up only if they match what the person tells.',
       );
     }
     if (facts.withoutPiece) {
@@ -287,8 +295,8 @@ function stateSentences(facts: Facts): string[] {
   } else if (facts.stateNow === 'off') {
     said.push(
       schedule
-        ? 'The app is switched off now, and its schedule has it on at this time. Tell {contact}.'
-        : 'The app has no running copy now, so it was switched off. If the person did not expect that, tell {contact}.',
+        ? 'The app has no running copy now, and Kubernetes wants none, although its schedule has it on at this time. The person can ask {contact} about it.'
+        : 'The app has no running copy now, and Kubernetes wants none. If the person did not expect that, they can ask {contact}.',
     );
   }
   for (const piece of facts.pieces) {
@@ -307,9 +315,10 @@ function stateSentences(facts: Facts): string[] {
     }
     if (piece.state !== 'failing' && facts.stoppedInWindow.includes(piece)) {
       said.push(
-        `The piece ${
-          piece.piece
-        } stopped by itself in this period and started again: lastStop says when. ${stopSentence(
+        `${subjectOf(
+          piece.piece,
+          piece.lastStop,
+        )} stopped by itself in this period and started again: lastStop says when. ${stopSentence(
           piece,
         )}`,
       );
@@ -320,11 +329,28 @@ function stateSentences(facts: Facts): string[] {
       );
     }
   }
-  if (facts.stateNow === 'unknown') {
+  if (facts.pieces.some(({ clusterUnknown }) => clusterUnknown)) {
+    said.push(
+      `The portal could not tell whether the app runs now: ${
+        facts.settings.app.kubernetesCluster
+          ? CLUSTER_NOT_FOUND
+          : CLUSTER_NOT_SET
+      }. Tell {contact}.`,
+    );
+  } else if (facts.stateNow === 'unknown') {
     said.push(
       facts.settings.app.kubernetesNamespace
         ? 'The portal could not tell whether the app runs now.'
         : 'The portal cannot tell whether an app runs, because appLogs.app.kubernetesNamespace is not set.',
+    );
+  }
+  if (facts.fromElsewhere > 0) {
+    said.push(
+      `${facts.fromElsewhere} ${
+        facts.fromElsewhere === 1
+          ? 'Component that is part of the app comes'
+          : 'Components that are part of the app come'
+      } from another address than the one of appLogs.app.location, so pieces does not list them. If the app has them, the person can ask {contact}.`,
     );
   }
   if (facts.pieces.length > MAX_PIECES_READ) {
@@ -344,11 +370,22 @@ function stateSentences(facts: Facts): string[] {
   return said;
 }
 
-function failingSubject({ piece, reason, running }: PieceStatus): string {
+function failingSubject(status: PieceStatus): string {
+  const { piece, reason, running } = status;
   const fails = reason === 'NotReady' ? 'does not answer' : 'does not run';
+  const subject = subjectOf(piece, status);
   return running > 0
-    ? `A copy of the piece ${piece} ${fails}, and another one answers`
-    : `The piece ${piece} ${fails}`;
+    ? `A copy of ${subject.replace(
+        /^The/,
+        'the',
+      )} ${fails}, and another one answers`
+    : `${subject} ${fails}`;
+}
+
+function subjectOf(piece: string, of?: { container?: string }): string {
+  return of?.container
+    ? `The container ${of.container} of the piece ${piece}`
+    : `The piece ${piece}`;
 }
 
 function stopSentence({ lastStop }: PieceStatus): string {
@@ -372,18 +409,21 @@ function silenceSentences(facts: Facts): string[] {
     said.push(
       reasons.has('unknown')
         ? 'In the silences marked unknown or collection_gap there are no logs of the app, or of the piece that the silence names. For those times say that the portal does not know: neither that there was no error, nor that the app was down.'
-        : 'In the silences marked collection_gap the app was running and its logs were lost, or the ones of the piece that the silence names. For those times say that the portal does not know: neither that there was no error, nor that the app was down.',
+        : 'In the silences marked collection_gap no line of the app arrived and its containers did not restart, or the same of the piece that the silence names: the lines may be lost or never written. For those times say that the portal does not know: neither that there was no error, nor that the app was down.',
     );
   }
   if (facts.withoutRhythm.length > 0 && !facts.offWholeWindow) {
     const named = facts.withoutRhythm.slice(0, MAX_NAMED_PIECES);
     const more = facts.withoutRhythm.length - named.length;
+    const why = facts.healthChecksCounted
+      ? 'too few lines that match appLogs.healthChecks were counted'
+      : 'the lines that match appLogs.healthChecks could not be counted';
     said.push(
       facts.judged
         ? `For the piece ${named.join(' and ')}${
             more > 0 ? ` and ${more} more` : ''
-          } the portal cannot tell whether logs are missing.`
-        : 'The portal cannot tell whether logs are missing in this period.',
+          } the portal cannot tell whether logs are missing, because ${why}.`
+        : `The portal cannot tell whether logs are missing, because ${why} in this period.`,
     );
   }
   return said;

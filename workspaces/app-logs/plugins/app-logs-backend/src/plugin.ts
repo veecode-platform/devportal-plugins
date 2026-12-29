@@ -64,12 +64,18 @@ export const appLogsPlugin = createBackendPlugin({
             'appLogs.app.kubernetesNamespace is not set, so get-app-logs cannot say whether an app runs.',
           );
         }
+        const permissionsEnabled =
+          config.getOptionalBoolean('permission.enabled') ?? false;
+        if (settings.readAll && !permissionsEnabled) {
+          logger.warn(
+            'appLogs.readAll is true and permission.enabled is not, so the permission app-logs.read.all has no effect and each person reads only their own apps.',
+          );
+        }
         registerAppLogsAction(actionsRegistry, {
           ...services,
           logger,
           settings,
-          permissionsEnabled:
-            config.getOptionalBoolean('permission.enabled') ?? false,
+          permissionsEnabled,
           loki: new LokiClient(settings, globalThis.fetch, logger),
           fetch: globalThis.fetch,
           now: () => Date.now(),

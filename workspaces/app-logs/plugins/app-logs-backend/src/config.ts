@@ -120,6 +120,10 @@ const settingsSchema = z
           .string()
           .url()
           .regex(/^https?:\/\//, 'must be an http or https address')
+          .regex(
+            /^[^@]*$|^\w+:\/\/[^/?#@]+[/?#]/,
+            'must hold no user and no password: send them in appLogs.loki.headers',
+          )
           .transform(url => url.replace(/(?<!\/)\/+$/, '')),
         headers: z.record(z.string()).default({}),
         maxConcurrentQueries: z.number().int().min(1).max(20).default(2),

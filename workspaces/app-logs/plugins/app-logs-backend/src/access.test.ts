@@ -428,6 +428,7 @@ describe('requireReadableApp', () => {
 
     await expect(read(deps)).resolves.toMatchObject({
       pieces: [{ name: 'back' }, { name: 'Shop.api_2' }],
+      fromElsewhere: 1,
     });
   });
 });

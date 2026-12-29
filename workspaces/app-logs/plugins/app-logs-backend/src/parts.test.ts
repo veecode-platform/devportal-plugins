@@ -178,6 +178,53 @@ describe('createRedactor', () => {
     expect(found.secrets).toBeGreaterThan(0);
   });
 
+  it.each([
+    ['DB_PASSWORD=aB3,xK9&dE9;zz7 PORT=1', 'DB_PASSWORD=[secret] PORT=1'],
+    ['DB_PASSWORD=&7fKq2LmN9', 'DB_PASSWORD=[secret]'],
+    ['password={kq82LmN9', 'password=[secret]'],
+    ['password=[kq82LmN9 a', 'password=[secret] a'],
+    ['password=,;kq82LmN9', 'password=[secret]'],
+    ['password=}&kq82LmN9', 'password=[secret]'],
+    [`password=kq8"2L'm\\N9 a`, 'password=[secret] a'],
+    ['password=kq82&code=LmN9', 'password=[secret]'],
+    ['password=kq82&sk-abcdefghijklmnop1234', 'password=[secret]'],
+    ['password: {kq82LmN9', 'password: [secret]'],
+    ['password: aB3,xK9&dE9 a', 'password: [secret] a'],
+    ['password: kq82LmN9\nnext line', 'password: [secret]\nnext line'],
+    [
+      'could not read secret: ENOENT: no such file',
+      'could not read secret: [secret] no such file',
+    ],
+    ['token:true,password:kq82LmN9', 'token:true,password:[secret]'],
+    ['password=****,token=kq82LmN9', 'password=****,token=[secret]'],
+    // The README says that the rest of these shows.
+    ['password=kq82 LmN9', 'password=[secret] LmN9'],
+    ['password: kq82 LmN9', 'password: [secret] LmN9'],
+  ])('hides the whole value that has no quotes: %s', (line, shown) => {
+    const { text, found } = cleaned(line);
+
+    expect(text).toBe(shown);
+    expect(found.secrets).toBeGreaterThan(0);
+  });
+
+  it.each([
+    'User{name=x, password=}',
+    'User{password=, name=x}',
+    'password=****,user=x',
+    '{ credentials: {',
+    '{ password: [ "is required" ] }',
+    'password: ["is required"], city: x',
+  ])('hides nothing where there is no value to hide: %s', line => {
+    expect(cleaned(line)).toEqual({ text: line, found: nothingFound() });
+  });
+
+  it('calls no leak a message that stands after an equals sign', () => {
+    const { text, found } = cleaned('password=required,field=age next');
+
+    expect(text).toBe('password=[secret] next');
+    expect(found).toEqual({ personal: 0, secrets: 1, leaks: 0 });
+  });
+
   it('hides e-mail addresses, encoded ones too, and what the platform names', () => {
     const { text, found } = cleaned(
       'jane@example.com jane%40example.com jane%2540example.com 123-4567',
@@ -969,6 +1016,48 @@ describe('statusOf', () => {
     });
   });
 
+  it.each([
+    ['proxy', { besideTheApp: true }, 'container'],
+    ['worker', { container: 'worker' }, 'besideTheApp'],
+  ])(
+    'says that %s fails, and takes only a login proxy for no part of the app',
+    (name, expected, absent) => {
+      const app = { ...ready, name: 'app' };
+      const crashing = {
+        name,
+        ready: false,
+        restartCount: 4,
+        state: { waiting: { reason: 'CrashLoopBackOff' } },
+        lastState: { terminated: killed },
+      };
+      const waiting = {
+        name,
+        ready: false,
+        restartCount: 0,
+        state: { running: { startedAt: '2026-03-04T17:00:00Z' } },
+      };
+      const answerOf = (other: object) => {
+        const both = pod('r2', app);
+        both.status.containerStatuses.push(other);
+        return status({
+          deployments: [deployment(1)],
+          replicasets,
+          pods: [both],
+        });
+      };
+
+      const failing = answerOf(crashing);
+      const late = answerOf(waiting);
+
+      expect(failing).toMatchObject({ reason: 'OOMKilled', ...expected });
+      expect(failing).not.toHaveProperty(absent);
+      expect(failing.lastStop).toMatchObject(expected);
+      expect(failing.lastStop).not.toHaveProperty(absent);
+      expect(late).toMatchObject({ reason: 'NotReady', ...expected });
+      expect(late).not.toHaveProperty(absent);
+    },
+  );
+
   it('is off at zero replicas', () => {
     expect(
       status({ deployments: [deployment(0)], replicasets, pods: [] }).state,
@@ -994,6 +1083,11 @@ describe('readAppLogsConfig', () => {
 
   it.each([
     ['no address', { app }, /appLogs\.loki/],
+    [
+      'a password in the address of Loki',
+      { loki: { baseUrl: 'https://portal:x@loki.example.com' }, app },
+      /appLogs\.loki\.baseUrl: .*appLogs\.loki\.headers$/,
+    ],
     [
       'no place for the name',
       { loki, app: { ...app, location: 'https://example.com/' } },
@@ -1222,6 +1316,8 @@ describe('a hostile line', () => {
     ['the start of keys', '"token'],
     ['the start of elements', '<password '],
     ['many passwords', 'password="'],
+    ['many passwords without quotes', 'password=a,'],
+    ['many messages about a token', 'token:true,'],
     ['many cookies', 'cookie: '],
     ['many authorizations', 'authorization: a '],
     ['many at signs', 'a@'],

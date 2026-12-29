@@ -19,7 +19,11 @@ const APP_LOGS = {
   },
 };
 
-async function start(appLogs: object, owner = 'user:default/mock') {
+async function start(
+  appLogs: object,
+  owner = 'user:default/mock',
+  others: object = {},
+) {
   const register = jest.fn();
   const auditor = mockServices.auditor.mock();
   const success = jest.fn();
@@ -33,7 +37,9 @@ async function start(appLogs: object, owner = 'user:default/mock') {
       catalogServiceMock.factory({
         entities: [{ ...systemOf('shop'), spec: { owner } }],
       }),
-      mockServices.rootConfig.factory({ data: { appLogs } as never }),
+      mockServices.rootConfig.factory({
+        data: { appLogs, ...others } as never,
+      }),
       auditor.factory,
       createServiceFactory({
         service: actionsRegistryServiceRef,
@@ -135,6 +141,27 @@ describe('appLogsPlugin', () => {
     expect(said(unset.logger as never)).toHaveLength(1);
     expect(said(set.logger as never)).toHaveLength(0);
   });
+
+  it.each([
+    [true, {}, 1],
+    [true, { permission: { enabled: true } }, 0],
+    [false, {}, 0],
+  ])(
+    'says at the start that readAll needs the permission framework: %s with %p',
+    async (readAll, others, times) => {
+      const { logger } = await start(
+        { ...APP_LOGS, readAll },
+        undefined,
+        others,
+      );
+
+      expect(
+        logger.warn.mock.calls.filter(([text]) =>
+          /appLogs\.readAll.*permission\.enabled/.test(text),
+        ),
+      ).toHaveLength(times);
+    },
+  );
 
   it('reads nothing of an app of someone else, and records the refusal', async () => {
     const { register, auditor, fail } = await start(
