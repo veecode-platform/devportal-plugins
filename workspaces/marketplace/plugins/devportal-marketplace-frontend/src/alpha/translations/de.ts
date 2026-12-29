@@ -259,6 +259,8 @@ const extensionsTranslationDe = createTranslationMessages({
       'Ungültiges YAML in Zeile {{line}}, Spalte {{column}}: {{reason}}',
     'install.warnings.missingEnvironmentVariables':
       '{{name}} liest Umgebungsvariablen, die das Portal nicht hat: {{names}}.',
+    'install.warnings.missingInstallationFile':
+      '{{key}} ist nicht gesetzt. Die Änderung ist in der Datenbank gespeichert, und es wird keine Installationsdatei geschrieben.',
     loading: 'Ladevorgang läuft...',
     error: 'Es ist ein Fehler aufgetreten',
     retry: 'Wiederholen',

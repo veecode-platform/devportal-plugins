@@ -329,6 +329,8 @@ export const extensionsMessages = {
     warnings: {
       missingEnvironmentVariables:
         '{{name}} reads environment variables that the portal does not have: {{names}}.',
+      missingInstallationFile:
+        '{{key}} is not set. The change is stored in the database, and no installation file is written.',
     },
   },
 

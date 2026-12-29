@@ -31,7 +31,10 @@ import { createSearchParams } from './utils/createSearchParams';
 import { removeVerboseSpecContent } from './utils/removeVerboseSpecContent';
 import { rules as extensionRules } from './permissions/rules';
 import { matches } from './utils/permissionUtils';
-import { InstallationDataService } from './installation/InstallationDataService';
+import {
+  INSTALLATION_FILE_CONFIG_KEY,
+  InstallationDataService,
+} from './installation/InstallationDataService';
 import { samePlugin } from './installation/pluginKey';
 import { ConfigFormatError } from './errors/ConfigFormatError';
 import { findYamlSyntaxError } from './validation/configValidation';
@@ -63,6 +66,7 @@ export type ExtensionsRouterOptions = {
 /** What a change that was stored still lacks to work after the restart. */
 type InstallationWarnings = {
   missingEnvironmentVariables?: string[];
+  missingConfigurationKey?: string;
 };
 
 export async function createRouter(
@@ -843,7 +847,8 @@ export async function createRouter(
    * Names the environment variables that the stored configuration of the
    * packages reads and the portal process does not have, in the answer and in
    * the log. The change stays stored: the variable can belong to an optional
-   * setting, or be added together with the restart.
+   * setting, or be added together with the restart. The answer also names the
+   * setting of the installation file when no file is written.
    */
   const getInstallationWarnings = async (
     packages: ExtensionsPackage[],
@@ -870,9 +875,14 @@ export async function createRouter(
         `The change is stored, but its configuration could not be checked for missing environment variables: ${e}`,
       );
     }
-    return missing.size > 0
-      ? { missingEnvironmentVariables: [...missing] }
-      : undefined;
+    const warnings: InstallationWarnings = {};
+    if (missing.size > 0) {
+      warnings.missingEnvironmentVariables = [...missing];
+    }
+    if (!config.getOptionalString(INSTALLATION_FILE_CONFIG_KEY)) {
+      warnings.missingConfigurationKey = INSTALLATION_FILE_CONFIG_KEY;
+    }
+    return Object.keys(warnings).length > 0 ? warnings : undefined;
   };
 
   /**

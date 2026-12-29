@@ -21,6 +21,9 @@ import {
 } from '@red-hat-developer-hub/backstage-plugin-extensions-common';
 import type { JsonObject } from '@backstage/types';
 import express from 'express';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import request from 'supertest';
 
 import { InstallationDataService } from './installation/InstallationDataService';
@@ -146,7 +149,7 @@ const extensionsApi: Pick<
   },
   getPackagePlugins: async () => [],
   getPluginByName: async (namespace, name) => {
-    if (name !== 'example-editor') {
+    if (!['example-editor', 'example-fresh-plugin'].includes(name)) {
       throw new Error(`no plugin ${name} in the test catalog`);
     }
     const plugin: ExtensionsPlugin = {
@@ -157,7 +160,10 @@ const extensionsApi: Pick<
     return plugin;
   },
   getPluginPackages: async (_namespace, name) =>
-    name === 'example-editor' ? [editorPackage] : [],
+    ({
+      'example-editor': [editorPackage],
+      'example-fresh-plugin': [freshPackage],
+    }[name] ?? []),
   getPackages: async request => {
     if (catalogFails) {
       throw new Error('catalog unavailable');
@@ -194,6 +200,22 @@ function loadedPlugins(names: string[]): DynamicPluginProvider {
   };
 }
 
+const temporaryFolders: string[] = [];
+
+// The configuration of a portal that writes the installation file.
+function withInstallationFile(): JsonObject {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'marketplace-router-'));
+  temporaryFolders.push(folder);
+  const file = path.join(folder, 'extensions-install.yaml');
+  return { extensions: { installation: { saveToSingleFile: { file } } } };
+}
+
+afterAll(() => {
+  temporaryFolders.forEach(folder =>
+    fs.rmSync(folder, { recursive: true, force: true }),
+  );
+});
+
 async function bootPortal(options: {
   loaded: string[];
   storedBeforeBoot: Array<{ package: string; disabled: boolean }>;
@@ -201,7 +223,9 @@ async function bootPortal(options: {
   permissions?: PermissionsService;
   logger?: LoggerService;
 }): Promise<express.Express> {
-  const config = mockServices.rootConfig({ data: options.config ?? {} });
+  const config = mockServices.rootConfig({
+    data: options.config ?? withInstallationFile(),
+  });
   const installationDataService = await InstallationDataService.create({
     config,
     extensionsApi: extensionsApi as ExtensionsApi,
@@ -622,7 +646,11 @@ describe('extensions.installation.enabled', () => {
       });
       await write(enabled).expect(200);
 
-      const notSet = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+      const notSet = await bootPortal({
+        loaded: [],
+        storedBeforeBoot: [],
+        config: {},
+      });
       await write(notSet).expect(200);
     },
   );
@@ -975,4 +1003,56 @@ describe('a configuration that reads environment variables the portal does not h
       expect(stored.body.configYaml).toContain(EDITOR);
     },
   );
+});
+
+describe('extensions.installation.saveToSingleFile.file', () => {
+  const key = 'extensions.installation.saveToSingleFile.file';
+  const changes: Array<[string, boolean]> = [
+    ['/plugin/default/example-fresh-plugin/configuration/disable', false],
+    ['/package/default/example-fresh/configuration/disable', false],
+    ['/package/default/example-fresh/configuration/disable', true],
+  ];
+
+  it.each(changes)(
+    'is named in the answer of PATCH %s with disabled: %s when it is not set, and the change stays in the database',
+    async (url, disabled) => {
+      const app = await bootPortal({
+        loaded: [],
+        storedBeforeBoot: [],
+        config: {},
+      });
+
+      const response = await request(app).patch(url).send({ disabled });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        status: 'OK',
+        warnings: { missingConfigurationKey: key },
+      });
+      const stored = await request(app)
+        .get('/package/default/example-fresh/configuration')
+        .expect(200);
+      expect(stored.body.configYaml).toContain(INSTALLED_NOW);
+    },
+  );
+
+  it('is named in the log when the backend starts without it', async () => {
+    const start = async (data: JsonObject) => {
+      const logger = mockServices.logger.mock();
+      await InstallationDataService.create({
+        config: mockServices.rootConfig({ data }),
+        extensionsApi: extensionsApi as ExtensionsApi,
+        logger,
+        database: mockServices.database({
+          knex: await databases.init('SQLITE_3'),
+        }),
+      });
+      return logger;
+    };
+
+    expect((await start({})).warn).toHaveBeenCalledWith(
+      expect.stringContaining(key),
+    );
+    expect((await start(withInstallationFile())).warn).not.toHaveBeenCalled();
+  });
 });

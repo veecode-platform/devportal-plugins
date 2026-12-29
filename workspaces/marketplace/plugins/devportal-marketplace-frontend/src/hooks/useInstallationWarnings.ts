@@ -31,14 +31,24 @@ export const useInstallationWarnings = () => {
     const warnings = (
       response as { warnings?: InstallationWarnings } | undefined
     )?.warnings;
+    const messages: string[] = [];
     if (warnings?.missingEnvironmentVariables?.length) {
-      alertApi.post({
-        severity: 'warning',
-        message: t('install.warnings.missingEnvironmentVariables' as any, {
+      messages.push(
+        t('install.warnings.missingEnvironmentVariables' as any, {
           name,
           names: warnings.missingEnvironmentVariables.join(', '),
         }),
-      });
+      );
+    }
+    if (warnings?.missingConfigurationKey) {
+      messages.push(
+        t('install.warnings.missingInstallationFile' as any, {
+          key: warnings.missingConfigurationKey,
+        }),
+      );
+    }
+    if (messages.length > 0) {
+      alertApi.post({ severity: 'warning', message: messages.join(' ') });
     }
   };
 };

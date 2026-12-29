@@ -260,6 +260,8 @@ const extensionsTranslationJa = createTranslationMessages({
       '{{line}} 行目、{{column}} 列目の YAML が無効です: {{reason}}',
     'install.warnings.missingEnvironmentVariables':
       '{{name}} は、ポータルにない環境変数を読み取ります: {{names}}。',
+    'install.warnings.missingInstallationFile':
+      '{{key}} が設定されていません。変更はデータベースに保存され、インストールファイルは書き込まれません。',
     loading: '読み込み中...',
     error: 'エラーが発生しました',
     retry: '再試行',

@@ -262,6 +262,8 @@ const extensionsTranslationIt = createTranslationMessages({
       'YAML non valido alla riga {{line}}, colonna {{column}}: {{reason}}',
     'install.warnings.missingEnvironmentVariables':
       "{{name}} legge variabili d'ambiente che il portale non ha: {{names}}.",
+    'install.warnings.missingInstallationFile':
+      '{{key}} non è impostato. La modifica viene salvata nel database e non viene scritto alcun file di installazione.',
     loading: 'Caricamento...',
     error: 'Si è verificato un errore',
     retry: 'Riprovare',

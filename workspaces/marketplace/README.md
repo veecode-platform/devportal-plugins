@@ -28,7 +28,7 @@ extensions:
 | `extensions.installation.enabled`               | `true`  | `false` refuses every install, enable, disable and configuration change with HTTP 403. The catalog and the stored configuration stay readable. |
 | `extensions.installation.saveToSingleFile.file` | not set | Path of the YAML file that receives the stored installations, for the program that installs the dynamic plugins when the portal starts.        |
 
-## Warnings of an install
+## Warnings of a change
 
 An install stores the first configuration example of each package that has no configuration yet. The
 example can read environment variables, such as `${SONARQUBE_URL}`. The change is stored even when
@@ -40,6 +40,10 @@ done, and the backend log says that the check did not run.
 
 The check reads the variables of the running process. A variable that is added to the portal counts
 after the restart.
+
+Without `extensions.installation.saveToSingleFile.file`, a change is stored only in the database. The
+backend logs this when it starts. Each change shows it on the screen, and the answer of the API has
+the key in `warnings.missingConfigurationKey`.
 
 ## Permissions
 

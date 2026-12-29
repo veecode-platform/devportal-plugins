@@ -261,6 +261,8 @@ const extensionsTranslationEs = createTranslationMessages({
       'YAML no válido en la línea {{line}}, columna {{column}}: {{reason}}',
     'install.warnings.missingEnvironmentVariables':
       '{{name}} lee variables de entorno que el portal no tiene: {{names}}.',
+    'install.warnings.missingInstallationFile':
+      '{{key}} no está definido. El cambio se guarda en la base de datos y no se escribe ningún archivo de instalación.',
     loading: 'Cargando...',
     error: 'Ocurrió un error',
     retry: 'Reintentar',

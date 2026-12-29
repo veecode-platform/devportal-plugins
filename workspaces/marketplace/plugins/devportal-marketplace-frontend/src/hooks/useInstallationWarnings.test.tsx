@@ -120,4 +120,25 @@ describe('the warnings of a stored change', () => {
       expect(alertApi.post).not.toHaveBeenCalled();
     },
   );
+
+  it('names the missing setting in the same alert as the variables', async () => {
+    const { alertApi, change } = renderChange(changes[0][1], {
+      status: 'OK',
+      warnings: {
+        missingEnvironmentVariables: ['EXAMPLE_URL'],
+        missingConfigurationKey:
+          'extensions.installation.saveToSingleFile.file',
+      },
+    });
+
+    await change();
+
+    expect(alertApi.post).toHaveBeenCalledTimes(1);
+    expect(alertApi.post).toHaveBeenCalledWith({
+      severity: 'warning',
+      message:
+        'example-plugin reads environment variables that the portal does not have: EXAMPLE_URL. ' +
+        'extensions.installation.saveToSingleFile.file is not set. The change is stored in the database, and no installation file is written.',
+    });
+  });
 });
