@@ -1,3 +1,4 @@
+import { resolveSafeChildPath } from '@backstage/backend-plugin-api';
 import { createTemplateAction } from '@backstage/plugin-scaffolder-node';
 import { Config } from '@backstage/config';
 import { exec } from 'child_process';
@@ -29,7 +30,7 @@ export function createDeckSyncAction(options: { config: Config }) {
           }).optional().default('kong.yaml'),
         deckCommand: z =>
           z.string({
-            description: 'The deck command to run',
+            description: 'The deck command to run. Allowed values: scaffolder.actions.veecode.kong.deck.allowedSyncCommands',
           }).optional().default('deck gateway sync'),
         kongInstance: z =>
           z.string({
@@ -84,6 +85,23 @@ export function createDeckSyncAction(options: { config: Config }) {
         ctx.logger.info('Using deck default Kong Admin API address (from env vars like DECK_KONG_ADDR or defaults)');
       }
 
+      // Validate deckCommand to prevent command injection: the command runs in a shell, so only
+      // the commands listed in config (default: deck gateway sync) are accepted, as generate does.
+      const allowedSyncCommands = options.config.getOptionalStringArray(
+        'scaffolder.actions.veecode.kong.deck.allowedSyncCommands',
+      ) ?? ['deck gateway sync'];
+      if (!allowedSyncCommands.includes(deckCommand)) {
+        throw new Error(
+          `Invalid deck command. Allowed commands: ${allowedSyncCommands.join(', ')}. The setting scaffolder.actions.veecode.kong.deck.allowedSyncCommands lists them.`,
+        );
+      }
+
+      // Validate kongConfigPath: inside the workspace, and without characters that the shell expands
+      if (/[;|&$`()<>{}*?[\]'"\\\s]/.test(kongConfigPath)) {
+        throw new Error('kongConfigPath contains forbidden characters (shell metacharacters, wildcards, quotes or spaces)');
+      }
+      const configPath = resolveSafeChildPath(ctx.workspacePath, join('.', kongConfigPath));
+
       // Validate deckTag to prevent command injection
       if (deckTag && !/^[a-zA-Z0-9._-]+$/.test(deckTag)) {
         throw new Error('Invalid tag format. Only alphanumeric characters, dots, hyphens, and underscores are allowed.');
@@ -104,8 +122,6 @@ export function createDeckSyncAction(options: { config: Config }) {
       }
 
       try {
-        // Resolve the Kong config file path
-        const configPath = join(ctx.workspacePath, kongConfigPath);
         ctx.logger.info(`Kong configuration file: ${configPath}`);
 
         // Construct the deck command
