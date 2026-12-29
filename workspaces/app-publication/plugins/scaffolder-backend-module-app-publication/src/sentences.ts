@@ -239,6 +239,14 @@ export const MERGED_NO_PIECE_NAME = (route: Route): string =>
       : 'The change is merged'
   }, and its pipeline has no deploy job. ${SENTENCE.noPieceName}`;
 
+/** The sentence when the change has landed, the app's deploys can be followed, and the pipeline read has no job with the deploy job's name. */
+export const MERGED_NO_DEPLOY_JOB = (job: string, route: Route): string =>
+  `${
+    route.kind === 'direct_push'
+      ? 'The change is on the default branch'
+      : 'The change is merged'
+  }. This tool found no \`${job}\` job in the default-branch pipeline it read, so it read no deploy of the change.`;
+
 export const LINT_OR_BUILD = (job: string, route: Route): string =>
   `The check \`${job}\` failed on the change. The end of its log is in its failedJobs entry and usually shows what failed; explain it to the user without repeating any value that looks like a secret. Then run the local checks, which the app's root \`CLAUDE.md\` names if the app has one, ${
     route.kind === 'direct_push'

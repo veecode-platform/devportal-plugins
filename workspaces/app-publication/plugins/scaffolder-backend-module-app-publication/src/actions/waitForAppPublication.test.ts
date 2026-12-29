@@ -569,7 +569,7 @@ describe('wait-for-app-publication: the sentence follows the path the commit too
   };
 
   it('says the change is on the default branch when a direct push has no piece yet', async () => {
-    const w = world();
+    const w = world({ components: [] });
     w.gitlab.reply(paths.commitRequests(COMMIT), json([]));
     w.gitlab.reply(
       paths.pipelineBySha(COMMIT),
@@ -590,7 +590,7 @@ describe('wait-for-app-publication: the sentence follows the path the commit too
   });
 
   it('keeps "is merged" when a merge request landed with no piece yet', async () => {
-    const w = world();
+    const w = world({ components: [] });
     w.gitlab.reply(
       paths.commitRequests(COMMIT),
       json([listed(7, 'merged', MERGE_COMMIT)]),
@@ -610,6 +610,83 @@ describe('wait-for-app-publication: the sentence follows the path the commit too
     expect(output).toMatchObject({ done: true, state: 'merged' });
     expect(output.nextStep).toBe(
       'The change is merged. The app has no piece yet, so nothing was deployed.',
+    );
+  });
+
+  it('names the deploy job it did not find when a direct push landed in an app with a piece', async () => {
+    const w = world({ settings: { deployJobName: 'release' } });
+    w.gitlab.reply(paths.commitRequests(COMMIT), json([]));
+    w.gitlab.reply(
+      paths.pipelineBySha(COMMIT),
+      json([pipeline(201, COMMIT, 'success')]),
+    );
+    w.gitlab.reply(
+      paths.jobs(201),
+      json([job(301, 'lint-check', 'lint', 'success')]),
+    );
+
+    const output = await run(w, WAIT, input());
+
+    expect(output).toMatchObject({ done: true, state: 'merged' });
+    expect(output.nextStep).toBe(
+      'The change is on the default branch. This tool found no `release` job in the default-branch pipeline it read, so it read no deploy of the change.',
+    );
+    expect(output.nextStep).not.toMatch(MERGE_REQUEST_WORDS);
+  });
+
+  it.each([
+    ['no Component', []],
+    [
+      'no Component with a piece name',
+      [exampleComponent('example-app-my.api')],
+    ],
+  ])(
+    'names the deploy job it did not find when acceptDeployWithoutResult is on and the app has %s',
+    async (_name, components) => {
+      const w = world({
+        settings: { acceptDeployWithoutResult: true },
+        components,
+      });
+      w.gitlab.reply(paths.commitRequests(COMMIT), json([]));
+      w.gitlab.reply(
+        paths.pipelineBySha(COMMIT),
+        json([pipeline(201, COMMIT, 'success')]),
+      );
+      w.gitlab.reply(
+        paths.jobs(201),
+        json([job(301, 'lint-check', 'lint', 'success')]),
+      );
+
+      const output = await run(w, WAIT, input());
+
+      expect(output).toMatchObject({ done: true, state: 'merged' });
+      expect(output.nextStep).toBe(
+        'The change is on the default branch. This tool found no `deploy` job in the default-branch pipeline it read, so it read no deploy of the change.',
+      );
+    },
+  );
+
+  it('names the deploy job it did not find when a merge request landed in an app with a piece', async () => {
+    const w = world();
+    w.gitlab.reply(
+      paths.commitRequests(COMMIT),
+      json([listed(7, 'merged', MERGE_COMMIT)]),
+    );
+    w.gitlab.reply(paths.request(7), json(merged()));
+    w.gitlab.reply(
+      paths.pipelineBySha(MERGE_COMMIT),
+      json([pipeline(201, MERGE_COMMIT, 'success')]),
+    );
+    w.gitlab.reply(
+      paths.jobs(201),
+      json([job(301, 'lint-check', 'lint', 'success')]),
+    );
+
+    const output = await run(w, WAIT, input());
+
+    expect(output).toMatchObject({ done: true, state: 'merged' });
+    expect(output.nextStep).toBe(
+      'The change is merged. This tool found no `deploy` job in the default-branch pipeline it read, so it read no deploy of the change.',
     );
   });
 
