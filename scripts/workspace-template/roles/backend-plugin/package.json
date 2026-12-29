@@ -18,7 +18,7 @@
     "lint:all": "backstage-cli repo lint",
     "prettier:check": "prettier --check .",
     "prettier:fix": "prettier --write .",
-    "dev:dynamic": "bash {{devportal_context_script}} plugins/{{plugin_path}}",
+    "dev:dynamic": "RHDH_CLI_VERSION={{rhdh_cli_version}} bash {{devportal_context_script}} plugins/{{plugin_path}}",
     "new": "backstage-cli new"
   },
   "workspaces": [
@@ -26,18 +26,17 @@
     "plugins/*"
   ],
   "devDependencies": {
-    "@backstage/backend-test-utils": "^1.11.4",
-    "@backstage/cli": "^0.36.3",
+    "@backstage/backend-test-utils": "^1.11.6",
+    "@backstage/cli": "^0.36.5",
     "@jest/environment-jsdom-abstract": "^30.0.0",
     "@changesets/cli": "^2.27.1",
-    "@red-hat-developer-hub/cli": "1.11.2",
     "@types/jest": "^30.0.0",
     "@types/supertest": "^2.0.12",
     "jest": "^30.2.0",
     "jsdom": "^27.1.0",
     "prettier": "^2.3.2",
     "supertest": "^6.2.4",
-    "typescript": "~5.8.0"
+    "typescript": "~5.9.3"
   },
   "prettier": "@backstage/cli/config/prettier",
   "packageManager": "yarn@4.12.0",

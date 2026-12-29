@@ -73,13 +73,16 @@ test('creates a frontend-plugin workspace shell with an app harness', () => {
     path.join(workspace, 'dynamic-plugins.yaml'),
     'utf8',
   );
-  assert.match(dynamicConfig, /path: \/hello/);
-  assert.match(dynamicConfig, /importName: "HelloPage"/);
   assert.match(
     dynamicConfig,
     /package: \.\/dynamic-plugins-src\/veecode-platform-backstage-plugin-hello\n/,
   );
   assert.doesNotMatch(dynamicConfig, /\.\/dynamic-plugins\/dist\//);
+  assert.doesNotMatch(
+    dynamicConfig,
+    /pluginConfig|dynamicRoutes|importName/,
+    'the new frontend system mounts the page from the plugin, not from wiring',
+  );
   const playwrightConfig = fs.readFileSync(
     path.join(workspace, 'playwright.config.ts'),
     'utf8',
@@ -91,6 +94,7 @@ test('creates a frontend-plugin workspace shell with an app harness', () => {
     'utf8',
   );
   assert.doesNotMatch(app, /backstage-plugin-hello/);
+  assert.match(app, /from '@backstage\/frontend-defaults'/);
   assertNoTemplateTokens(workspace);
 });
 
@@ -125,6 +129,53 @@ test('creates a backend-plugin workspace shell with a backend harness', () => {
   assert.doesNotMatch(agents, /source for generated/);
   assert.doesNotMatch(agents, /``/);
   assertNoTemplateTokens(workspace);
+});
+
+const LEGACY_FRONTEND =
+  /app-defaults|core-app-api|FlatRoutes|createPlugin\b|createRoutableExtension|scalprum|dynamicRoutes|mountPoints/;
+
+test('a frontend-plugin workspace shell has nothing of the legacy frontend system', () => {
+  const workspace = runGenerator('hello', 'frontend-plugin');
+
+  for (const filePath of allTextFiles(workspace)) {
+    assert.doesNotMatch(
+      fs.readFileSync(filePath, 'utf8'),
+      LEGACY_FRONTEND,
+      path.relative(workspace, filePath),
+    );
+  }
+});
+
+test('the frontend dev shell opens on the plugin page without a backend to sign in to', () => {
+  const workspace = runGenerator('hello-world', 'frontend-plugin');
+  const config = fs.readFileSync(path.join(workspace, 'app-config.yaml'), 'utf8');
+
+  assert.match(config, /- sign-in-page:app: false/);
+  assert.match(config, /to: \/hello-world\n/);
+  assert.doesNotMatch(config, /^auth:/m);
+});
+
+test('the workspace shells follow the host line and the export CLI of the 4.x', () => {
+  for (const role of ['frontend-plugin', 'backend-plugin']) {
+    const workspace = runGenerator('hello', role);
+    const host = JSON.parse(fs.readFileSync(path.join(workspace, 'backstage.json')));
+    const text = allTextFiles(workspace)
+      .map(filePath => fs.readFileSync(filePath, 'utf8'))
+      .join('\n');
+
+    assert.equal(host.version, '1.54.9', role);
+    assert.doesNotMatch(text, /red-hat-developer-hub\/cli/, `${role}: the product package owns the export CLI`);
+    assert.match(
+      fs.readFileSync(path.join(workspace, 'Makefile'), 'utf8'),
+      /yarn export-dynamic/,
+      role,
+    );
+    assert.match(
+      JSON.parse(fs.readFileSync(path.join(workspace, 'package.json'))).scripts['dev:dynamic'],
+      /^RHDH_CLI_VERSION=2\.1\.3 bash /,
+      role,
+    );
+  }
 });
 
 test('rejects an unsupported role before creating a workspace', () => {
@@ -247,17 +298,100 @@ test('grafts the dynamic-export fields onto what backstage-cli new writes', () =
     pluginPackages: ['@veecode-platform/backstage-plugin-hello'],
   });
   assert.equal(grafted.scripts.build, 'backstage-cli package build');
-  assert.match(grafted.scripts['export-dynamic'], /plugin export$/);
-  assert.deepEqual(grafted.scalprum, {
-    name: 'veecode-platform.backstage-plugin-hello',
-    exposedModules: { PluginRoot: './src/index.ts' },
-  });
+  assert.equal(grafted.scripts['export-dynamic'], 'rhdh-cli plugin export');
+  assert.equal(grafted.devDependencies['@red-hat-developer-hub/cli'], '2.1.3');
+  assert.equal(grafted.scalprum, undefined);
+  assert.equal(grafted.dependencies['@remixicon/react'], '^4.6.0');
 
   const backend = generatorModule.graftProductManifest(
     { name: '@veecode-platform/backstage-plugin-hello-backend', backstage: {}, scripts: {} },
     { role: 'backend-plugin', packageName: '@veecode-platform/backstage-plugin-hello-backend' },
   );
-  assert.equal(backend.scalprum, undefined);
+  assert.equal(backend.scripts['export-dynamic'], 'rhdh-cli plugin export');
+  assert.equal(backend.devDependencies['@red-hat-developer-hub/cli'], '2.1.3');
+  assert.equal(backend.dependencies?.['@remixicon/react'], undefined);
+});
+
+test('pins the Backstage CLI family to the host release', () => {
+  const manifest = {
+    packages: [
+      { name: '@backstage/cli', version: '0.36.5' },
+      { name: '@backstage/cli-common', version: '0.3.0' },
+      { name: '@backstage/cli-defaults', version: '0.1.5' },
+      { name: '@backstage/cli-module-new', version: '0.1.6' },
+      { name: '@backstage/cli-node', version: '0.3.4' },
+      { name: '@backstage/core-components', version: '0.18.13' },
+    ],
+  };
+
+  assert.deepEqual(generatorModule.cliResolutions(manifest), {
+    '@backstage/cli': '0.36.5',
+    '@backstage/cli-defaults': '0.1.5',
+    '@backstage/cli-module-new': '0.1.6',
+    '@backstage/cli-node': '0.3.4',
+  });
+  assert.throws(
+    () => generatorModule.cliResolutions({ packages: [] }),
+    /no @backstage\/cli/,
+  );
+});
+
+test('gives the generated plugin the title and icon the sidebar needs', () => {
+  const pluginSource = [
+    "import { rootRouteRef } from './routes';",
+    '',
+    'export const helloWorldPlugin = createFrontendPlugin({',
+    "  pluginId: 'hello-world',",
+    '  extensions: [page],',
+    '});',
+    '',
+  ].join('\n');
+  const patched = generatorModule.addNavigation(pluginSource, {
+    name: 'hello-world',
+    title: 'Hello World',
+  });
+
+  assert.equal(
+    patched,
+    [
+      "import { RiPuzzleLine } from '@remixicon/react';",
+      "import { rootRouteRef } from './routes';",
+      '',
+      'export const helloWorldPlugin = createFrontendPlugin({',
+      "  pluginId: 'hello-world',",
+      "  title: 'Hello World',",
+      '  icon: <RiPuzzleLine />,',
+      '  extensions: [page],',
+      '});',
+      '',
+    ].join('\n'),
+  );
+  assert.throws(
+    () => generatorModule.addNavigation('export const x = 1;\n', { name: 'x', title: 'X' }),
+    /template changed shape/,
+  );
+});
+
+test('installs the plugin default export in the dev shell', () => {
+  const workspace = runGenerator('hello', 'frontend-plugin');
+  const app = fs.readFileSync(
+    path.join(workspace, 'packages', 'app', 'src', 'App.tsx'),
+    'utf8',
+  );
+  const wired = generatorModule.addFeature(app, {
+    camelName: 'hello',
+    packageName: '@veecode-platform/backstage-plugin-hello',
+  });
+
+  assert.match(
+    wired,
+    /import helloPlugin from '@veecode-platform\/backstage-plugin-hello';/,
+  );
+  assert.match(wired, /features: \[helloPlugin\]/);
+  assert.throws(
+    () => generatorModule.addFeature('export {};\n', { camelName: 'x', packageName: 'x' }),
+    /App\.tsx/,
+  );
 });
 
 test('declares /health unauthenticated in the generated backend plugin', () => {
@@ -330,10 +464,20 @@ test('writes a health test that calls the route without credentials', () => {
   assert.doesNotMatch(source, /Authorization|token/i);
 });
 
-test('asks backstage-cli new for the template that matches the dev shell', () => {
-  assert.deepEqual(generatorModule.templateCandidatesFor('frontend-plugin'), [
-    'frontend-plugin-legacy',
-    'frontend-plugin',
-  ]);
-  assert.deepEqual(generatorModule.templateCandidatesFor('backend-plugin'), ['backend-plugin']);
+test('refuses a generated frontend package that is not on the new frontend system', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'devportal-plugin-'));
+  fs.mkdirSync(path.join(root, 'src'));
+  fs.writeFileSync(path.join(root, 'src', 'index.ts'), "export { helloPlugin as default } from './plugin';\n");
+  fs.writeFileSync(
+    path.join(root, 'src', 'plugin.tsx'),
+    "import { createFrontendPlugin } from '@backstage/frontend-plugin-api';\n",
+  );
+  assert.doesNotThrow(() => generatorModule.assertNewFrontendSystem(root));
+
+  fs.writeFileSync(path.join(root, 'src', 'plugin.ts'), "import { createPlugin } from '@backstage/core-plugin-api';\n");
+  assert.throws(() => generatorModule.assertNewFrontendSystem(root), /legacy frontend system/);
+
+  fs.rmSync(path.join(root, 'src', 'plugin.ts'));
+  fs.writeFileSync(path.join(root, 'src', 'index.ts'), "export { helloPlugin } from './plugin';\n");
+  assert.throws(() => generatorModule.assertNewFrontendSystem(root), /default export/);
 });

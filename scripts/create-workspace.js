@@ -7,7 +7,10 @@ const path = require('node:path');
 
 const SUPPORTED_ROLES = new Set(['frontend-plugin', 'backend-plugin']);
 const PACKAGE_SCOPE = 'veecode-platform';
-const RHDH_CLI = '@red-hat-developer-hub/cli@1.11.2';
+// Keep equal to `cli` in versions.json of devportal-plugin-export-overlays, the
+// CLI the published artifacts are built with.
+const RHDH_CLI_VERSION = '2.1.3';
+const RELEASE_MANIFESTS = 'https://versions.backstage.io/v1/releases';
 
 function pascalCase(value) {
   return value
@@ -20,6 +23,13 @@ function pascalCase(value) {
 function camelCase(value) {
   const pascal = pascalCase(value);
   return pascal[0].toLowerCase() + pascal.slice(1);
+}
+
+function titleCase(value) {
+  return value
+    .split('-')
+    .map(part => part[0].toUpperCase() + part.slice(1))
+    .join(' ');
 }
 
 function parseArgs(argv) {
@@ -84,6 +94,8 @@ function templateValues({ name, role, devportalContextScript }) {
     name,
     pascalName: pascalCase(name),
     camelName: camelCase(name),
+    title: titleCase(name),
+    rhdh_cli_version: RHDH_CLI_VERSION,
     role,
     plugin_path: pluginPath,
     dynamic_package: `${PACKAGE_SCOPE}-backstage-plugin-${pluginPath}`,
@@ -98,7 +110,7 @@ function templateValues({ name, role, devportalContextScript }) {
         : 'yarn test:all and the backend health test',
     proof2:
       role === 'frontend-plugin'
-        ? 'the exported route renders in devportal-local'
+        ? 'the exported page renders in devportal-local on a DevPortal 4.x image'
         : `/api/${name}/health responds in devportal-local`,
     playwright_note:
       role === 'frontend-plugin'
@@ -169,15 +181,71 @@ function graftProductManifest(manifest, { role, packageName }) {
   };
   grafted.scripts = {
     ...manifest.scripts,
-    'export-dynamic': `npx ${RHDH_CLI} plugin export`,
+    'export-dynamic': 'rhdh-cli plugin export',
+  };
+  grafted.devDependencies = {
+    ...manifest.devDependencies,
+    '@red-hat-developer-hub/cli': RHDH_CLI_VERSION,
   };
   if (role === 'frontend-plugin') {
-    grafted.scalprum = {
-      name: `${PACKAGE_SCOPE}.${packageName.split('/')[1]}`,
-      exposedModules: { PluginRoot: './src/index.ts' },
+    grafted.dependencies = {
+      ...manifest.dependencies,
+      '@remixicon/react': '^4.6.0',
     };
   }
   return grafted;
+}
+
+// The app sidebar lists a page only when it has both a title and an icon, and
+// the upstream template sets neither.
+function addNavigation(pluginSource, { name, title }) {
+  const anchor = new RegExp(
+    `(createFrontendPlugin\\(\\{\\n(\\s*)pluginId: '${name}',\\n)`,
+  );
+  if (!anchor.test(pluginSource)) {
+    throw new Error(
+      'Could not find `createFrontendPlugin({ pluginId })` in the generated plugin.tsx; the backstage-cli template changed shape',
+    );
+  }
+  return `import { RiPuzzleLine } from '@remixicon/react';\n${pluginSource.replace(
+    anchor,
+    (match, block, indent) =>
+      `${block}${indent}title: '${title}',\n${indent}icon: <RiPuzzleLine />,\n`,
+  )}`;
+}
+
+// `backstage-cli new` adds the package to packages/app but wires only legacy
+// apps, so the dev shell gets the plugin here.
+function addFeature(appSource, { camelName, packageName }) {
+  const anchor = 'features: []';
+  if (!appSource.includes(anchor)) {
+    throw new Error(`Could not find \`${anchor}\` in packages/app/src/App.tsx`);
+  }
+  return `import ${camelName}Plugin from '${packageName}';\n${appSource.replace(
+    anchor,
+    `features: [${camelName}Plugin]`,
+  )}`;
+}
+
+// DevPortal 4.x loads only plugins of the new frontend system, from the default
+// export of the package root. An older or newer CLI could offer another template
+// under the same name, so the result is checked rather than assumed.
+function assertNewFrontendSystem(packageDir) {
+  const sources = path.join(packageDir, 'src');
+  const code = fs
+    .readdirSync(sources, { recursive: true })
+    .filter(file => /\.tsx?$/.test(file))
+    .map(file => fs.readFileSync(path.join(sources, file), 'utf8'))
+    .join('\n');
+  if (
+    /\b(createPlugin|createRoutableExtension)\b/.test(code) ||
+    !/\bcreateFrontendPlugin\b/.test(code)
+  ) {
+    throw new Error('backstage-cli new created a plugin for the legacy frontend system');
+  }
+  if (!/\bas default\b|\bexport default\b/.test(fs.readFileSync(path.join(sources, 'index.ts'), 'utf8'))) {
+    throw new Error('The generated src/index.ts does not expose the plugin as its default export');
+  }
 }
 
 // The health route is what proof 2 probes, with plain curl and no token, so it
@@ -234,46 +302,48 @@ function runYarn(cwd, args) {
   execFileSync('yarn', args, { cwd, stdio: 'inherit' });
 }
 
-// `backstage-cli new` names its templates after the frontend system the dev
-// shell uses. Our shell is on `@backstage/app-defaults`, so the CLI offers the
-// legacy frontend template, which is also what the RHDH dynamic export loads.
-// Older CLI lines called that template plainly `frontend-plugin`.
-function templateCandidatesFor(role) {
-  return role === 'frontend-plugin'
-    ? ['frontend-plugin-legacy', 'frontend-plugin']
-    : ['backend-plugin'];
+// `backstage-cli new` offers the templates of the frontend system the dev shell
+// uses. The shell is on `@backstage/frontend-defaults`, so `frontend-plugin` is
+// the new frontend system one, the only format DevPortal 4.x loads.
+function runBackstageNew(cwd, role, name) {
+  runYarn(cwd, [
+    'backstage-cli',
+    'new',
+    '--select',
+    role,
+    '--option',
+    `pluginId=${name}`,
+    '--scope',
+    PACKAGE_SCOPE,
+    '--skip-install',
+  ]);
 }
 
-function runBackstageNew(cwd, role, name) {
-  const candidates = templateCandidatesFor(role);
-  let lastError;
-  for (const template of candidates) {
-    try {
-      execFileSync(
-        'yarn',
-        [
-          'backstage-cli',
-          'new',
-          '--select',
-          template,
-          '--option',
-          `pluginId=${name}`,
-          '--scope',
-          PACKAGE_SCOPE,
-          '--skip-install',
-        ],
-        { cwd, stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8' },
-      );
-      return template;
-    } catch (error) {
-      const stderr = String(error.stderr ?? '');
-      process.stderr.write(stderr);
-      lastError = error;
-      if (!/Template '.*' not found/.test(stderr)) break;
-    }
+// The CLI depends on its modules by range, and the ones published on 2026-12-15
+// moved to `@backstage/cli-node` 0.4.0, which stops the CLI of this host line
+// from starting. `versions:bump` does not reach transitive packages, so the
+// whole family is held at the versions of the host release.
+function cliResolutions(releaseManifest) {
+  const pinned = releaseManifest.packages.filter(({ name }) =>
+    /^@backstage\/cli(-defaults|-node|-module-.+)?$/.test(name),
+  );
+  if (pinned.length === 0) {
+    throw new Error('The Backstage release manifest has no @backstage/cli packages');
   }
-  throw new Error(
-    `backstage-cli new failed for role ${role} (tried ${candidates.join(', ')}): ${lastError?.message}`,
+  return Object.fromEntries(pinned.map(({ name, version }) => [name, version]));
+}
+
+function fetchReleaseManifest(version) {
+  const url = `${RELEASE_MANIFESTS}/${version}/manifest.json`;
+  const script = `fetch(process.argv[1]).then(async response => {
+    if (!response.ok) throw new Error('HTTP ' + response.status + ' from ' + process.argv[1]);
+    process.stdout.write(await response.text());
+  }).catch(error => { console.error(error); process.exitCode = 1; });`;
+  return JSON.parse(
+    execFileSync(process.execPath, ['-e', script, url], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'inherit'],
+    }),
   );
 }
 
@@ -293,6 +363,16 @@ function createProductPackage(destination, values) {
   const pluginPath = values.plugin_path;
   const packageName = `@${PACKAGE_SCOPE}/backstage-plugin-${pluginPath}`;
   const hostVersion = readJson(path.join(destination, 'backstage.json')).version;
+
+  const rootManifestPath = path.join(destination, 'package.json');
+  const rootManifest = readJson(rootManifestPath);
+  writeJson(rootManifestPath, {
+    ...rootManifest,
+    resolutions: {
+      ...rootManifest.resolutions,
+      ...cliResolutions(fetchReleaseManifest(hostVersion)),
+    },
+  });
 
   runYarn(destination, ['install']);
   runBackstageNew(destination, role, name);
@@ -329,13 +409,14 @@ function createProductPackage(destination, values) {
       throw new Error('backstage-cli new did not wire the plugin into packages/backend');
     }
   } else {
-    const app = fs.readFileSync(
-      path.join(destination, 'packages', 'app', 'src', 'App.tsx'),
-      'utf8',
+    assertNewFrontendSystem(packageDir);
+    const pluginFile = path.join(packageDir, 'src', 'plugin.tsx');
+    const appFile = path.join(destination, 'packages', 'app', 'src', 'App.tsx');
+    fs.writeFileSync(pluginFile, addNavigation(fs.readFileSync(pluginFile, 'utf8'), values));
+    fs.writeFileSync(
+      appFile,
+      addFeature(fs.readFileSync(appFile, 'utf8'), { ...values, packageName }),
     );
-    if (!app.includes(`path="/${name}"`)) {
-      throw new Error('backstage-cli new did not wire the plugin into packages/app');
-    }
   }
 
   runYarn(destination, ['install']);
@@ -453,7 +534,10 @@ module.exports = {
   parseArgs,
   templateValues,
   graftProductManifest,
-  templateCandidatesFor,
+  addNavigation,
+  addFeature,
+  assertNewFrontendSystem,
+  cliResolutions,
   addHealthPolicy,
   addHealthRoute,
   healthTestSource,

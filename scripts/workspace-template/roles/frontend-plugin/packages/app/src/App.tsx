@@ -1,19 +1,8 @@
-import { AlertDisplay, OAuthRequestDialog } from '@backstage/core-components';
-import { createApp } from '@backstage/app-defaults';
-import { AppRouter, FlatRoutes } from '@backstage/core-app-api';
-import { Route } from 'react-router-dom';
+import { createApp } from '@backstage/frontend-defaults';
+import '@backstage/ui/css/styles.css';
 
-const app = createApp();
+const app = createApp({
+  features: [],
+});
 
-const routes = (
-  <FlatRoutes>
-  </FlatRoutes>
-);
-
-export default app.createRoot(
-  <>
-    <AlertDisplay />
-    <OAuthRequestDialog />
-    <AppRouter>{routes}</AppRouter>
-  </>,
-);
+export default app.createRoot();

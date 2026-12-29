@@ -16,8 +16,10 @@ harness contains only wiring, fixtures and verification code.
 ## Architecture
 
 This workspace is generated from the repository workspace template. The product package is private
-until it is registered through the export overlay. Keep workspace-only decisions in
-`DECISIONS.md` and do not copy cross-workspace rules into this file.
+until it is registered through the export overlay. The `@backstage/cli*` entries in the
+root `resolutions` hold the CLI at the release in `backstage.json`; change both together.
+Keep workspace-only decisions in `DECISIONS.md` and do not copy cross-workspace rules into
+this file.
 
 ## How to test
 

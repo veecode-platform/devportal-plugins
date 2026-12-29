@@ -1,6 +1,14 @@
 app:
-  title: {{pascalName}} plugin development
+  title: {{title}} plugin development
   baseUrl: http://localhost:3000
+  extensions:
+    # The dev shell has no backend, so there is no guest provider to sign in with.
+    - sign-in-page:app: false
+    - app/routes:
+        config:
+          redirects:
+            - from: /
+              to: /{{name}}
 
 organization:
   name: VeeCode
@@ -13,9 +21,3 @@ backend:
     origin: http://localhost:3000
     methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
     credentials: true
-
-auth:
-  environment: development
-  providers:
-    guest:
-      dangerouslyAllowOutsideDevelopment: true
