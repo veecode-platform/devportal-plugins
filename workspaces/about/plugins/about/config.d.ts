@@ -1,6 +1,13 @@
 export interface Config {
   about?: {
     /**
+     * Address of a JSON document whose `version` field has the latest version
+     * of the portal. The browser reads it when somebody opens the About page.
+     * Without it, the page does not look for a newer version.
+     * @visibility frontend
+     */
+    latestVersionUrl?: string;
+    /**
      * Support tab of the About page.
      * @deepVisibility frontend
      */

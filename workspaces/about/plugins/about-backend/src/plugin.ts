@@ -30,12 +30,18 @@ export const aboutPlugin = createBackendPlugin({
   register(env) {
     env.registerInit({
       deps: {
+        logger: coreServices.logger,
+        rootConfig: coreServices.rootConfig,
         httpRouter: coreServices.httpRouter,
       },
-      async init({ httpRouter }) {
-        httpRouter.use(
-          await createRouter(),
-        );
+      async init({ logger, rootConfig, httpRouter }) {
+        if (!rootConfig.has('about.latestVersionUrl')) {
+          logger.info(
+            'The version check of the About page is off: about.latestVersionUrl is not set',
+          );
+        }
+
+        httpRouter.use(await createRouter());
       },
     });
   },
