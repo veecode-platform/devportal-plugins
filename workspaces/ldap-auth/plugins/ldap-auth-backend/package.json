@@ -50,6 +50,7 @@
     "@backstage/backend-defaults": "^0.17.3",
     "@backstage/backend-test-utils": "^1.11.4",
     "@backstage/cli": "^0.36.3",
+    "@backstage/config-loader": "^1.11.2",
     "@backstage/plugin-catalog-node": "^2.2.3",
     "@types/ldap-escape": "^2.0.2",
     "@types/ldapjs": "^2.2.4",
@@ -59,6 +60,8 @@
     "typescript": "^5.5.3"
   },
   "files": [
-    "dist"
-  ]
+    "dist",
+    "config.d.ts"
+  ],
+  "configSchema": "config.d.ts"
 }

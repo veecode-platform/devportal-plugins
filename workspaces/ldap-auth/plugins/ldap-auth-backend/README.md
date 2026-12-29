@@ -115,6 +115,8 @@ export LDAP_SECRET="admin-password"
 
 > **Note:** This plugin uses [`ldap-authentication`](https://github.com/shaozi/ldap-authentication) for LDAP operations. The `ldapOpts` are passed to [`ldapjs`](https://github.com/ldapjs/node-ldapjs).
 
+The plugin declares `adminPassword` as a secret in its configuration schema, so Backstage hides the value in the logs and in `backstage-cli config:print`. This works with the options directly under `ldap` and under an environment.
+
 ### Session Cookie
 
 The session is kept in an `HttpOnly` cookie. Both settings are optional and go next to `ldapAuthenticationOptions` (under the environment, when you use one):
