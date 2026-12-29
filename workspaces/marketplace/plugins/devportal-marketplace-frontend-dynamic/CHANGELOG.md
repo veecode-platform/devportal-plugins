@@ -1,5 +1,14 @@
 # devportal-marketplace-frontend-dynamic
 
+## 0.4.2
+
+### Patch Changes
+
+- Saving from the package page keeps the first list of the configuration. The page removed its first dash, so a configuration with a list, such as the Azure DevOps organizations, reached the backend as invalid YAML (#120).
+
+- Updated dependencies
+  - devportal-marketplace-frontend@0.4.2
+
 ## 0.4.1
 
 ### Patch Changes

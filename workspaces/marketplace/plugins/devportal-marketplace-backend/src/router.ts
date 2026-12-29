@@ -273,11 +273,30 @@ export async function createRouter(
       if (!newConfig) {
         throw new InputError("'configYaml' object must be present");
       }
-      assertEnvironmentVariablesSet(newConfig);
+      const syntaxError = findYamlSyntaxError(newConfig);
+      if (syntaxError) {
+        throw new InputError(syntaxError);
+      }
+
+      const artifact = extensionsPackage.spec.dynamicArtifact;
+      const storedConfig = storedPluginConfig(
+        await installationDataService.getPackageConfig(artifact),
+      );
+      const configToStore = withExamplePluginConfig(newConfig, [
+        storedConfig
+          ? {
+              spec: {
+                dynamicArtifact: artifact,
+                appConfigExamples: [{ content: storedConfig }],
+              },
+            }
+          : extensionsPackage,
+      ]);
+      assertEnvironmentVariablesSet(configToStore);
       try {
         await installationDataService.updatePackageConfig(
-          extensionsPackage.spec.dynamicArtifact,
-          newConfig,
+          artifact,
+          configToStore,
         );
         changedThisSession.add(extensionsPackage.spec.dynamicArtifact);
       } catch (e) {
@@ -666,6 +685,23 @@ export async function createRouter(
   const changedThisSession = new Set<string>();
 
   /**
+   * The pluginConfig of what getPackageConfig returns, a YAML sequence with one
+   * map: "- package: ...\n  pluginConfig: ...".
+   */
+  const storedPluginConfig = (existingConfig: string | undefined): unknown => {
+    if (!existingConfig) return undefined;
+    try {
+      const firstItem = (parseDocument(existingConfig).contents as any)
+        ?.items?.[0];
+      return firstItem?.has?.('pluginConfig')
+        ? firstItem.toJSON?.().pluginConfig
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  /**
    * Builds a YAML string for a single package entry, optionally including
    * pluginConfig from the Package entity's appConfigExamples[0].content.
    *
@@ -680,22 +716,7 @@ export async function createRouter(
     extensionsPackage: { spec?: { appConfigExamples?: Array<{ title?: string; content?: unknown }> } },
     existingConfig: string | undefined,
   ): string => {
-    // Extract existing pluginConfig if present.
-    // getPackageConfig returns a YAML sequence: "- package: ...\n  pluginConfig: ..."
-    // We parse it and pull pluginConfig from the first (only) map item.
-    let existingPluginConfig: unknown | undefined;
-    if (existingConfig) {
-      try {
-        const doc = parseDocument(existingConfig);
-        const seq = doc.contents as any;
-        const firstItem = seq?.items?.[0];
-        if (firstItem?.has?.('pluginConfig')) {
-          existingPluginConfig = firstItem.toJSON?.().pluginConfig;
-        }
-      } catch {
-        // If parsing fails, treat as no existing config
-      }
-    }
+    const existingPluginConfig = storedPluginConfig(existingConfig);
 
     // Always build a fresh document (single map, not sequence)
     const entry: Record<string, unknown> = {
@@ -772,9 +793,10 @@ export async function createRouter(
 
   /**
    * Adds the Package's appConfigExamples[0].content as pluginConfig to each
-   * entry of the editor's YAML that has none. Entries that carry a
-   * pluginConfig are kept as typed. YAML that is not a sequence is returned
-   * unchanged, so updatePluginConfig reports the format error.
+   * entry of the editor's YAML that has none: the items of a sequence (plugin
+   * page) or a single map (package page). Entries that carry a pluginConfig are
+   * kept as typed. Any other YAML is returned unchanged, so the installation
+   * service reports the format error.
    */
   const withExamplePluginConfig = (
     configYaml: string,
@@ -786,18 +808,21 @@ export async function createRouter(
     }>,
   ): string => {
     const doc = parseDocument(configYaml);
-    if (doc.errors.length > 0 || !isSeq(doc.contents)) {
+    if (doc.errors.length > 0) {
       return configYaml;
     }
+    const entries: unknown[] = isSeq(doc.contents)
+      ? doc.contents.items
+      : [doc.contents];
 
     let changed = false;
-    doc.contents.items.forEach((item, index) => {
+    entries.forEach(item => {
       if (!isMap(item) || item.has('pluginConfig')) return;
       const example = packages.find(
         pkg => pkg.spec?.dynamicArtifact === item.get('package'),
       )?.spec?.appConfigExamples?.[0]?.content;
       if (example && typeof example === 'object') {
-        doc.setIn([index, 'pluginConfig'], doc.createNode(example));
+        item.set('pluginConfig', doc.createNode(example));
         changed = true;
       }
     });

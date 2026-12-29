@@ -1,5 +1,11 @@
 # devportal-marketplace-backend
 
+## 0.4.1
+
+### Patch Changes
+
+- Refuse a package saved from its own page when its default configuration reads environment variables the portal pod does not have. `POST /package/:namespace/:name/configuration` checked only the text it received, and the package page sends none of the configuration for a package that is not installed yet, so the package was stored and kept the portal from starting at the next restart. An entry without `pluginConfig` now keeps the one already stored for the plugin or gets the package's first `appConfigExamples` entry before the check, as `POST /plugin/:namespace/:name/configuration` does. The route also answers 400 with the line and column to YAML with a syntax error, which used to skip the check. (#120)
+
 ## 0.4.0
 
 ### Minor Changes
