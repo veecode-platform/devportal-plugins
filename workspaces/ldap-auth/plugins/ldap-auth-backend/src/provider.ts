@@ -16,6 +16,7 @@ import {
 } from '@backstage/plugin-auth-node';
 
 import { AuthenticationError } from '@backstage/errors';
+import type { AuthService } from '@backstage/backend-plugin-api';
 import { AUTH_MISSING_CREDENTIALS, JWT_INVALID_TOKEN } from './errors';
 
 import {
@@ -43,6 +44,7 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
     private readonly jwtValidator: TokenValidator;
     private readonly ldapAuthenticationOptions: AuthenticationOptions;
     private readonly cookies: CookiesOptions;
+    private readonly auth?: AuthService;
 
     constructor(options: ProviderConstructor) {
         this.authHandler = options.authHandler;
@@ -53,6 +55,7 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
         this.ldapAuthenticationOptions = options.ldapAuthenticationOptions;
         this.cookies = options.cookies as CookiesOptions;
         this.jwtValidator = options.tokenValidator || new TokenValidatorNoop();
+        this.auth = options.auth;
     }
 
     // must keep this methods for the interface
@@ -74,6 +77,28 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
         if (!exists) throw new Error(JWT_INVALID_TOKEN);
     }
 
+    // Returns the uid of a user session the auth backend signed and that is
+    // still valid. isValid also rejects a session that was logged out or refreshed.
+    private async verifyCookie(token: string): Promise<string | undefined> {
+        if (!this.auth) return undefined;
+        try {
+            const credentials = await this.auth.authenticate(token);
+            if (
+                !this.auth.isPrincipal(credentials, 'user') ||
+                credentials.principal.actor
+            ) {
+                return undefined;
+            }
+            const { userEntityRef } = credentials.principal;
+            await this.jwtValidator.isValid(token);
+
+            // user is in format `[<kind>:][<namespace>/]<username>`
+            return userEntityRef.split(':').at(-1)!.split('/').at(-1);
+        } catch {
+            return undefined;
+        }
+    }
+
     async refresh(req: Request, res: Response): Promise<void> {
         try {
             if (req.method !== 'POST') {
@@ -82,6 +107,9 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
             const { username, password } = req.body;
             const ctx = this.resolverContext;
             const token = req.cookies?.[this.cookies.field];
+            const cookieUid = token
+                ? await this.verifyCookie(token as string)
+                : undefined;
 
             let result: UserIdentityId;
 
@@ -94,22 +122,20 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
                 );
                 result = { uid: uid as string };
             } else if (token) {
-                // this throws if the token is invalid or expired
-                await this.jwtValidator.isValid(token as string);
+                if (!cookieUid) {
+                    throw new AuthenticationError(JWT_INVALID_TOKEN);
+                }
+                await this.check(cookieUid);
 
-                const { sub } = parseJwtPayload(token as string);
-
-                // user is in format `[<kind>:][<namespace>/]<username>`
-                const uid = sub.split(':').at(-1)!.split('/').at(-1);
-                await this.check(uid as string);
-
-                result = { uid: uid as string };
+                result = { uid: cookieUid };
             } else {
                 throw new AuthenticationError(AUTH_MISSING_CREDENTIALS);
             }
 
-            // invalidate old token
-            if (token) await this.jwtValidator.invalidateToken(token);
+            // invalidate old token, only when it is a session we issued
+            if (cookieUid) {
+                await this.jwtValidator.invalidateToken(token as string);
+            }
 
             // This is used to return a backstage formated profile object
             const { profile } = await this.authHandler(
@@ -158,10 +184,12 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
 
     async logout(req: Request, res: Response): Promise<void> {
         const token = req.cookies?.[this.cookies.field];
-        // this throws if the token is invalid
-        await this.jwtValidator.isValid(token as string);
-
-        this.jwtValidator.logout(token, normalizeTime(Date.now()));
+        if (token && (await this.verifyCookie(token as string))) {
+            await this.jwtValidator.logout(
+                token as string,
+                normalizeTime(Date.now())
+            );
+        }
 
         res.clearCookie(this.cookies.field);
         res.status(200).end();
@@ -179,6 +207,12 @@ export const ldap = {
             const cnf = resolveProviderConfig(config, {
                 warn: message => logger?.warn(message),
             });
+
+            if (!options.auth) {
+                logger?.warn(
+                    'ldap-auth: session cookies are refused because no auth service was given; pass { auth: coreServices.auth } to ldap.create'
+                );
+            }
 
             cnf.cookies = {
                 field: cnf?.cookies?.field || COOKIE_FIELD_KEY,
@@ -215,6 +249,7 @@ export const ldap = {
                 ldapAuthentication,
                 resolverContext,
                 tokenValidator: options.tokenValidator,
+                auth: options.auth,
             });
         };
     },

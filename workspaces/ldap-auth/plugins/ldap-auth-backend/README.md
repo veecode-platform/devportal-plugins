@@ -143,6 +143,28 @@ That's it! The plugin automatically:
 - Registers `/api/auth/ldap/refresh` endpoint (login & token refresh)
 - Registers `/api/auth/ldap/logout` endpoint (invalidate token)
 - Uses in-memory token storage by default
+- Accepts a session cookie only when the auth backend signed it, its token has not expired, and the session has not been logged out or refreshed since
+
+The cookie can hold any user token that the portal issued, whichever provider signed the user in, while that user exists in LDAP. Password login does not depend on the cookie: an invalid or expired cookie is ignored when a username and password are sent.
+
+### Calling `ldap.create` yourself
+
+When you create the provider with `ldap.create()`, pass the auth service so the plugin can verify session cookies:
+
+```typescript
+import { coreServices } from '@backstage/backend-plugin-api';
+
+// in registerInit, with `auth: coreServices.auth` listed in deps
+providers.registerProvider({
+  providerId: 'ldap',
+  factory: ldap.create({
+    auth,
+    // ...your other options
+  }),
+});
+```
+
+Without `auth`, password login still works, session cookies are refused, and the log warns at startup.
 
 ### Token Storage (Optional)
 
