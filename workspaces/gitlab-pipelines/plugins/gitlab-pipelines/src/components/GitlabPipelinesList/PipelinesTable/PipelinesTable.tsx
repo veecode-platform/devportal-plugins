@@ -6,13 +6,13 @@ import {
   ResponseErrorPanel,
   Link,
   EmptyState,
+  ErrorBoundary,
 } from '@backstage/core-components';
 import useAsync from 'react-use/lib/useAsync';
 import LanguageIcon from '@material-ui/icons/Language';
 import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
 import { Box, Typography } from '@material-ui/core';
 import { SelectBranch } from '../../SelectBranch';
-import ErrorBoundary from '../../ErrorBoundary/ErrorBoundary';
 import { MissingAnnotationEmptyState } from '@backstage/plugin-catalog-react';
 import { Entity } from '@backstage/catalog-model';
 import SyncIcon from '@material-ui/icons/Sync';
@@ -142,8 +142,13 @@ export const DenseTable: React.FC<DenseTableProps> = props => {
 
 export const PipelinesTable = () => {
   const [loadingState, setLoadingState] = React.useState(true);
-  const { entity, branch, listAllPipelines, pipelineListState } =
-    useGitlabPipelinesContext();
+  const {
+    entity,
+    branch,
+    listAllPipelines,
+    pipelineListState,
+    pipelineListError,
+  } = useGitlabPipelinesContext();
 
   const updateData = async () => {
     await listAllPipelines();
@@ -168,6 +173,10 @@ export const PipelinesTable = () => {
     return <Progress />;
   }
 
+  if (!pipelineListState && pipelineListError) {
+    return <ResponseErrorPanel error={pipelineListError} />;
+  }
+
   if (!error && !pipelineListState) {
     return (
       <>
@@ -176,8 +185,8 @@ export const PipelinesTable = () => {
         ) : (
           <EmptyState
             missing="data"
-            title="No Pipeline Data"
-            description="This component has Gittab.ci enabled, but no data was found. Have you created any Pipeline? Click the button below to create a new pipeline in CI-CD Tab."
+            title="No pipelines found"
+            description="GitLab returned no pipelines."
           />
         )}
       </>

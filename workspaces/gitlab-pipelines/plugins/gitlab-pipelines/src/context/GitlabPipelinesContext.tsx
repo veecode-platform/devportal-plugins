@@ -23,6 +23,8 @@ export type GitlabPipelinesContextType = {
   setBranchState: (branch: string) => void;
   listAllPipelines: () => Promise<Pipeline[] | null>;
   pipelineListState: Pipeline[] | null;
+  /** Why the last read of the list failed. Null when it did not. */
+  pipelineListError: Error | null;
   dispatchPipelines: React.Dispatch<PipelinesActionType>;
   latestPipeline: () => Promise<Pipeline | null>;
   latestPipelineState: Pipeline | null;

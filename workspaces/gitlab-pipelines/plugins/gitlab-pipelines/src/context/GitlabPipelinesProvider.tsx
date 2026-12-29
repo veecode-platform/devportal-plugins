@@ -32,6 +32,8 @@ export const GitlabPipelinesProvider: React.FC<
     PipelinesReducer,
     initialPipelinesState,
   );
+  const [pipelineListError, setPipelineListError] =
+    React.useState<Error | null>(null);
   const [latestPipelineState, dispachLatestPipeline] = React.useReducer(
     LatestPipelineReducer,
     initialLatestPipelineState,
@@ -55,6 +57,7 @@ export const GitlabPipelinesProvider: React.FC<
   const listAllPipelines = async (): Promise<Pipeline[] | null> => {
     try {
       const pipelines = await api.listPipelines(entityRef, branch);
+      setPipelineListError(null);
       if (pipelines.length > 0) {
         dispatchPipelines(addPipelines(pipelines));
         dispachLatestPipeline(addLatestPipeline(pipelines[0]));
@@ -62,6 +65,7 @@ export const GitlabPipelinesProvider: React.FC<
       }
       return null;
     } catch (e: any) {
+      setPipelineListError(e);
       errorApi.post(e);
       return null;
     }
@@ -203,6 +207,7 @@ export const GitlabPipelinesProvider: React.FC<
         setBranchState,
         listAllPipelines,
         pipelineListState,
+        pipelineListError,
         dispatchPipelines,
         latestPipeline,
         latestPipelineState,

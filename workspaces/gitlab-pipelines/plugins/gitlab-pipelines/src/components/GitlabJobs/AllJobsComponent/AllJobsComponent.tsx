@@ -27,6 +27,7 @@ import { addJobsAnnotation } from '../../../context/state';
 
 export const Cards: React.FC<JobItemProps> = props => {
   const [loading, setLoading] = React.useState<boolean>(false);
+  const [branchError, setBranchError] = React.useState<Error>();
   const classes = useAllJobsComponentStyles();
   const { branch } = useGitlabPipelinesContext();
   const { items, updateData } = props;
@@ -50,7 +51,7 @@ export const Cards: React.FC<JobItemProps> = props => {
 
   const ActionsCard = (
     <Box className={classes.options}>
-      <SelectBranch />
+      <SelectBranch onError={setBranchError} />
 
       <IconButton
         aria-label="Refresh"
@@ -62,6 +63,10 @@ export const Cards: React.FC<JobItemProps> = props => {
       </IconButton>
     </Box>
   );
+
+  if (branchError) {
+    return <ResponseErrorPanel error={branchError} />;
+  }
 
   return (
     <Card>

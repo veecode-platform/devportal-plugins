@@ -35,6 +35,18 @@ const entity = {
   relations: [{ type: 'ownedBy', targetRef: 'group:default/team-a' }],
 };
 
+const otherEntity = {
+  ...entity,
+  metadata: {
+    ...entity.metadata,
+    name: 'crate',
+    annotations: {
+      'gitlab.com/project-slug': 'g/crate',
+      'gitlab.com/jobs': 'Publish:PUBLISH',
+    },
+  },
+};
+
 const pipeline = (id: number, status: PipelineStatus): PipelineDto => ({
   id,
   projectId: 9,
@@ -68,27 +80,33 @@ function buildApi() {
 
 const errorApi = { post: jest.fn(), error$: jest.fn() };
 
-async function renderCard(api: ReturnType<typeof buildApi>) {
-  const card = render(
+function renderCardOnly(api: ReturnType<typeof buildApi>) {
+  const identityApi = mockApis.identity({
+    userEntityRef: 'user:default/signed-in',
+    ownershipEntityRefs: ['group:default/team-a'],
+  });
+  const pageOf = (shown: typeof entity | typeof otherEntity) => (
     <TestApiProvider
       apis={[
-        [
-          identityApiRef,
-          mockApis.identity({
-            userEntityRef: 'user:default/signed-in',
-            ownershipEntityRefs: ['group:default/team-a'],
-          }),
-        ],
+        [identityApiRef, identityApi],
         [gitlabPipelinesApiRef, api],
         [errorApiRef, errorApi],
         [translationApiRef, mockApis.translation()],
       ]}
     >
-      <EntityProvider entity={entity}>
+      <EntityProvider entity={shown}>
         <GitlabJobs />
       </EntityProvider>
-    </TestApiProvider>,
+    </TestApiProvider>
   );
+  const card = render(pageOf(entity));
+  // The entity page of the catalog changes the entity and keeps the card.
+  const moveToOtherEntity = () => card.rerender(pageOf(otherEntity));
+  return { ...card, moveToOtherEntity };
+}
+
+async function renderCard(api: ReturnType<typeof buildApi>) {
+  const card = renderCardOnly(api);
   await screen.findByText('Deploy');
   await screen.findAllByTitle('Run');
   return card;
@@ -335,5 +353,46 @@ describe('GitlabJobs', () => {
     unmount();
     await wait(60_000);
     expect(api.getPipeline).toHaveBeenCalledTimes(reads);
+  });
+
+  it('shows the error, and stops waiting, when the branches cannot be read', async () => {
+    const api = buildApi();
+    api.listBranches.mockRejectedValue(new Error('no branches'));
+    renderCardOnly(api);
+    expect(await screen.findByText('Error: no branches')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(errorApi.post).not.toHaveBeenCalled();
+  });
+
+  it('shows the entries of the next entity after the branches of one cannot be read', async () => {
+    const api = buildApi();
+    api.listBranches.mockRejectedValueOnce(new Error('no branches'));
+    const { moveToOtherEntity } = renderCardOnly(api);
+    await screen.findByText('Error: no branches');
+    moveToOtherEntity();
+    expect(await screen.findByText('Publish')).toBeInTheDocument();
+    expect(screen.queryByText('Error: no branches')).not.toBeInTheDocument();
+  });
+
+  it('keeps the entries and the pipeline of one entity out of the next one', async () => {
+    const api = buildApi();
+    const { moveToOtherEntity } = await renderCard(api);
+    await click(button('Deploy', 'Run'));
+    expect(button('Deploy', 'Stop')).toBeInTheDocument();
+    api.getPipeline.mockClear();
+
+    moveToOtherEntity();
+    expect(await screen.findByText('Publish')).toBeInTheDocument();
+    expect(screen.queryByText('Deploy')).not.toBeInTheDocument();
+    await waitFor(() => expect(button('Publish', 'Run')).toBeInTheDocument());
+    await wait(60_000);
+    expect(api.getPipeline).not.toHaveBeenCalled();
+
+    await click(button('Publish', 'Run'));
+    expect(api.createPipeline).toHaveBeenLastCalledWith(
+      'component:default/crate',
+      'main',
+      [{ key: 'PUBLISH', value: 'true' }],
+    );
   });
 });
