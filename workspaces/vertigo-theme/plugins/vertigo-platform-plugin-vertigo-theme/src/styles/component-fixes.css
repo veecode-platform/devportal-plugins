@@ -39,7 +39,72 @@
  */
 body[data-theme-mode='light'] {
   --bui-bg-app: #f3f5f8;
+  --vertigo-surface: #ffffff;
 }
 body[data-theme-mode='dark'] {
   --bui-bg-app: #101820;
+  --vertigo-surface: #17202b;
+}
+
+/*
+ * Uniform page inset on the main content card.
+ *
+ * RHDH insets `main` on the RIGHT and BOTTOM only — measured `margin: 0 24px 24px 0`
+ * — so the card sits flush against the app bar and the sidebar while its `clipPath`
+ * rounds all four corners, which reads as two clipped corners rather than rounded
+ * ones. These two declarations add the missing sides.
+ *
+ * Why global CSS and not a themeable slot: RHDH pins the top margin with
+ *   `.css-<hash> #rhdh-above-sidebar-header-container:has(*) ~ #rhdh-sidebar-layout main,
+ *    .css-<hash> #rhdh-above-main-content-header-container:has(*) ~ main
+ *      { margin-top: 0 !important }`
+ * (two ids + a class + important, applied whenever a header renders above the
+ * content — which is always, we ship the global header). No `styleOverrides` slot
+ * can outrank that. The id is repeated three times to clear the two-id-plus-class
+ * specificity without depending on `.css-<hash>`, which is emotion-generated and
+ * changes between builds.
+ *
+ * `max-height` is deliberately NOT touched: RHDH already sets
+ * `calc(100vh - 2 * pageInset)` (952px at a 1000px viewport), which is exactly the
+ * budget a top+bottom inset needs, and `main` scrolls internally (`overflow: auto`),
+ * so the added top margin shortens the box instead of pushing the page into scroll.
+ * Right margin is left alone so the docked-drawer rule
+ * (`margin-right: calc(var(--docked-drawer-width) + 1.5rem)`) keeps working.
+ */
+@media (min-width: 600px) {
+  #rhdh-sidebar-layout#rhdh-sidebar-layout#rhdh-sidebar-layout > div > main,
+  #rhdh-sidebar-layout#rhdh-sidebar-layout#rhdh-sidebar-layout
+    > div
+    > [class*='MuiLinearProgress-root'] {
+    margin-top: 1.5rem !important;
+    margin-left: 1.5rem !important;
+  }
+}
+
+/*
+ * Surfaces painted OUTSIDE the theme by core-components' own makeStyles.
+ *
+ * Both offenders use an ANONYMOUS makeStyles (runtime classes like `jss4-2207`,
+ * no `{name}`), so there is no Backstage override key to target from the theme
+ * and no stable class name either — hence global CSS keyed on the MUI class
+ * fragment, scoped to `main`. No `!important` needed: `main [class*=...]` is
+ * (0,1,1) and beats the JSS rule's (0,1,0) regardless of injection order.
+ *
+ * 1. The TechDocs/catalog EmptyState grid paints
+ *    `background.default` (the app canvas), which reads as a darker rectangle on
+ *    top of the content surface — measured `#101820` inside an `article` that is
+ *    already `#17202b`. Grid containers carry no background of their own, so
+ *    clearing it is safe.
+ * 2. The catalog/docs filter picker is a v4 Card with a hardcoded
+ *    `rgba(0,0,0,0.11)` wash and MUI's default 4px radius: a grey block in light
+ *    mode and a muddy one in dark. createUnifiedTheme's v4 translation does reach
+ *    the Card root, but this component overrides it locally.
+ */
+#rhdh-sidebar-layout main [class*='MuiGrid-container'] {
+  background-color: transparent;
+}
+
+#rhdh-sidebar-layout main [class*='MuiCard-root'] {
+  background-color: var(--vertigo-surface);
+  border-radius: 12px;
 }
