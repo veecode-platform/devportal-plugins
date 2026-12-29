@@ -87,10 +87,6 @@ auth:
     ldap:
       # Environment-specific configuration (e.g., development, production)
       development:
-        cookies:
-          secure: false # Set to true for HTTPS
-          field: 'backstage-token'
-
         ldapAuthenticationOptions:
           userSearchBase: 'ou=People,dc=example,dc=com' # REQUIRED
           usernameAttribute: 'uid' # User unique identifier attribute
@@ -101,17 +97,25 @@ auth:
           adminPassword: '${LDAP_SECRET}'
           
           ldapOpts:
-            url: '${LDAP_URL}' # e.g., 'ldap://localhost:389' or 'ldaps://ldap.example.com:636'
+            url: '${LDAP_URL}' # e.g., 'ldaps://ldap.example.com:636'
+            # Milliseconds for each LDAP operation. Without it, there is no limit.
+            timeout: 10000
             tlsOptions:
-              rejectUnauthorized: false # Set to true in production
+              # Refuses a server whose certificate cannot be verified.
+              rejectUnauthorized: true
+              # Certificate of a private CA, in PEM format:
+              # ca:
+              #   $file: ./ldap-ca.crt
 ```
 
 **Environment Variables:**
 
 ```bash
-export LDAP_URL="ldap://localhost:389"
+export LDAP_URL="ldaps://ldap.example.com:636"
 export LDAP_SECRET="admin-password"
 ```
+
+With an `ldap://` address, the sign-in is encrypted only when `ldapAuthenticationOptions.starttls` is `true`. Otherwise the passwords travel in plain text, which is acceptable only for a local test server.
 
 > **Note:** This plugin uses [`ldap-authentication`](https://github.com/shaozi/ldap-authentication) for LDAP operations. The `ldapOpts` are passed to [`ldapjs`](https://github.com/ldapjs/node-ldapjs).
 
@@ -170,21 +174,23 @@ When you create the provider with `ldap.create()`, pass the auth service so the 
 ```typescript
 import { coreServices } from '@backstage/backend-plugin-api';
 
-// in registerInit, with `auth: coreServices.auth` listed in deps
+// in registerInit, with `auth: coreServices.auth` and
+// `tokenValidator: tokenValidatorRef` listed in deps
 providers.registerProvider({
   providerId: 'ldap',
   factory: ldap.create({
     auth,
+    tokenValidator,
     // ...your other options
   }),
 });
 ```
 
-Without `auth`, password login still works, session cookies are refused, and the log warns at startup.
+Without `auth`, password login still works, session cookies are refused, and the log warns at startup. `tokenValidatorRef` is exported by this package and gives the validator described below. Without `tokenValidator`, a logout clears the cookie of the browser and records nothing.
 
 ### Token Storage (Optional)
 
-By default, tokens are stored **in-memory**. For production or multi-instance deployments, use **PostgreSQL**:
+By default, the list of ended sessions lives **in memory**: after a restart, or in another replica, an ended session is accepted again, and can be renewed, while its token has not expired. For production or multi-instance deployments, use **PostgreSQL**:
 
 ```typescript
 import { createBackend } from '@backstage/backend-defaults';
@@ -216,15 +222,18 @@ backend.start();
 
 ## Custom LDAP Logic
 
-You can customize the authentication flow and user validation logic using backend modules.
+You can customize the authentication flow and user validation logic using backend modules. `ldapAuth.set` replaces everything set before, so pass all your resolvers in one call.
 
 ### Custom Authentication Function
 
-Override the default LDAP authentication logic:
+Wrap the default authentication, which binds to the LDAP server with the username and the password that the user typed. This example accepts a username in upper or lower case:
 
 ```typescript
-import { coreServices, createBackendModule } from '@backstage/backend-plugin-api';
-import { ldapAuthExtensionPoint } from '@veecode-platform/backstage-plugin-ldap-auth-backend';
+import { createBackendModule } from '@backstage/backend-plugin-api';
+import {
+  defaultLDAPAuthentication,
+  ldapAuthExtensionPoint,
+} from '@veecode-platform/backstage-plugin-ldap-auth-backend';
 
 export default createBackendModule({
   pluginId: 'auth',
@@ -232,10 +241,9 @@ export default createBackendModule({
   register(reg) {
     reg.registerInit({
       deps: {
-        config: coreServices.rootConfig,
         ldapAuth: ldapAuthExtensionPoint,
       },
-      async init({ config, ldapAuth }) {
+      async init({ ldapAuth }) {
         ldapAuth.set({
           resolvers: {
             async ldapAuthentication(
@@ -244,14 +252,13 @@ export default createBackendModule({
               ldapOptions,
               authFunction
             ) {
-              // Customize LDAP options or authentication logic
-              console.log(`Authenticating user: ${username}`);
-              
-              // Call the default auth function with modified options
-              const user = await authFunction(ldapOptions);
-              
-              // Return user identifier
-              return { uid: user.uid };
+              // Throws when the LDAP server refuses the username or the password
+              return defaultLDAPAuthentication(
+                username.toLowerCase(),
+                password,
+                ldapOptions,
+                authFunction
+              );
             },
           },
         });
@@ -269,34 +276,34 @@ backend.add(import('./modules/ldap-custom'));
 
 ### Custom User Existence Check
 
-Customize how the plugin validates if a user exists in LDAP (used for JWT token validation):
+Wrap the check that the user still exists in LDAP, which runs when a session is restored or refreshed, and not at sign-in. This example also refuses usernames that start with `svc-`; for the sign-in, put the same rule in `ldapAuthentication`:
 
 ```typescript
+import { createBackendModule } from '@backstage/backend-plugin-api';
+import {
+  defaultCheckUserExists,
+  ldapAuthExtensionPoint,
+} from '@veecode-platform/backstage-plugin-ldap-auth-backend';
+
 export default createBackendModule({
   pluginId: 'auth',
   moduleId: 'ldap-custom',
   register(reg) {
     reg.registerInit({
       deps: {
-        config: coreServices.rootConfig,
         ldapAuth: ldapAuthExtensionPoint,
       },
-      async init({ config, ldapAuth }) {
+      async init({ ldapAuth }) {
         ldapAuth.set({
           resolvers: {
             async checkUserExists(
               ldapAuthOptions,
               searchFunction
             ) {
-              const { username } = ldapAuthOptions;
-              
-              // Add custom validation logic
-              console.log(`Checking if user exists: ${username}`);
-              
-              // Use the default search function or implement your own
-              const exists = await searchFunction(ldapAuthOptions);
-              
-              return exists;
+              if (ldapAuthOptions.username?.startsWith('svc-')) {
+                return false;
+              }
+              return defaultCheckUserExists(ldapAuthOptions, searchFunction);
             },
           },
         });

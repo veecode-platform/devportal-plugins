@@ -4,6 +4,7 @@ import {
   createBackendPlugin,
   createServiceFactory,
   type AuthService,
+  type BackendFeature,
 } from '@backstage/backend-plugin-api';
 import { authServiceFactory } from '@backstage/backend-defaults/auth';
 import { mockServices, startTestBackend } from '@backstage/backend-test-utils';
@@ -13,7 +14,11 @@ import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import ldap from 'ldapjs';
 import type { AddressInfo, Server as NetServer, Socket } from 'net';
 import request from 'supertest';
-import ldapAuthModule from './alpha';
+import ldapAuthModule, {
+  defaultCheckUserExists,
+  defaultLDAPAuthentication,
+  ldapAuthExtensionPoint,
+} from './index';
 import { COOKIE_FIELD_KEY } from './jwt';
 
 // These tests run the real auth service, the signing keys of the auth backend
@@ -92,6 +97,7 @@ async function startPortal(options: {
   withAdmin?: boolean;
   publicUrl?: string;
   cookies?: { secure: boolean };
+  features?: BackendFeature[];
 }) {
   const { url, withAdmin = true, publicUrl, cookies } = options;
   let reportsAuth: AuthService | undefined;
@@ -158,6 +164,7 @@ async function startPortal(options: {
           });
         },
       }),
+      ...(options.features ?? []),
       mockServices.rootConfig.factory({
         data: {
           app: { baseUrl: 'http://localhost:3000' },
@@ -267,6 +274,44 @@ describe('session of a portal user', () => {
         expect(res.status).toBe(200);
         expect(/; Secure/.test(String(res.get('Set-Cookie')))).toBe(secure);
       }
+    },
+  );
+
+  it.each([{ withAdmin: true }, { withAdmin: false }])(
+    'signs in and restores the session through resolvers that wrap the defaults: %p',
+    async options => {
+      const custom = createBackendModule({
+        pluginId: 'auth',
+        moduleId: 'ldap-custom',
+        register(reg) {
+          reg.registerInit({
+            deps: { ldapAuth: ldapAuthExtensionPoint },
+            async init({ ldapAuth }) {
+              ldapAuth.set({
+                resolvers: {
+                  ldapAuthentication: (username, ...rest) =>
+                    defaultLDAPAuthentication(username.toLowerCase(), ...rest),
+                  checkUserExists: async (ldapOptions, searchFunction) =>
+                    ldapOptions.username !== 'blocked' &&
+                    defaultCheckUserExists(ldapOptions, searchFunction),
+                },
+              });
+            },
+          });
+        },
+      });
+      const portal = await startPortal({
+        url: ldapServer.url,
+        features: [custom],
+        ...options,
+      });
+
+      const signedIn = await portal.signIn({ ...ANN, username: 'ANN' });
+      expect(signedIn.status).toBe(200);
+      const reloaded = await portal.reload(sessionCookie(signedIn)!);
+      expect(reloaded.status).toBe(200);
+      const refused = await portal.signIn({ ...ANN, password: 'other' });
+      expect(refused.status).toBeGreaterThanOrEqual(400);
     },
   );
 
