@@ -3,7 +3,7 @@ import { Config } from '@backstage/config';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { join } from 'path';
-import { resolveKongInstance } from './kongConfig';
+import { assertFlagsKeepInstance, resolveKongInstance } from './kongConfig';
 
 const execAsync = promisify(exec);
 
@@ -61,14 +61,14 @@ export function createDeckSyncAction(options: { config: Config }) {
         deckCommand = 'deck gateway sync',
         kongInstance,
         kongAddr,
-        deckFlags = '',
+        deckFlags: rawDeckFlags = '',
         deckTag = 'veecode-default'
       } = ctx.input;
 
       ctx.logger.info('Starting Kong deck sync operation');
 
       // Resolve Kong connection: kongInstance > kongAddr > env vars
-      let resolvedAddr = kongAddr;
+      let resolvedAddr = kongAddr?.trim();
       let resolvedHeaders = '';
 
       if (kongInstance) {
@@ -87,16 +87,18 @@ export function createDeckSyncAction(options: { config: Config }) {
         throw new Error('Invalid tag format. Only alphanumeric characters, dots, hyphens, and underscores are allowed.');
       }
 
-      // Validate deckFlags to prevent command injection - block shell metacharacters
-      if (deckFlags && deckFlags.trim() !== '') {
-        if (/[;|&$`()<>]/.test(deckFlags)) {
-          throw new Error('deckFlags contains forbidden shell metacharacters (;|&$`()<>)');
-        }
+      // Validate deckFlags to prevent command injection - block shell metacharacters and line breaks
+      const deckFlags = rawDeckFlags.trim();
+      if (/[;|&$`()<>\r\n]/.test(deckFlags)) {
+        throw new Error('deckFlags contains forbidden shell metacharacters (;|&$`()<>) or a line break');
+      }
+      if (kongInstance) {
+        assertFlagsKeepInstance(deckFlags);
       }
 
       // Validate kongAddr to prevent command injection
-      if (resolvedAddr && /[;|&$`()<>]/.test(resolvedAddr)) {
-        throw new Error('kongAddr contains forbidden shell metacharacters (;|&$`()<>)');
+      if (resolvedAddr && /[;|&$`()<>\s]/.test(resolvedAddr)) {
+        throw new Error('kongAddr contains forbidden shell metacharacters (;|&$`()<>) or white space');
       }
 
       try {

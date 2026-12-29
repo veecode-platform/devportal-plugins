@@ -400,6 +400,18 @@ You can pass additional deck flags for advanced scenarios:
     deckFlags: "--format kong-gateway-3.x --inso-compatibility"
 ```
 
+Rules for the values that reach the command line:
+
+- `deckFlags` takes one line without ``; | & $ ` ( ) < >``. A line break at the end is ignored.
+  deck receives the rest as written. In a sync, a word that is neither an option nor the value of one is one more state
+  file, read from any path on the backend host. Set `deckFlags` in the template, not from a form field.
+- `kongAddr` takes one address, without white space or the characters above.
+- Together with `kongInstance`, `deckFlags` cannot contain `--kong-addr`, `--headers`, `--kong-admin-token`, `--config`,
+  any `--konnect-*` option, or braces. The address and the headers come from `kong.instances`. To set them in the
+  template, use `kongAddr` instead of `kongInstance`.
+
+The step stops with an error that names the refused value.
+
 ### Tag-based Entity Management
 
 Use tags to organize and manage Kong entities by service or team:

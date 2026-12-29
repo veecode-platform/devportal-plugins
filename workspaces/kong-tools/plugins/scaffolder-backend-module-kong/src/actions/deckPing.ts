@@ -2,7 +2,7 @@ import { createTemplateAction } from '@backstage/plugin-scaffolder-node';
 import { Config } from '@backstage/config';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import { resolveKongInstance } from './kongConfig';
+import { assertFlagsKeepInstance, resolveKongInstance } from './kongConfig';
 
 const execAsync = promisify(exec);
 
@@ -50,13 +50,13 @@ export function createDeckPingAction(options: { config: Config }) {
       const {
         kongInstance,
         kongAddr,
-        deckFlags = ''
+        deckFlags: rawDeckFlags = ''
       } = ctx.input;
 
       ctx.logger.info('Starting Kong deck ping operation');
 
       // Resolve Kong connection: kongInstance > kongAddr > env vars
-      let resolvedAddr = kongAddr;
+      let resolvedAddr = kongAddr?.trim();
       let resolvedHeaders = '';
 
       if (kongInstance) {
@@ -70,16 +70,18 @@ export function createDeckPingAction(options: { config: Config }) {
         ctx.logger.info('Testing connection using deck default Kong Admin API address (from env vars like DECK_KONG_ADDR)');
       }
 
-      // Validate deckFlags to prevent command injection - block shell metacharacters
-      if (deckFlags && deckFlags.trim() !== '') {
-        if (/[;|&$`()<>]/.test(deckFlags)) {
-          throw new Error('deckFlags contains forbidden shell metacharacters (;|&$`()<>)');
-        }
+      // Validate deckFlags to prevent command injection - block shell metacharacters and line breaks
+      const deckFlags = rawDeckFlags.trim();
+      if (/[;|&$`()<>\r\n]/.test(deckFlags)) {
+        throw new Error('deckFlags contains forbidden shell metacharacters (;|&$`()<>) or a line break');
+      }
+      if (kongInstance) {
+        assertFlagsKeepInstance(deckFlags);
       }
 
       // Validate kongAddr to prevent command injection
-      if (resolvedAddr && /[;|&$`()<>]/.test(resolvedAddr)) {
-        throw new Error('kongAddr contains forbidden shell metacharacters (;|&$`()<>)');
+      if (resolvedAddr && /[;|&$`()<>\s]/.test(resolvedAddr)) {
+        throw new Error('kongAddr contains forbidden shell metacharacters (;|&$`()<>) or white space');
       }
 
       try {

@@ -39,3 +39,27 @@ export function resolveKongInstance(
     headers: headerParts.join(','),
   };
 }
+
+const CONNECTION_FLAG =
+  /(?:^|\s)(--(?:kong-addr|headers|kong-admin-token|config|konnect-[\w-]+))(?=[=\s]|$)/;
+
+/**
+ * Refuses the deck flags that change where a call goes or which headers it
+ * carries: with a registered instance, both come from `kong.instances`.
+ *
+ * The shell drops quotes and backslashes, and some shells expand braces, so the
+ * names are matched without the former and braces are refused.
+ */
+export function assertFlagsKeepInstance(deckFlags: string): void {
+  const flag = deckFlags.replace(/["'\\]/g, '').match(CONNECTION_FLAG)?.[1];
+  if (flag) {
+    throw new Error(
+      `deckFlags cannot contain ${flag} together with kongInstance: the address and the headers come from kong.instances`,
+    );
+  }
+  if (/[{}]/.test(deckFlags)) {
+    throw new Error(
+      'deckFlags cannot contain braces ({}) together with kongInstance',
+    );
+  }
+}

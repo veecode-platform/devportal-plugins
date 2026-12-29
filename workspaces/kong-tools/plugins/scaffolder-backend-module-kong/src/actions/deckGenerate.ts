@@ -62,7 +62,7 @@ export function createDeckGenerateAction(options: { config: Config }) {
         openapiSpec, 
         outputPath = 'kong.yaml', 
         deckCommand = 'deck file openapi2kong', 
-        deckFlags = '',
+        deckFlags: rawDeckFlags = '',
         deckTag,
         removePathEOLAnchor = false
       } = ctx.input;
@@ -82,11 +82,10 @@ export function createDeckGenerateAction(options: { config: Config }) {
         throw new Error('Invalid tag format. Only alphanumeric characters, dots, hyphens, and underscores are allowed.');
       }
 
-      // Validate deckFlags to prevent command injection - block shell metacharacters
-      if (deckFlags && deckFlags.trim() !== '') {
-        if (/[;|&$`()<>]/.test(deckFlags)) {
-          throw new Error('deckFlags contains forbidden shell metacharacters (;|&$`()<>)');
-        }
+      // Validate deckFlags to prevent command injection - block shell metacharacters and line breaks
+      const deckFlags = rawDeckFlags.trim();
+      if (/[;|&$`()<>\r\n]/.test(deckFlags)) {
+        throw new Error('deckFlags contains forbidden shell metacharacters (;|&$`()<>) or a line break');
       }
 
       // Validate outputPath to prevent path traversal
