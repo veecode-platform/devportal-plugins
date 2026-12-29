@@ -66,8 +66,8 @@ shell. Proof 2 still verifies the actual dynamic export in the local runner.
 
 Static plugins are imported into the dev shell at build time. Dynamic plugins are
 exported by the Red Hat Developer Hub CLI into a plugin's `dist-dynamic/` directory
-and loaded without rebuilding the portal. Frontend packages expose their plugin and
-extensions from `src/index.ts`; backend packages define a backend plugin and expose
+and loaded without rebuilding the portal. Frontend packages expose their plugin as the
+default export of `src/index.ts`; backend packages define a backend plugin and expose
 the registration entry point there. A backend `pluginId` determines its API path,
 while a frontend plugin `id` identifies the frontend plugin.
 
@@ -96,12 +96,18 @@ the dev shell, the dynamic-plugin configuration, the Playwright harness and the 
 guidance. The product package itself is not in the template. `yarn create-workspace`
 creates it with `backstage-cli new`, the official Backstage template for the role, and
 then grafts only what the dynamic export needs (`private`, `backstage.pluginPackages`,
-`scalprum`, the `export-dynamic` script). A backend plugin additionally gets a
+the `export-dynamic` script and the export CLI it runs). A frontend plugin is created for
+the new frontend system only: `src/index.ts` exposes the `createFrontendPlugin` result as
+its default export, which is what DevPortal 4.x loads, and the scaffold adds the title and
+icon the sidebar needs. A backend plugin additionally gets a
 `/health` route declared `unauthenticated`, the pattern upstream RHDH backends use, so
 proof 2 is a plain `curl`. Versions come from `versions:bump --release <host>` run by
 the scaffold, so a new workspace lands on the host line regardless of the template's
-pins. `workspaces/dummy` remains the existing reference fixture and is not regenerated
-by the scaffold. Use the template for new workspaces and dummy for accumulated examples
+pins; the `@backstage/cli*` family is also held at the host release in the workspace's
+`resolutions`, because `versions:bump` does not reach transitive packages.
+`workspaces/dummy` remains the existing reference fixture and is not regenerated
+by the scaffold; its frontend still uses the legacy frontend system, so do not copy it for
+a DevPortal 4.x plugin. Use the template for new workspaces and dummy for accumulated examples
 and host-proof regressions.
 
 The dummy workspace and its plugin packages are `private: true`; it is never
