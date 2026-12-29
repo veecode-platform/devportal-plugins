@@ -2,7 +2,11 @@ import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha
 import { stringifyEntityRef } from '@backstage/catalog-model';
 import type { AppSecretsDependencies } from '../dependencies';
 import { declaredNames } from '../declaration';
-import { parseSystemRef, requireOwnedSystem } from '../ownership';
+import {
+  type ListPermissionServices,
+  parseSystemRef,
+  requireListableSystem,
+} from '../ownership';
 import {
   awsName,
   AWS_NAME_MAX_LENGTH,
@@ -22,11 +26,18 @@ export const LIST_APP_SECRETS_ACTION_NAME = 'list-app-secrets';
 const LIST_SESSION_NAME = LIST_APP_SECRETS_ACTION_NAME;
 
 /**
+ * The only dependency that carries the list permission. register-app-secret and
+ * ensure-app-login-client are not given it.
+ */
+export type ListAppSecretsDependencies = AppSecretsDependencies &
+  ListPermissionServices;
+
+/**
  * Metadata only: DescribeSecret is the one Secrets Manager call this action makes.
  */
 export function registerListAppSecretsAction(
   actionsRegistry: ActionsRegistryService,
-  deps: AppSecretsDependencies,
+  deps: ListAppSecretsDependencies,
 ): void {
   const { settings } = deps;
 
@@ -41,7 +52,7 @@ export function registerListAppSecretsAction(
           .object({
             app: z.string({
               description:
-                'Entity reference of the app: system:<namespace>/<name>.',
+                "Entity reference of the app: system:<namespace>/<name>. The app's owner, or a caller with the permission to list any app's secrets (aws-app-secrets.list.all), may list it.",
             }),
           })
           .strict(),
@@ -71,7 +82,7 @@ export function registerListAppSecretsAction(
     attributes: { readOnly: true, idempotent: true },
     async action({ input, credentials, logger }) {
       const appRef = parseSystemRef(input.app);
-      const { system, user } = await requireOwnedSystem({
+      const { system, user } = await requireListableSystem({
         ...deps,
         app: appRef,
         credentials,

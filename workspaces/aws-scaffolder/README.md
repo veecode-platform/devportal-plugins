@@ -70,7 +70,8 @@ A scaffolder action. See [App login clients](#app-login-clients).
 An actions-registry action. The registry keys it as `scaffolder:list-app-secrets`, from the plugin
 id of the module.
 Input: `app`. Output: `environments`, where each configured environment maps each declared name to
-`{ hasValue, lastChangedDate? }`. It applies the same ownership check. It reads Secrets Manager
+`{ hasValue, lastChangedDate? }`. It applies the same ownership check, unless the caller holds
+`aws-app-secrets.list.all` and the permission framework is on (PDR-012). It reads Secrets Manager
 metadata with `DescribeSecret` only. A secret scheduled for deletion counts as having no value.
 
 ## App login clients
@@ -118,6 +119,8 @@ string of the wrong length. Each secret carries the registration tags and the ta
   The action reads the catalog with the plugin's own credentials, so a System the user cannot see
   still counts as existing and still has to be owned by the user. (The register action reads it with
   the user's credentials and refuses a System the user cannot see.)
+- The list action (`list-app-secrets`) also accepts a user who holds `aws-app-secrets.list.all`, when
+  `permission.enabled` is true (PDR-012). The register and login client actions never do.
 - When the System is not in the catalog yet, the action may create a client only if no client with
   that name exists. A template that creates an app can therefore run it before the repository is
   published, so the first deploy finds the values.

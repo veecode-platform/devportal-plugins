@@ -5,7 +5,6 @@ import type {
   LoggerService,
 } from '@backstage/backend-plugin-api';
 import { mockCredentials } from '@backstage/backend-test-utils';
-import type { AppSecretsDependencies } from '../dependencies';
 import {
   exampleAppRef,
   exampleComponent,
@@ -15,7 +14,11 @@ import {
   fakeWorld,
 } from '../fixtures';
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
-import { registerListAppSecretsAction } from './listAppSecrets';
+import {
+  type ListAppSecretsDependencies,
+  registerListAppSecretsAction,
+} from './listAppSecrets';
+import { appSecretsListAllPermission } from '../permissions';
 
 const exampleCredentials = () => mockCredentials.user(exampleUserRef);
 
@@ -74,7 +77,7 @@ beforeEach(() => {
   mockStsSend.mockResolvedValue(exampleCredentialsResponse);
 });
 
-function registeredOptions(deps: AppSecretsDependencies) {
+function registeredOptions(deps: ListAppSecretsDependencies) {
   const register = jest.fn();
   registerListAppSecretsAction(
     { register } as unknown as ActionsRegistryService,
@@ -84,7 +87,7 @@ function registeredOptions(deps: AppSecretsDependencies) {
 }
 
 async function list(
-  deps: AppSecretsDependencies,
+  deps: ListAppSecretsDependencies,
   options: { app?: string; credentials?: BackstageCredentials } = {},
 ) {
   return registeredOptions(deps).action({
@@ -105,13 +108,16 @@ async function failureOf(pending: Promise<unknown>): Promise<Error> {
   return outcome;
 }
 
-function fakeWorldWithTwoEnvironments() {
+function fakeWorldWithTwoEnvironments(
+  options: Partial<Parameters<typeof fakeWorld>[0]> = {},
+) {
   return fakeWorld({
     components: [exampleComponent('example-component')],
     files: {
       [devDeclarationUrl]: 'secrets:\n  - DATABASE_PASSWORD\n  - API_TOKEN\n',
       [stagingDeclarationUrl]: 'secrets:\n  - DATABASE_PASSWORD\n',
     },
+    ...options,
   });
 }
 
@@ -347,5 +353,121 @@ describe('list-app-secrets', () => {
 
     expect(options.name).toBe('list-app-secrets');
     expect(options.attributes).toEqual({ readOnly: true, idempotent: true });
+  });
+});
+
+describe('list-app-secrets: the list permission', () => {
+  const otherTeam = ['group:default/other-team'];
+  const notOwned = 'the user does not own System "system:default/example-app"';
+
+  it('lets a caller who holds aws-app-secrets.list.all read the secrets of a System another team owns, with the reads of the owner', async () => {
+    secretsByPath({
+      [devPath('DATABASE_PASSWORD')]: {
+        LastChangedDate: new Date('2026-10-01T08:00:00.000Z'),
+      },
+    });
+    const world = fakeWorldWithTwoEnvironments({
+      ownershipRefs: otherTeam,
+      permissionsEnabled: true,
+      holdsListAll: true,
+    });
+
+    const result = await list(world.deps);
+
+    expect(result).toEqual({
+      output: {
+        environments: {
+          dev: {
+            API_TOKEN: { hasValue: false },
+            DATABASE_PASSWORD: {
+              hasValue: true,
+              lastChangedDate: '2026-10-01T08:00:00.000Z',
+            },
+          },
+          staging: {
+            DATABASE_PASSWORD: { hasValue: false },
+          },
+        },
+      },
+    });
+    expect(world.permissions.authorize).toHaveBeenCalledWith(
+      [{ permission: appSecretsListAllPermission }],
+      expect.anything(),
+    );
+    expect(mockStsSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the owner path when the framework is on and the caller holds no grant', async () => {
+    secretsByPath({});
+    const world = fakeWorldWithTwoEnvironments({
+      permissionsEnabled: true,
+      holdsListAll: false,
+    });
+
+    await expect(list(world.deps)).resolves.toMatchObject({
+      output: { environments: { dev: expect.any(Object) } },
+    });
+  });
+
+  it('does not ask for the grant when the framework is off, and refuses a non-owner', async () => {
+    const world = fakeWorldWithTwoEnvironments({
+      ownershipRefs: otherTeam,
+      permissionsEnabled: false,
+      holdsListAll: true,
+    });
+
+    const error = await failureOf(list(world.deps));
+
+    expect(error.message).toBe(notOwned);
+    expect(world.permissions.authorize).not.toHaveBeenCalled();
+    expect(mockStsSend).not.toHaveBeenCalled();
+    expect(mockSecretsSend).not.toHaveBeenCalled();
+  });
+
+  it('refuses a non-owner who does not hold the grant, before any AWS call', async () => {
+    const world = fakeWorldWithTwoEnvironments({
+      ownershipRefs: otherTeam,
+      permissionsEnabled: true,
+      holdsListAll: false,
+    });
+
+    const error = await failureOf(list(world.deps));
+
+    expect(error.message).toBe(notOwned);
+    expect(world.permissions.authorize).toHaveBeenCalled();
+    expect(mockStsSend).not.toHaveBeenCalled();
+    expect(mockSecretsSend).not.toHaveBeenCalled();
+  });
+
+  it('refuses a holder who is not a user, before the grant is asked', async () => {
+    const world = fakeWorldWithTwoEnvironments({
+      permissionsEnabled: true,
+      holdsListAll: true,
+    });
+
+    const error = await failureOf(
+      list(world.deps, { credentials: mockCredentials.service() }),
+    );
+
+    expect(error.message).toBe(
+      'only a signed-in user can work with app secrets',
+    );
+    expect(world.permissions.authorize).not.toHaveBeenCalled();
+    expect(mockStsSend).not.toHaveBeenCalled();
+  });
+
+  it('still needs the System: a holder gets the not-found refusal for an app outside the catalog', async () => {
+    const world = fakeWorldWithTwoEnvironments({
+      system: undefined,
+      permissionsEnabled: true,
+      holdsListAll: true,
+    });
+
+    const error = await failureOf(list(world.deps));
+
+    expect(error.message).toBe(
+      'System "system:default/example-app" was not found, or the user cannot read it',
+    );
+    expect(mockStsSend).not.toHaveBeenCalled();
   });
 });

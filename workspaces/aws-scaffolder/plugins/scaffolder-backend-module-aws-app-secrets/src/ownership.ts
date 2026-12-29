@@ -7,15 +7,24 @@ import {
 import type {
   AuthService,
   BackstageCredentials,
+  PermissionsService,
   UserInfoService,
 } from '@backstage/backend-plugin-api';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
+import { appSecretsListAllPermission } from './permissions';
 import { DEFAULT_NAMESPACE } from './names';
 
 export interface OwnershipServices {
   auth: AuthService;
   catalog: CatalogService;
   userInfo: UserInfoService;
+}
+
+export interface ListPermissionServices {
+  permissions: PermissionsService;
+  /** The root config's permission.enabled. With it off, aws-app-secrets.list.all is not asked. */
+  permissionsEnabled: boolean;
 }
 
 export interface OwnedSystem {
@@ -70,6 +79,60 @@ export async function findOwnedSystem(
   options: OwnershipOptions,
 ): Promise<{ system: Entity | undefined; user: OwnedSystem['user'] }> {
   return lookupOwned(options, () => options.auth.getOwnServiceCredentials());
+}
+
+/**
+ * The read of list-app-secrets. A signed-in user who holds
+ * aws-app-secrets.list.all reads a System they do not own, with the caller's
+ * own credentials; everyone else gets requireOwnedSystem. Only the list action
+ * calls this function. The register and login-client actions keep
+ * requireOwnedSystem and findOwnedSystem, which have no exception.
+ */
+export async function requireListableSystem(
+  options: OwnershipOptions & ListPermissionServices,
+): Promise<OwnedSystem> {
+  const {
+    auth,
+    catalog,
+    userInfo,
+    permissions,
+    permissionsEnabled,
+    app,
+    credentials,
+  } = options;
+  if (!auth.isPrincipal(credentials, 'user')) {
+    throw new Error('only a signed-in user can work with app secrets');
+  }
+  if (!permissionsEnabled || !(await holdsListAll(permissions, credentials))) {
+    return requireOwnedSystem(options);
+  }
+
+  const info = await userInfo.getUserInfo(credentials);
+  const ref = stringifyEntityRef(app);
+  const system = await catalog.getEntityByRef(ref, { credentials });
+  if (!system) {
+    throw new Error(
+      `System "${ref}" was not found, or the user cannot read it`,
+    );
+  }
+  return {
+    system,
+    user: {
+      entityRef: info.userEntityRef,
+      name: parseEntityRef(info.userEntityRef).name,
+    },
+  };
+}
+
+async function holdsListAll(
+  permissions: PermissionsService,
+  credentials: BackstageCredentials,
+): Promise<boolean> {
+  const [decision] = await permissions.authorize(
+    [{ permission: appSecretsListAllPermission }],
+    { credentials },
+  );
+  return decision.result === AuthorizeResult.ALLOW;
 }
 
 async function lookupOwned(

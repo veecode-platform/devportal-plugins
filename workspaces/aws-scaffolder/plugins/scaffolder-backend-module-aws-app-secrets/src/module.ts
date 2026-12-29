@@ -10,6 +10,7 @@ import { createEnsureAppLoginClientAction } from './actions/ensureAppLoginClient
 import { registerListAppSecretsAction } from './actions/listAppSecrets';
 import { createRegisterAppSecretAction } from './actions/registerAppSecret';
 import { readAppSecretsConfig } from './config';
+import { appSecretsPermissions } from './permissions';
 
 export const scaffolderModuleAwsAppSecrets = createBackendModule({
   pluginId: 'scaffolder',
@@ -24,6 +25,8 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
         catalog: catalogServiceRef,
         scaffolderActions: scaffolderActionsExtensionPoint,
         actionsRegistry: actionsRegistryServiceRef,
+        permissions: coreServices.permissions,
+        permissionsRegistry: coreServices.permissionsRegistry,
       },
       async init({
         config,
@@ -33,7 +36,10 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
         catalog,
         scaffolderActions,
         actionsRegistry,
+        permissions,
+        permissionsRegistry,
       }) {
+        permissionsRegistry.addPermissions(appSecretsPermissions);
         const deps = {
           settings: readAppSecretsConfig(config),
           auth,
@@ -47,7 +53,12 @@ export const scaffolderModuleAwsAppSecrets = createBackendModule({
           createRegisterAppSecretAction(deps),
           createEnsureAppLoginClientAction(deps),
         );
-        registerListAppSecretsAction(actionsRegistry, deps);
+        registerListAppSecretsAction(actionsRegistry, {
+          ...deps,
+          permissions,
+          permissionsEnabled:
+            config.getOptionalBoolean('permission.enabled') ?? false,
+        });
       },
     });
   },

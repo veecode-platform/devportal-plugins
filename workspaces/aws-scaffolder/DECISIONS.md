@@ -190,3 +190,22 @@ message that names no secret.
 **Consequences:** A client someone changed by hand to add another callback URL is refused. The
 callback URL check does not tell two apps apart when the URL pattern itself gives them the same
 URL; that is a hosting conflict of its own.
+
+## PDR-012: A basic permission lets a holder list the secret states of any app, through list-app-secrets only
+
+**Status:** Accepted, 2026-12-29
+
+**Context:** `list-app-secrets` returns the declared names of an app and whether each has a value, with the time it last changed.
+Platform staff who support an app sometimes need that state without owning the app. The action reads Secrets Manager metadata
+only, so the grant can be wider than a write grant without exposing a value.
+
+**Decision:** The permission `aws-app-secrets.list.all` is a basic permission, checked without an app, registered in the module's
+`init`. `requireListableSystem` lets a signed-in user who holds it read the System, with the caller's credentials, without the owner
+check. It is asked only when the permission framework is on (`permission.enabled`); with it off, the action is owner only, as before.
+Only `list-app-secrets` calls `requireListableSystem`. `register-app-secret` and `ensure-app-login-client` keep `requireOwnedSystem`
+and `findOwnedSystem`, and their dependencies do not carry the permission service, so they cannot read it. The writer role, its
+session name, and the source identity of the user are the same as before.
+
+**Consequences:** A holder sees, for each configured environment, the declared names of any app the catalog shows, and whether each
+one has a value. A holder cannot write a secret or a login client for an app they do not own. Whether the grant should be narrowed
+to environments is not decided here. The policy that grants the permission lives outside this workspace.

@@ -1,6 +1,8 @@
 import {
+  coreServices,
   createServiceFactory,
   type BackendFeature,
+  type PermissionsRegistryService,
 } from '@backstage/backend-plugin-api';
 import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { mockServices, startTestBackend } from '@backstage/backend-test-utils';
@@ -46,5 +48,42 @@ describe('scaffolderModuleAwsAppSecrets', () => {
     expect(actionsRegistry.register).toHaveBeenCalledWith(
       expect.objectContaining({ name: LIST_APP_SECRETS_ACTION_NAME }),
     );
+  });
+
+  it('registers the list permission with the permissions registry', async () => {
+    const permissionsRegistry = { addPermissions: jest.fn() };
+    const features: BackendFeature[] = [
+      scaffolderModuleAwsAppSecrets,
+      mockServices.rootConfig.factory({
+        data: { appSecrets: exampleSettings },
+      }),
+      createServiceFactory({
+        service: coreServices.permissionsRegistry,
+        deps: {},
+        factory: () =>
+          permissionsRegistry as unknown as PermissionsRegistryService,
+      }),
+      createServiceFactory({
+        service: actionsRegistryServiceRef,
+        deps: {},
+        factory: () => ({ register: jest.fn() }),
+      }),
+      createServiceFactory({
+        service: catalogServiceRef,
+        deps: {},
+        factory: () => catalogServiceMock(),
+      }),
+    ];
+
+    await startTestBackend({
+      extensionPoints: [
+        [scaffolderActionsExtensionPoint, { addActions: jest.fn() }],
+      ],
+      features,
+    });
+
+    expect(permissionsRegistry.addPermissions).toHaveBeenCalledWith([
+      expect.objectContaining({ name: 'aws-app-secrets.list.all' }),
+    ]);
   });
 });
