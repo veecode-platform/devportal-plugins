@@ -118,6 +118,10 @@ spec:
   lifecycle: production
 ```
 
+#### Permissions
+
+The backend plugin answers only for repositories that the catalog points to, and checks one permission for each operation: read, run, cancel, and download logs. When it refuses an action, the page shows the reason and keeps the state of the run. See [Access](../github-workflow-backend/README.md#access) for the permission names.
+
 #### CSP Configuration (Optional)
 
 To display GitHub user avatars, allow the GitHub avatars domain:

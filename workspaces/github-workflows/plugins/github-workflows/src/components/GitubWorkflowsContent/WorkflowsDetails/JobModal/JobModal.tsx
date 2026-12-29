@@ -87,8 +87,7 @@ const JobLogsComponent : FC<JobLogsComponentProps> = (props) => {
 
     const { loading, error } = useAsync(async (): Promise<void> => {
         const logs = await downloadJobLogs(jobId);
-        const logText =  String(logs);
-        setJobLogs(logText);
+        if (logs !== null) setJobLogs(String(logs));
       }, []);
 
       const handleOpen = () => {

@@ -1,15 +1,21 @@
-import { HttpAuthService } from '@backstage/backend-plugin-api';
 import { InputError } from '@backstage/errors';
+import {
+  githubWorkflowCancelPermission,
+  githubWorkflowLogsReadPermission,
+  githubWorkflowReadPermission,
+  githubWorkflowRunPermission,
+} from '@veecode-platform/github-workflows-common/permissions';
 import { z } from 'zod';
 import express from 'express';
 import Router from 'express-promise-router';
+import { Authorize } from './auth/authorize';
 import { GithubWorkflowsServiceApi } from './services/types';
 
 export async function createRouter({
-  httpAuth: _httpAuth,
+  authorize,
   githubWorkflowsService,
 }: {
-  httpAuth: HttpAuthService;
+  authorize: Authorize;
   githubWorkflowsService: GithubWorkflowsServiceApi;
 }): Promise<express.Router> {
   const router = Router();
@@ -74,9 +80,14 @@ export async function createRouter({
 
     console.log('[Backend Router] Parsed data:', parsed.data);
     
+    const repository = await authorize(
+      req,
+      githubWorkflowReadPermission,
+      parsed.data,
+    );
     const result = await githubWorkflowsService.listWorkflows(
-      parsed.data.hostname,
-      parsed.data.githubRepoSlug,
+      repository.hostname,
+      repository.githubRepoSlug,
       parsed.data.branch,
       parsed.data.filter,
     );
@@ -92,9 +103,14 @@ export async function createRouter({
       throw new InputError(parsed.error.toString());
     }
 
+    const repository = await authorize(
+      req,
+      githubWorkflowReadPermission,
+      parsed.data,
+    );
     const result = await githubWorkflowsService.listBranchesFromRepo(
-      parsed.data.hostname,
-      parsed.data.githubRepoSlug,
+      repository.hostname,
+      repository.githubRepoSlug,
     );
 
     res.json(result);
@@ -107,9 +123,14 @@ export async function createRouter({
       throw new InputError(parsed.error.toString());
     }
 
+    const repository = await authorize(
+      req,
+      githubWorkflowReadPermission,
+      parsed.data,
+    );
     const result = await githubWorkflowsService.getBranchDefaultFromRepo(
-      parsed.data.hostname,
-      parsed.data.githubRepoSlug,
+      repository.hostname,
+      repository.githubRepoSlug,
     );
 
     res.json(result);
@@ -122,9 +143,14 @@ export async function createRouter({
       throw new InputError(parsed.error.toString());
     }
 
+    const repository = await authorize(
+      req,
+      githubWorkflowRunPermission,
+      parsed.data,
+    );
     const result = await githubWorkflowsService.startWorkflowRun(
-      parsed.data.hostname,
-      parsed.data.githubRepoSlug,
+      repository.hostname,
+      repository.githubRepoSlug,
       parsed.data.workflowId,
       parsed.data.branch,
       parsed.data.inputs,
@@ -140,9 +166,14 @@ export async function createRouter({
       throw new InputError(parsed.error.toString());
     }
 
+    const repository = await authorize(
+      req,
+      githubWorkflowCancelPermission,
+      parsed.data,
+    );
     const result = await githubWorkflowsService.stopWorkflowRun(
-      parsed.data.hostname,
-      parsed.data.githubRepoSlug,
+      repository.hostname,
+      repository.githubRepoSlug,
       parsed.data.runId,
     );
 
@@ -156,9 +187,14 @@ export async function createRouter({
       throw new InputError(parsed.error.toString());
     }
 
+    const repository = await authorize(
+      req,
+      githubWorkflowReadPermission,
+      parsed.data,
+    );
     const result = await githubWorkflowsService.listJobsForWorkflowRun(
-      parsed.data.hostname,
-      parsed.data.githubRepoSlug,
+      repository.hostname,
+      repository.githubRepoSlug,
       parsed.data.id,
       parsed.data.pageSize,
       parsed.data.page,
@@ -174,9 +210,14 @@ export async function createRouter({
       throw new InputError(parsed.error.toString());
     }
 
+    const repository = await authorize(
+      req,
+      githubWorkflowReadPermission,
+      parsed.data,
+    );
     const result = await githubWorkflowsService.getWorkflowRunById(
-      parsed.data.hostname,
-      parsed.data.githubRepoSlug,
+      repository.hostname,
+      repository.githubRepoSlug,
       parsed.data.runId,
     );
 
@@ -190,9 +231,14 @@ export async function createRouter({
       throw new InputError(parsed.error.toString());
     }
 
+    const repository = await authorize(
+      req,
+      githubWorkflowLogsReadPermission,
+      parsed.data,
+    );
     const result = await githubWorkflowsService.downloadJobLogsForWorkflowRun(
-      parsed.data.hostname,
-      parsed.data.githubRepoSlug,
+      repository.hostname,
+      repository.githubRepoSlug,
       parsed.data.jobId,
     );
 
@@ -206,9 +252,14 @@ export async function createRouter({
       throw new InputError(parsed.error.toString());
     }
 
+    const repository = await authorize(
+      req,
+      githubWorkflowReadPermission,
+      parsed.data,
+    );
     const result = await githubWorkflowsService.getEnvironmentsList(
-      parsed.data.hostname,
-      parsed.data.githubRepoSlug,
+      repository.hostname,
+      repository.githubRepoSlug,
     );
 
     res.json(result);

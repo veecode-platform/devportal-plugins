@@ -1,0 +1,179 @@
+import { errorApiRef } from '@backstage/core-plugin-api';
+import { EntityProvider } from '@backstage/plugin-catalog-react';
+import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import {
+  GithubWorkflowsApi,
+  githubWorkflowsApiRef,
+  Workflows,
+} from '@veecode-platform/github-workflows-common';
+import { GithubWorkflowsTab } from './GithubWorkflowsTab';
+
+// The real viewer draws no line without a measured size, which jsdom lacks.
+jest.mock('@backstage/core-components', () => ({
+  ...jest.requireActual('@backstage/core-components'),
+  LogViewer: ({ text }: { text: string }) => <pre>{text}</pre>,
+}));
+
+const entity = {
+  apiVersion: 'backstage.io/v1alpha1',
+  kind: 'Component',
+  metadata: {
+    name: 'shop',
+    namespace: 'default',
+    annotations: { 'github.com/project-slug': 'example-org/shop' },
+  },
+};
+
+function workflow(latestRun: Workflows['latestRun']): Workflows {
+  return {
+    workflow: {
+      id: 1,
+      name: 'Deploy',
+      state: 'active',
+      url: 'https://github.com/example-org/shop/actions/workflows/deploy.yml',
+      path: '.github/workflows/deploy.yml',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    },
+    latestRun,
+    parameters: [],
+  };
+}
+
+const run = {
+  id: 77,
+  name: 'Deploy',
+  head_branch: 'main',
+  event: 'push',
+  status: 'completed',
+  conclusion: 'success',
+  run_started_at: '2026-01-01T00:00:00Z',
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:01:00Z',
+  actor: { id: 1, login: 'ana', avatar_url: '' },
+  path: '.github/workflows/deploy.yml',
+  head_sha: 'abcdef1234567',
+  repository: { id: 1, name: 'shop', full_name: 'example-org/shop' },
+};
+
+async function renderTab(api: Partial<GithubWorkflowsApi>, path = '/') {
+  const errorApi = { post: jest.fn(), error$: jest.fn() };
+  await renderInTestApp(
+    <TestApiProvider
+      apis={[
+        [
+          githubWorkflowsApiRef,
+          {
+            listBranchesFromRepo: async () => [
+              { name: 'main', protected: false },
+            ],
+            getBranchDefaultFromRepo: async () => 'main',
+            getWorkflowRunById: async () => run,
+            ...api,
+          } as GithubWorkflowsApi,
+        ],
+        [errorApiRef, errorApi],
+      ]}
+    >
+      <EntityProvider entity={entity}>
+        <GithubWorkflowsTab />
+      </EntityProvider>
+    </TestApiProvider>,
+    { routeEntries: [path] },
+  );
+  return { errorApi };
+}
+
+const refuse = (permission: string) => async () => {
+  throw new Error(`Not allowed: ${permission}`);
+};
+
+describe('GithubWorkflowsTab', () => {
+  it('offers the run again and says why when it is refused', async () => {
+    const startWorkflowRun = jest.fn(refuse('github.workflow.run'));
+    const { errorApi } = await renderTab({
+      listWorkflows: async () => [
+        workflow({ id: 77, status: 'completed', conclusion: 'success' }),
+      ],
+      startWorkflowRun,
+    });
+
+    fireEvent.click(await screen.findByLabelText('Run Workflow'));
+
+    await waitFor(() =>
+      expect(errorApi.post).toHaveBeenCalledWith(
+        new Error('Not allowed: github.workflow.run'),
+      ),
+    );
+    expect(startWorkflowRun).toHaveBeenCalledTimes(1);
+    expect(await screen.findByLabelText('Run Workflow')).toBeInTheDocument();
+    expect(screen.getByText('Completed')).toBeInTheDocument();
+  });
+
+  it('keeps the run in progress and says why when the cancel is refused', async () => {
+    const stopWorkflowRun = jest.fn(refuse('github.workflow.cancel'));
+    const { errorApi } = await renderTab({
+      listWorkflows: async () => [workflow({ id: 77, status: 'in_progress' })],
+      stopWorkflowRun,
+    });
+
+    fireEvent.click(await screen.findByLabelText('Stop'));
+
+    await waitFor(() =>
+      expect(errorApi.post).toHaveBeenCalledWith(
+        new Error('Not allowed: github.workflow.cancel'),
+      ),
+    );
+    expect(screen.getByText('In progress')).toBeInTheDocument();
+    expect(screen.getByLabelText('Stop')).toBeInTheDocument();
+  });
+
+  it('shows no run when its details are refused', async () => {
+    const { errorApi } = await renderTab(
+      {
+        getWorkflowRunById: refuse('github.workflow.read'),
+        listJobsForWorkflowRun: refuse('github.workflow.read'),
+      },
+      '/77',
+    );
+
+    expect(await screen.findByText('No Workflow Data')).toBeInTheDocument();
+    expect(errorApi.post).toHaveBeenCalledWith(
+      new Error('Not allowed: github.workflow.read'),
+    );
+  });
+
+  it('shows no log text when the log is refused', async () => {
+    const { errorApi } = await renderTab(
+      {
+        listJobsForWorkflowRun: async () => ({
+          total_count: 1,
+          jobs: [
+            {
+              id: 8,
+              name: 'build',
+              status: 'completed',
+              conclusion: 'success',
+              started_at: '2026-01-01T00:00:00Z',
+              completed_at: '2026-01-01T00:01:00Z',
+              steps: [],
+            },
+          ],
+        }),
+        downloadJobLogsForWorkflowRun: refuse('github.workflow.logs.read'),
+      },
+      '/77',
+    );
+
+    fireEvent.click(await screen.findByText('build'));
+    fireEvent.click(await screen.findByText('Job Log'));
+
+    await waitFor(() =>
+      expect(errorApi.post).toHaveBeenCalledWith(
+        new Error('Not allowed: github.workflow.logs.read'),
+      ),
+    );
+    expect(await screen.findByText('No Values Found')).toBeInTheDocument();
+  });
+});

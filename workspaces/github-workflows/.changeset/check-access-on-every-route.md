@@ -1,0 +1,18 @@
+---
+'@veecode-platform/backstage-plugin-github-workflows-backend': minor
+'@veecode-platform/backstage-plugin-github-workflows': minor
+'@veecode-platform/github-workflows-common': minor
+---
+
+The backend checks every request before it calls GitHub:
+
+- **Repository:** it accepts a repository only when the caller can see a catalog entity that points to it, on the same GitHub host. A script that calls the API needs an entity with the `github.com/project-slug` annotation for each repository it uses; without one it gets `403`. A service token with `accessRestrictions` also needs an entry `plugin: catalog`, without `permission` or `permissionAttribute`, because the backend looks up the entity on behalf of the caller.
+- **Permission:** each operation has its own permission. If your portal has `permission.enabled: true`, grant these to the roles that use the plugin:
+  - `github.workflow.read` (action `read`): see workflows, branches, environments, runs, and jobs.
+  - `github.workflow.run` (action `create`): start a workflow.
+  - `github.workflow.cancel` (action `delete`): cancel a run.
+  - `github.workflow.logs.read` (action `read`): download the log of a job.
+
+With the RBAC plugin, also add `github-workflow-backend` to `permission.rbac.pluginsWithPermission`. Without the permission framework, the page works as before.
+
+When the backend refuses an action, the page shows the reason and keeps the state of the run. Install the frontend and the backend of this version together to see the reason.

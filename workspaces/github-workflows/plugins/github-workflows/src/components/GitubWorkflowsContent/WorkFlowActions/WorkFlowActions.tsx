@@ -79,6 +79,10 @@ export const WorkFlowActions: FC<WorkFlowActionsProps> = props => {
     const response = await handleStartWorkflowRun(
       workFlowSelected?.id as number,
     );
+    if (!response && workFlowSelected) {
+      dispatchWorkflows(updateWorkflows(workFlowSelected));
+      return;
+    }
     if (response && workFlowSelected && workFlowSelected.id) {
       setTimeout(() => {
         updateWorkflowState(workFlowSelected.id as number);
@@ -107,14 +111,17 @@ export const WorkFlowActions: FC<WorkFlowActionsProps> = props => {
             }
             return handleStartWorkflow();
           case StatusWorkflowEnum.inProgress:
-            await handleStopWorkflowRun(workFlowSelected.lastRunId as number);
-            dispatchWorkflows(
-              updateWorkflows({
-                ...workFlowSelected,
-                status: StatusWorkflowEnum.completed,
-                conclusion: StatusWorkflowEnum.canceled,
-              } as WorkflowResultsProps),
-            );
+            if (
+              await handleStopWorkflowRun(workFlowSelected.lastRunId as number)
+            ) {
+              dispatchWorkflows(
+                updateWorkflows({
+                  ...workFlowSelected,
+                  status: StatusWorkflowEnum.completed,
+                  conclusion: StatusWorkflowEnum.canceled,
+                } as WorkflowResultsProps),
+              );
+            }
             return Promise.resolve();
           default:
             break;

@@ -119,9 +119,11 @@ export const GithubWorkflowsProvider: FC<GithubWorkflowsProviderProps> = ({ chil
   const handleStopWorkflowRun = async (runId: number) => {
     try {
       await api.stopWorkflowRun(hostname,projectName,runId);
+      return true;
     }
     catch (e:any) {
-      errorApi.post(e)
+      errorApi.post(e);
+      return false;
      }
   }
 

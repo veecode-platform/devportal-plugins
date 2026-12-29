@@ -1,3 +1,6 @@
+import { mockErrorHandler } from '@backstage/backend-test-utils';
+import { NotAllowedError } from '@backstage/errors';
+import { BasicPermission } from '@backstage/plugin-permission-common';
 import express from 'express';
 import request from 'supertest';
 import { createRouter } from './router';
@@ -25,20 +28,116 @@ function spyOnService(service: GithubWorkflowsServiceApi) {
 describe('createRouter', () => {
   let app: express.Express;
   let mockService: jest.Mocked<GithubWorkflowsServiceApi>;
+  const authorize = jest.fn();
 
   beforeAll(async () => {
     mockService = spyOnService(new MockGithubWorkflowsService());
 
     const router = await createRouter({
-      httpAuth: {} as any,
+      authorize,
       githubWorkflowsService: mockService,
     });
 
     app = express();
     app.use(router);
+    app.use(mockErrorHandler());
+  });
+
+  beforeEach(() => {
+    authorize.mockImplementation(async (_req, _permission, repository) => ({
+      hostname: repository.hostname,
+      githubRepoSlug: repository.githubRepoSlug,
+    }));
   });
 
   afterEach(() => jest.clearAllMocks());
+
+  const repository = { hostname: 'github.com', githubRepoSlug: 'org/repo' };
+  const get = (path: string, query: object = {}) =>
+    request(app)
+      .get(path)
+      .query({ ...repository, ...query });
+  const post = (path: string, body: object) =>
+    request(app)
+      .post(path)
+      .send({ ...repository, ...body });
+
+  describe.each([
+    {
+      route: 'GET /workflows',
+      permission: 'github.workflow.read',
+      method: 'listWorkflows',
+      call: () => get('/workflows', { branch: 'main' }),
+    },
+    {
+      route: 'GET /branches',
+      permission: 'github.workflow.read',
+      method: 'listBranchesFromRepo',
+      call: () => get('/branches'),
+    },
+    {
+      route: 'GET /default-branch',
+      permission: 'github.workflow.read',
+      method: 'getBranchDefaultFromRepo',
+      call: () => get('/default-branch'),
+    },
+    {
+      route: 'GET /jobs',
+      permission: 'github.workflow.read',
+      method: 'listJobsForWorkflowRun',
+      call: () => get('/jobs', { id: '5001' }),
+    },
+    {
+      route: 'GET /workflow-run',
+      permission: 'github.workflow.read',
+      method: 'getWorkflowRunById',
+      call: () => get('/workflow-run', { runId: '5001' }),
+    },
+    {
+      route: 'GET /environments',
+      permission: 'github.workflow.read',
+      method: 'getEnvironmentsList',
+      call: () => get('/environments'),
+    },
+    {
+      route: 'GET /download-logs',
+      permission: 'github.workflow.logs.read',
+      method: 'downloadJobLogsForWorkflowRun',
+      call: () => get('/download-logs', { jobId: '8001' }),
+    },
+    {
+      route: 'POST /start-workflow',
+      permission: 'github.workflow.run',
+      method: 'startWorkflowRun',
+      call: () => post('/start-workflow', { workflowId: 1001, branch: 'main' }),
+    },
+    {
+      route: 'POST /stop-workflow',
+      permission: 'github.workflow.cancel',
+      method: 'stopWorkflowRun',
+      call: () => post('/stop-workflow', { runId: 5001 }),
+    },
+  ] as const)('$route', ({ permission, method, call }) => {
+    it(`requires ${permission} and uses the repository of the entity`, async () => {
+      authorize.mockImplementation(async (_req, asked: BasicPermission) => {
+        if (asked.name !== permission) throw new NotAllowedError(asked.name);
+        return { hostname: 'ghe.example.com', githubRepoSlug: 'Org/Repo' };
+      });
+
+      expect((await call()).status).toBe(200);
+      expect(mockService[method].mock.calls[0].slice(0, 2)).toEqual([
+        'ghe.example.com',
+        'Org/Repo',
+      ]);
+    });
+
+    it('answers 403 and does not reach GitHub when refused', async () => {
+      authorize.mockRejectedValue(new NotAllowedError('refused'));
+
+      expect((await call()).status).toBe(403);
+      expect(mockService[method]).not.toHaveBeenCalled();
+    });
+  });
 
   it('GET /workflows returns workflows', async () => {
     const res = await request(app)
@@ -53,7 +152,7 @@ describe('createRouter', () => {
 
   it('GET /workflows validates required params', async () => {
     const res = await request(app).get('/workflows').query({ hostname: 'github.com' });
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(400);
   });
 
   it('GET /branches returns branches', async () => {

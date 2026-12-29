@@ -22,6 +22,10 @@ p, role:default/admin, policy-entity, update, allow
 p, role:default/admin, policy-entity, delete, allow
 p, role:default/admin, policy.entity.read, read, allow
 p, role:default/admin, policy.entity.create, create, allow
+p, role:default/admin, github.workflow.read, read, allow
+p, role:default/admin, github.workflow.run, create, allow
+p, role:default/admin, github.workflow.cancel, delete, allow
+p, role:default/admin, github.workflow.logs.read, read, allow
 
 p, role:default/developer, catalog-entity, read, allow
 p, role:default/developer, catalog-entity, create, allow
@@ -37,11 +41,16 @@ p, role:default/developer, scaffolder.action.execute, use, allow
 p, role:default/developer, scaffolder.template.parameter.read, read, allow
 p, role:default/developer, scaffolder.task.create, create, allow
 p, role:default/developer, scaffolder.task.read, read, allow
+p, role:default/developer, github.workflow.read, read, allow
+p, role:default/developer, github.workflow.run, create, allow
+p, role:default/developer, github.workflow.cancel, delete, allow
+p, role:default/developer, github.workflow.logs.read, read, allow
 
 p, role:default/viewer, catalog-entity, read, allow
 p, role:default/viewer, catalog.entity.read, read, allow
 p, role:default/viewer, scaffolder-template, read, allow
 p, role:default/viewer, scaffolder.template.parameter.read, read, allow
+p, role:default/viewer, github.workflow.read, read, allow
 
 g, group:default/admins, role:default/admin
 g, group:default/developers, role:default/developer

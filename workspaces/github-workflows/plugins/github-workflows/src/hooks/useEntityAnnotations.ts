@@ -14,6 +14,7 @@ export const useEntityAnnotations = (entity: Entity) => {
   const location = 
     entity?.metadata.annotations?.[ANNOTATION_SOURCE_LOCATION] ??
     entity?.metadata.annotations?.[ANNOTATION_LOCATION];
+  // The backend finds the host with the same rule and refuses another host.
   const hostname = location?.startsWith('url:')
   ? gitUrlParse(location.slice(4)).resource
   : 'github.com';

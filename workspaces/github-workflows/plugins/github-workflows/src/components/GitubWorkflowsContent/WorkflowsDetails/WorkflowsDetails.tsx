@@ -1,7 +1,7 @@
 import { useReducer } from 'react';
 import { useRouteRefParams } from '@backstage/core-plugin-api';
 import useAsync from 'react-use/lib/useAsync';
-import { Progress, ResponseErrorPanel } from '@backstage/core-components';
+import { EmptyState, Progress, ResponseErrorPanel } from '@backstage/core-components';
 import { useWorkflowDetailsStyles } from './styles';
 import Button from '@mui/material/Button';
 import Grid from '@mui/material/Grid';
@@ -44,6 +44,9 @@ const WorkflowsDetails = () => {
     return <ResponseErrorPanel error={error} />;
   }
 
+  if (!workflowRunState) {
+    return <EmptyState missing="data" title="No Workflow Data" />;
+  }
 
   return (
         <div className={root}>
