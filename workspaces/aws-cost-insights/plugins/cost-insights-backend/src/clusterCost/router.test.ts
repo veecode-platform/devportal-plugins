@@ -13,6 +13,7 @@
 
 import express from 'express';
 import request from 'supertest';
+import { LoggerService } from '@backstage/backend-plugin-api';
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { Entity } from '@backstage/catalog-model';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
@@ -96,6 +97,7 @@ function appWith(options: {
   access: CostPerAppAccess;
   source: ClusterCostSource;
   entities?: Entity[];
+  logger?: LoggerService;
 }) {
   const app = express();
   app.use((_request, response, next) => {
@@ -109,6 +111,7 @@ function appWith(options: {
       httpAuth: mockServices.httpAuth.mock({
         credentials: jest.fn().mockResolvedValue(mockCredentials.user()),
       }),
+      logger: options.logger ?? mockServices.logger.mock(),
     }),
   );
   return app;
@@ -202,12 +205,16 @@ describe('GET /v1/cluster-cost/yesterday', () => {
 
   it('answers 502 when OpenCost answers an error status', async () => {
     const failing = jest.fn(async () => answer(503, {}));
+    const logger = mockServices.logger.mock();
 
     const response = await request(
-      appWith({ access: 'full', source: sourceWith(failing) }),
+      appWith({ access: 'full', source: sourceWith(failing), logger }),
     ).get('/v1/cluster-cost/yesterday');
 
     expect(response.status).toBe(502);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Cluster cost not read: OpenCost answered 503',
+    );
   });
 
   it('answers 502 when OpenCost does not answer in time', async () => {

@@ -13,7 +13,7 @@
 
 import express from 'express';
 import Router from 'express-promise-router';
-import { HttpAuthService } from '@backstage/backend-plugin-api';
+import { HttpAuthService, LoggerService } from '@backstage/backend-plugin-api';
 import { CatalogService } from '@backstage/plugin-catalog-node';
 import { costPerAppAccessOf, CostSourceError } from '../costPerApp/router';
 import {
@@ -39,15 +39,17 @@ function notConfigured(response: express.Response): void {
 }
 
 // Answers 502 and returns undefined when the cost source failed; any other
-// error is not this route's to answer.
+// error is not this route's to answer. The reason goes to the log only.
 async function readOrReport(
   read: () => Promise<Record<string, ClusterAllocation>>,
   response: express.Response,
+  logger: LoggerService,
 ): Promise<Record<string, ClusterAllocation> | undefined> {
   try {
     return await read();
   } catch (error) {
     if (error instanceof CostSourceError) {
+      logger.warn(`Cluster cost not read: ${error.message}`);
       response
         .status(502)
         .json({ error: 'cost source is unavailable', source: error.source });
@@ -65,8 +67,9 @@ export function createClusterCostRouter(options: {
   source: ClusterCostSource;
   catalog: CatalogService;
   httpAuth: HttpAuthService;
+  logger: LoggerService;
 }): express.Router {
-  const { source, catalog, httpAuth } = options;
+  const { source, catalog, httpAuth, logger } = options;
   const router = Router();
 
   router.get('/v1/cluster-cost/yesterday', async (_request, response) => {
@@ -84,6 +87,7 @@ export function createClusterCostRouter(options: {
     const allocations = await readOrReport(
       () => source.allocations('yesterday', 'namespace'),
       response,
+      logger,
     );
     if (!allocations) {
       return;
@@ -125,6 +129,7 @@ export function createClusterCostRouter(options: {
       const allocations = await readOrReport(
         () => source.allocations('7d', aggregateOf(target)),
         response,
+        logger,
       );
       if (!allocations) {
         return;

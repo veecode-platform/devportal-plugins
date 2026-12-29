@@ -224,6 +224,7 @@ export async function createRouter(
       }),
       catalog,
       httpAuth,
+      logger,
     }),
   );
 

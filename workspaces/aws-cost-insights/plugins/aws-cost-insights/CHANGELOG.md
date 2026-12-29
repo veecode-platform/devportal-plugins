@@ -11,6 +11,8 @@
 
   Each read is reduced to the fields the cards show. With the response cache on, yesterday's read is kept for the cache's default TTL (a day unless configured) and the 7-day read for an hour, so an app published during the day shows within that hour. Concurrent reads of one figure share one OpenCost call, and a read is given up after 45 seconds. Without `opencost.baseUrl` the routes answer 503 with the code `opencost-not-configured`, and the cards say the cost is off. The frontend no longer calls the proxy path for OpenCost.
 
+  Upgrade the backend to 0.16.0 and set `opencost.baseUrl` before the frontend goes to 0.8.0 and before you close the proxy: an older backend does not have these routes.
+
 ## 0.7.0
 
 ### Minor Changes

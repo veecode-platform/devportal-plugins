@@ -166,6 +166,19 @@ describe('ClusterCostSource', () => {
     ).rejects.toMatchObject({ source: 'opencost' });
   });
 
+  it('fails with a source error when a JSON answer is not an allocation answer, and does not keep it', async () => {
+    const cache = memoryCache();
+    const source = sourceWith(
+      jest.fn(async () => answer(200, { code: 500, data: null })),
+      { cache },
+    );
+
+    await expect(source.allocations('7d', 'namespace')).rejects.toMatchObject({
+      source: 'opencost',
+    });
+    expect(cache.set).not.toHaveBeenCalled();
+  });
+
   it('gives up on an OpenCost that does not answer in time', async () => {
     const fetcher = jest.fn(
       (_url: string, init: { signal: AbortSignal }) =>
@@ -194,7 +207,9 @@ describe('ClusterCostSource', () => {
     expect(second).toEqual(first);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(cache.set).toHaveBeenCalledWith(
-      'cluster-cost:yesterday:namespace:2026-12-27',
+      expect.stringMatching(
+        /^cluster-cost:[0-9a-f]{12}:yesterday:namespace:2026-12-27$/,
+      ),
       first,
       { ttl: 1000 },
     );
@@ -223,6 +238,33 @@ describe('ClusterCostSource', () => {
     await source.allocations('yesterday', 'namespace');
 
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not read the figures of another OpenCost address from the cache', async () => {
+    const cache = memoryCache();
+    const first = jest.fn(async () => answer(200));
+    const second = jest.fn(async () => answer(200));
+
+    await sourceWith(first, { cache }).allocations('7d', 'namespace');
+    await sourceWith(second, {
+      cache,
+      baseUrl: 'http://other-opencost.example',
+    }).allocations('7d', 'namespace');
+
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers while a cache write never ends, and lets later reads through', async () => {
+    const cache = {
+      get: jest.fn(async () => undefined),
+      set: jest.fn(() => new Promise<void>(() => undefined)),
+    };
+    const fetcher = jest.fn(async () => answer(200));
+    const source = sourceWith(fetcher, { cache });
+
+    await expect(source.allocations('7d', 'namespace')).resolves.toBeDefined();
+    await expect(source.allocations('7d', 'namespace')).resolves.toBeDefined();
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it('does not keep an empty answer, so the next read asks again', async () => {

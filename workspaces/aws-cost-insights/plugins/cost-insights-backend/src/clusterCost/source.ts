@@ -11,6 +11,7 @@
  * limitations under the License.
  */
 
+import { createHash } from 'crypto';
 import { CacheService } from '@backstage/backend-plugin-api';
 import { CostSourceError } from '../costPerApp/router';
 import { utcDay } from '../costPerApp/usageDays';
@@ -53,6 +54,8 @@ export type ClusterCostSourceOptions = {
 export class ClusterCostSource {
   readonly configured: boolean;
   private readonly baseUrl: string | undefined;
+  /** Names the OpenCost address in the cache key, so a new address never reads the figures of the old one. */
+  private readonly sourceId: string;
   private readonly cache: Pick<CacheService, 'get' | 'set'> | undefined;
   private readonly cacheTtlMs: number;
   private readonly cacheReadTimeoutMs: number;
@@ -67,6 +70,10 @@ export class ClusterCostSource {
   constructor(options: ClusterCostSourceOptions) {
     this.baseUrl = options.baseUrl?.replace(/\/$/, '') || undefined;
     this.configured = this.baseUrl !== undefined;
+    this.sourceId = createHash('sha256')
+      .update(this.baseUrl ?? '')
+      .digest('hex')
+      .slice(0, 12);
     this.cache = options.cache;
     this.cacheTtlMs = options.cacheTtlMs;
     this.cacheReadTimeoutMs = options.cacheReadTimeoutMs;
@@ -85,7 +92,7 @@ export class ClusterCostSource {
     window: ClusterWindow,
     aggregate: string,
   ): Promise<Record<string, ClusterAllocation>> {
-    const key = `cluster-cost:${window}:${encodeURIComponent(
+    const key = `cluster-cost:${this.sourceId}:${window}:${encodeURIComponent(
       aggregate,
     )}:${utcDay(this.now())}`;
     let read = this.inFlight.get(key);
@@ -110,7 +117,8 @@ export class ClusterCostSource {
 
     const allocations = await this.read(window, aggregate);
     if (Object.keys(allocations).length > 0) {
-      await this.writeCache(
+      // Not awaited: a cache that stops answering must not hold the shared read.
+      void this.writeCache(
         key,
         allocations,
         window === '7d' ? SEVEN_DAY_TTL_MS : this.cacheTtlMs,
@@ -162,7 +170,14 @@ export class ClusterCostSource {
         'OpenCost returned an invalid body',
       );
     }
-    return reduceAllocations(body);
+    const allocations = reduceAllocations(body);
+    if (!allocations) {
+      throw new CostSourceError(
+        'opencost',
+        'OpenCost returned an invalid body',
+      );
+    }
+    return allocations;
   }
 
   // A cache read that fails or is slower than the read timeout counts as a miss.

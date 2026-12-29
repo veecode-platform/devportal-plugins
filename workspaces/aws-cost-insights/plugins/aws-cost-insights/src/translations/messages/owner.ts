@@ -55,7 +55,7 @@ export const ownerMessages = {
     fetchErrorFallback: 'Could not load in-cluster spend',
     off: 'In-cluster spend is off on this portal, because its source is not configured.',
     needsPermission:
-      'Reading the in-cluster spend of this entity needs the cost read permission, because its cost annotations can point at another app.',
+      'Reading the in-cluster spend of this entity needs the cost read permission.',
   },
   entityClusterCard: {
     cpuCostHeader: 'CPU Cost (7 days)',

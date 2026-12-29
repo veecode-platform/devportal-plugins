@@ -177,7 +177,7 @@ describe('EntityClusterCostCard', () => {
 
     expect(
       await screen.findByText(
-        'Reading the in-cluster spend of this entity needs the cost read permission, because its cost annotations can point at another app.',
+        'Reading the in-cluster spend of this entity needs the cost read permission.',
       ),
     ).toBeInTheDocument();
   });

@@ -92,15 +92,23 @@ function reduceOne(
 
 /**
  * The rows of an OpenCost allocation answer, keeping only the fields the cards
- * read. An answer without data is an empty map, which is not a measured zero.
+ * read. An answer with no rows is an empty map, which is not a measured zero.
+ * An answer that is not an allocation answer, or that reports an error in its
+ * own `code`, is null: it says nothing about the workloads.
  */
 export function reduceAllocations(
   body: unknown,
-): Record<string, ClusterAllocation> {
-  const data = isRecord(body) ? body.data : undefined;
+): Record<string, ClusterAllocation> | null {
+  if (!isRecord(body) || (typeof body.code === 'number' && body.code >= 400)) {
+    return null;
+  }
+  const { data } = body;
+  if (data === null || (Array.isArray(data) && (data[0] ?? null) === null)) {
+    return {};
+  }
   const rows = Array.isArray(data) ? data[0] : undefined;
   if (!isRecord(rows)) {
-    return {};
+    return null;
   }
   return Object.fromEntries(
     Object.entries(rows)

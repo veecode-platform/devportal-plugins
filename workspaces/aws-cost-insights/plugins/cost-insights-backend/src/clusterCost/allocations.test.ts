@@ -207,7 +207,7 @@ describe('reduceAllocations', () => {
       data: [{ app: { name: 'app', totalCost: 7, cpuCost: 'n/a' } }],
     });
 
-    expect(reduced.app).toEqual({
+    expect(reduced?.app).toEqual({
       name: 'app',
       cpuCost: null,
       ramCost: null,
@@ -217,13 +217,23 @@ describe('reduceAllocations', () => {
   });
 
   it.each([
-    ['an answer without data', {}],
-    ['an empty data list', { data: [] }],
-    ['a first row that is not an object', { data: ['x'] }],
-    ['a body that is not an object', 'text'],
-    ['a missing body', undefined],
+    ['no data', { code: 200, data: null }],
+    ['an empty data list', { code: 200, data: [] }],
+    ['a window without a set', { code: 200, data: [null] }],
+    ['a set without rows', { code: 200, data: [{}] }],
   ])('answers an empty map for %s', (_case, body) => {
     expect(reduceAllocations(body)).toEqual({});
+  });
+
+  it.each([
+    ['an answer without the data field', {}],
+    ['a first row that is not an object', { data: ['x'] }],
+    ['data that is not a list', { data: 'x' }],
+    ['an error that came with HTTP 200', { code: 500, data: null }],
+    ['a body that is not an object', 'text'],
+    ['a missing body', undefined],
+  ])('answers null for %s', (_case, body) => {
+    expect(reduceAllocations(body)).toBeNull();
   });
 });
 

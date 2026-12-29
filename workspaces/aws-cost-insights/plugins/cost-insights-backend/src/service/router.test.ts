@@ -725,7 +725,9 @@ describe('createRouter', () => {
       const keys = set.mock.calls.map(([key]) => key as string);
       expect(keys.some(key => key.startsWith('cost-insights:'))).toBe(false);
       expect(
-        keys.some(key => /^cluster-cost:yesterday:namespace:/.test(key)),
+        keys.some(key =>
+          /^cluster-cost:[0-9a-f]{12}:yesterday:namespace:/.test(key),
+        ),
       ).toBe(true);
     });
   });
