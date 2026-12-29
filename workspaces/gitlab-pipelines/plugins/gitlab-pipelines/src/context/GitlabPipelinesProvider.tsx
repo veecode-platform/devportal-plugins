@@ -1,6 +1,6 @@
 import React from 'react';
 import { errorApiRef, useApi } from '@backstage/core-plugin-api';
-import { useEntity } from '@backstage/plugin-catalog-react';
+import { useEntity, useEntityOwnership } from '@backstage/plugin-catalog-react';
 import { PipelineVariable, TeardownOperationDto } from '@veecode-platform/gitlab-pipelines-common';
 import { GitlabPipelinesContext } from './GitlabPipelinesContext';
 import { Job, Pipeline } from '../utils/types';
@@ -36,6 +36,8 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
     initialJobsAnnotationState,
   );
   const { entity } = useEntity();
+  const { isOwnedEntity } = useEntityOwnership();
+  const isOwner = isOwnedEntity(entity);
   const { projectName, entityRef, jobsAnnotations } = useEntityAnnotations(entity);
   const api = useApi(gitlabPipelinesApiRef);
   const errorApi = useApi(errorApiRef);
@@ -170,6 +172,7 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
         projectName,
         entityRef,
         entity,
+        isOwner,
         setBranchState,
         listAllPipelines,
         pipelineListState,

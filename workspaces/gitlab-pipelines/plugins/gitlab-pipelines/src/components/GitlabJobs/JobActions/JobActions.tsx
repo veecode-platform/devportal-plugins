@@ -12,11 +12,11 @@ import { addJobsAnnotation } from '../../../context/state';
 
 export const JobActions : React.FC<JobActionsProps> = (props) => {
 
-  const { runNewPipeline, cancelPipeline, jobsByAnnotation, dispatchJobsByAnnotation } = useGitlabPipelinesContext();
+  const { runNewPipeline, cancelPipeline, jobsByAnnotation, dispatchJobsByAnnotation, isOwner } = useGitlabPipelinesContext();
   const { inProgress } = useJobActionsStyles();
   const { id, variable, status } = props;
 
-  if (!status) return null;
+  if (!status || !isOwner) return null;
 
   const updateData = async () => {
       setTimeout(()=>{

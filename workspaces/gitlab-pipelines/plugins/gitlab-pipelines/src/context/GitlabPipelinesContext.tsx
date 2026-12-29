@@ -18,6 +18,9 @@ export type GitlabPipelinesContextType = {
   projectName: string;
   entityRef: string;
   entity: Entity;
+  // The signed-in user owns the entity. The backend refuses every action from
+  // anyone else, so the UI offers no action to them.
+  isOwner: boolean;
   setBranchState: (branch: string) => void;
   listAllPipelines: () => Promise<Pipeline[] | null>;
   pipelineListState: Pipeline[] | null;

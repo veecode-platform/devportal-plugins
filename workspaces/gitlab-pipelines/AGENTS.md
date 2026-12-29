@@ -28,8 +28,11 @@ and backend.
 
 The frontend is entity-anchored: the backend resolves the GitLab instance and
 project from the catalog entity instead of accepting an arbitrary project from the
-browser. Every operation checks credentials, the resource-scoped permission, and
-ownership. The four permission names are defined by the backend for read, trigger,
+browser. Every operation checks credentials and the entity. Write operations check
+their resource-scoped permission and ownership. Read operations check
+`gitlab.pipeline.read` with ownership, or `gitlab.pipeline.read.all`, which is
+consulted only when the permission framework is on ([PDR-002](DECISIONS.md#pdr-002-read-all-permission-for-pipelines)).
+The four resource permission names are defined by the backend for read, trigger,
 play, and cancel operations.
 
 The optional lifecycle reconciler records teardown operations and removes the catalog

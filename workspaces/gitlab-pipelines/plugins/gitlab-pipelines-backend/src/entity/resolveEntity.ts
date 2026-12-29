@@ -1,10 +1,16 @@
 import { BackstageCredentials } from '@backstage/backend-plugin-api';
-import { ANNOTATION_LOCATION, ANNOTATION_SOURCE_LOCATION, parseEntityRef, stringifyEntityRef } from '@backstage/catalog-model';
+import { ANNOTATION_LOCATION, ANNOTATION_SOURCE_LOCATION, DEFAULT_NAMESPACE, parseEntityRef, stringifyEntityRef } from '@backstage/catalog-model';
 import { InputError, NotFoundError } from '@backstage/errors';
 import { CatalogService } from '@backstage/plugin-catalog-node';
 import { GITLAB_PROJECT_SLUG_ANNOTATION } from '@veecode-platform/gitlab-pipelines-common';
 
-export interface ResolvedEntity { entityRef: string; host: string; projectSlug: string; ownerRef: string }
+export interface ResolvedEntity {
+  entityRef: string;
+  host: string;
+  projectSlug: string;
+  /** Undefined when the entity names no owner. Only the ownership check needs one. */
+  ownerRef?: string;
+}
 
 export async function resolveEntity(
   catalog: CatalogService,
@@ -20,8 +26,17 @@ export async function resolveEntity(
   if (!projectSlug) throw new InputError(`Entity ${entityRef} has no ${GITLAB_PROJECT_SLUG_ANNOTATION} annotation`);
 
   const owner = (entity.spec as any)?.owner;
-  if (typeof owner !== 'string' || !owner) throw new InputError(`Entity ${entityRef} has no spec.owner`);
-  const ownerRef = stringifyEntityRef(parseEntityRef(owner, { defaultKind: 'group', defaultNamespace: 'default' }));
+  // The catalog reads an owner without a namespace as one of the entity's own
+  // namespace, so the ownership check has to do the same.
+  const ownerRef =
+    typeof owner === 'string' && owner
+      ? stringifyEntityRef(
+          parseEntityRef(owner, {
+            defaultKind: 'group',
+            defaultNamespace: entity.metadata.namespace ?? DEFAULT_NAMESPACE,
+          }),
+        )
+      : undefined;
 
   const location = annotations[ANNOTATION_SOURCE_LOCATION] ?? annotations[ANNOTATION_LOCATION];
   let host = 'gitlab.com';

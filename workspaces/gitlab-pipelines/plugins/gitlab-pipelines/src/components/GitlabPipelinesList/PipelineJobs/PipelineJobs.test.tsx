@@ -9,6 +9,7 @@ const ctx = (over: Partial<any> = {}) => ({
   ]),
   playJob: jest.fn(async () => ({ id: 6, status: 'pending', manual: false })),
   retryJob: jest.fn(), cancelJob: jest.fn(),
+  isOwner: true,
   ...over,
 });
 
@@ -33,6 +34,15 @@ describe('PipelineJobs', () => {
     fireEvent.click(screen.getByRole('button', { name: /play/i }));
     fireEvent.click(screen.getByRole('button', { name: /run/i }));
     await waitFor(() => expect(c.playJob).toHaveBeenCalledWith(6, []));
+  });
+
+  it('lists the jobs to a non-owner but offers no action button', async () => {
+    const c = ctx({ isOwner: false });
+    render(<GitlabPipelinesContext.Provider value={c as any}><PipelineJobs pipelineId={1} /></GitlabPipelinesContext.Provider>);
+    await screen.findAllByText('destroy');
+    // Header row plus the two jobs: the list is there.
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /play|retry|cancel/i })).not.toBeInTheDocument();
   });
 
   it('renders a job with an unsafe URL without an anchor', async () => {

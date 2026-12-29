@@ -16,11 +16,11 @@ import { addPipelines } from '../../../context/state';
 export const PipelineActions : React.FC<PipelineActionsProps> = (props) => {
 
   const [showModal, setShowModal] = React.useState<boolean>(false);
-  const { runNewPipeline, cancelPipeline , listAllPipelines, dispatchPipelines} = useGitlabPipelinesContext();
+  const { runNewPipeline, cancelPipeline , listAllPipelines, dispatchPipelines, isOwner } = useGitlabPipelinesContext();
   const classes = usePipelineActionsStyles();
   const { status } = props;
 
-  if (!status) return null;
+  if (!status || !isOwner) return null;
 
   const handleShowModal = () => setShowModal(!showModal);
 
