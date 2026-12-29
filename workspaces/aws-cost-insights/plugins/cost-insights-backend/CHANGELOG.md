@@ -6,6 +6,7 @@
 
 - `GET /v1/cost-per-app` gains `cluster`: what the bill charges for the EC2 instances (`machines`) and for EKS (`controlPlane`), and `usage`, the parts of the cluster's capacity used by the apps, by the platform with each of its namespaces, by other workloads, and by no one. `usage` is null when no day of the month was measured. The owner route does not carry it.
 - `GET /v1/cost-per-app/bill?from=YYYY-MM-DD&to=YYYY-MM-DD` answers the same bill by day and service, for up to 366 days, behind the cost read permission. The bill of the month in progress is read once for both routes, so the days add up to the total of the table.
+- The cost of an entity, of a linked account, of a group and of the organization reads every page of the services that Cost Explorer returns.
 
 ## 0.16.0
 

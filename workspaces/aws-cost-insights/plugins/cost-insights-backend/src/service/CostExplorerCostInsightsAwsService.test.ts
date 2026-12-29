@@ -608,6 +608,66 @@ describe('CostExplorerCostInsightsAwsService', () => {
       expect(response.groupedCosts!.service[0].id).toBe('EC2');
     });
 
+    it('reads every page of the grouped costs', async () => {
+      const page = (service: string, amount: string, next?: string) => ({
+        NextPageToken: next,
+        ResultsByTime: [
+          {
+            TimePeriod: { Start: '2024-01-01', End: '2024-01-02' },
+            Groups: [
+              {
+                Keys: [service],
+                Metrics: { UnblendedCost: { Amount: amount, Unit: 'USD' } },
+              },
+            ],
+          },
+        ],
+      });
+      costExplorerMock
+        .on(GetCostAndUsageCommand)
+        .resolvesOnce({
+          ResultsByTime: [
+            {
+              TimePeriod: { Start: '2024-01-01', End: '2024-01-02' },
+              Total: { UnblendedCost: { Amount: '10.00', Unit: 'USD' } },
+              Groups: [],
+            },
+          ],
+        })
+        .resolvesOnce(page('EC2', '7.00', 'page-2'))
+        .resolvesOnce(page('S3', '3.00'));
+      const service = await configureService(
+        {
+          aws: {
+            costInsights: {
+              entityGroups: [
+                {
+                  kind: 'Project',
+                  groups: [
+                    { name: 'service', key: 'SERVICE', type: 'DIMENSION' },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+        undefined,
+      );
+
+      const response = await service.getProjectDailyCost({
+        project: '111111111111',
+        intervals: 'R2/P30D/2024-01-31',
+        credentials,
+      });
+
+      expect(response.groupedCosts!.service.map(({ id }) => id)).toEqual([
+        'EC2',
+        'S3',
+      ]);
+      const calls = costExplorerMock.commandCalls(GetCostAndUsageCommand);
+      expect(calls[2].args[0].input.NextPageToken).toBe('page-2');
+    });
+
     it('throws on invalid interval format', async () => {
       const service = await configureService({}, undefined);
 
