@@ -1,9 +1,10 @@
-import type {
-  BuiltinMeasureId,
-  MeasureCategory,
-  MeasureDefinition,
-  PillarView,
-  SourceId,
+import {
+  FILLED_LATER_MARKER,
+  type BuiltinMeasureId,
+  type MeasureCategory,
+  type MeasureDefinition,
+  type PillarView,
+  type SourceId,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import type { ValueTranslate } from '../../translations';
 
@@ -92,6 +93,25 @@ export function measureDescription(
     return t(BUILTIN_MEASURE_KEYS[measure.id].description);
   }
   return measure.description;
+}
+
+/** The markers a stored source can end with. Older rows have the Portuguese one. */
+const FILLED_LATER_MARKERS = [
+  FILLED_LATER_MARKER,
+  '(preenchida depois, pela estimativa atual do template)',
+];
+
+export function estimateSourceText(
+  source: string | undefined,
+  t: ValueTranslate,
+): string {
+  if (source === undefined) {
+    return t('detail.estimateNotRecorded');
+  }
+  const marker = FILLED_LATER_MARKERS.find(text => source.endsWith(text));
+  return marker === undefined
+    ? source
+    : source.slice(0, -marker.length) + t('detail.estimateFilledLater');
 }
 
 export type NotConnectedPillar = Extract<

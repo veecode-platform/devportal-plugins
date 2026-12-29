@@ -98,7 +98,9 @@ template is named by its title, or by its ref when it has no title.
   The time saved table shows the estimate per run, where the estimate comes from,
   the runs, the runs with an estimate, and the hours. The hours add up to the total
   row. A template with no estimate shows **No estimate**. A template whose estimate
-  has no recorded source shows **Not recorded**.
+  has no recorded source shows **Not recorded**. A source that ends with "(filled in
+  later, from the template's current estimate)" belongs to a run that took its
+  estimate after it had started.
 - The queue table shows the runs and the **Median time to ready** of each template.
   The total row shows the runs and, when the pillar has it, the median of all runs.
   The total does not add up the template medians, because a sum of medians is not

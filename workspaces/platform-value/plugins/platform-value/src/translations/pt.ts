@@ -171,6 +171,8 @@ export const ptMessages = {
   'detail.columns.type': 'Tipo',
   'detail.columns.source': 'Fonte',
   'detail.estimateNotRecorded': 'Não registrado',
+  'detail.estimateFilledLater':
+    '(preenchida depois, pela estimativa atual do template)',
   'detail.total': 'Total',
   'detail.noTemplates': 'Nenhuma execução de template conta neste período.',
   'sources.title': 'Fontes',

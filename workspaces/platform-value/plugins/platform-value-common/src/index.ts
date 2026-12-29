@@ -25,6 +25,15 @@ export const TIME_SAVED_ANNOTATION = 'veecode.io/time-saved';
  */
 export const TIME_SAVED_SOURCE_ANNOTATION = 'veecode.io/time-saved-source';
 
+/**
+ * Ends the stored source of an estimate that a run took from its template after
+ * it had started. The frontend shows it in the language of the page.
+ *
+ * @public
+ */
+export const FILLED_LATER_MARKER =
+  "(filled in later, from the template's current estimate)";
+
 /** @public */
 export const platformValueReadPermission = createPermission({
   name: 'platform-value.read',

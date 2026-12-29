@@ -223,6 +223,8 @@ export const platformValueMessages = {
       source: 'Source',
     },
     estimateNotRecorded: 'Not recorded',
+    estimateFilledLater:
+      "(filled in later, from the template's current estimate)",
     total: 'Total',
     noTemplates: 'No template run counts in this period.',
   },
