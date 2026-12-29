@@ -1177,6 +1177,19 @@ describe('the health checks that are left out by default', () => {
         .replace('"res"', '"trace_id":"a1","trace_flags":"01","res"'),
       true,
     ],
+    [
+      'one with a brace in what the caller sent',
+      pino('/ready', 200).replace('"headers":{}', '"headers":{"a":"{"}'),
+      true,
+    ],
+    [
+      'one that failed, with an answer in the body that the caller sent',
+      pino('/health', 500).replace(
+        '"query":{}',
+        '"body":{"a":"}","b":{"c":"}"},"res":{"statusCode":200}}',
+      ),
+      false,
+    ],
     ...[
       `2026-03-04T17:00:00.000Z ERROR 1 --- [nio-8080-exec-1] c.e.s.Orders : unknown coupon ${PASSED}`,
       `Error: unknown coupon ${PASSED}`,
@@ -1290,6 +1303,14 @@ describe('a hostile line', () => {
 
     // A rule that starts again at each character takes more than 10 seconds here.
     expect(await millisecondsOf(() => read(text))).toBeLessThan(5_000);
+  });
+
+  it('takes little time in the health check of a request with many addresses', async () => {
+    // Loki reads a line before it is cut, so it may be longer than the others.
+    const line = `{"req":{${'"url":"/health",'.repeat(16_000)}`;
+    const [pino] = settings.healthChecks.map(fromLoki);
+
+    expect(await millisecondsOf(() => pino.test(line))).toBeLessThan(2_000);
   });
 
   it('takes little time in each expression alone', async () => {

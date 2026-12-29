@@ -35,14 +35,18 @@ export function proxyAccess(user: string): string {
   return `^${NETWORK_ADDRESS} - .* - ${user} \\[[0-9/]{10} [0-9:]{8}\\] \\S+ \\S+ \\S+ "`;
 }
 
+/** A visitor may type braces and fields, but in JSON they stay inside a text. */
+const JSON_TEXT = '"(?:[^"\\\\]|\\\\.)*"';
+const SIMPLE_FIELD = `"[^"]*":(?:${JSON_TEXT}|[^"'{},]+)`;
+
 /**
  * What an object of JSON holds, with others in it up to `depth` deep, for Loki
- * too. A visitor may type braces and fields, but they stay inside a text. JSON
- * has no single quote outside of one, and a printed object of Node does.
+ * too. JSON has no single quote outside of a text, and a printed object of Node
+ * does.
  */
 function jsonFields(depth: number): string {
   const nested = depth > 0 ? `|\\{${jsonFields(depth - 1)}\\}` : '';
-  return `(?:[^"'{}]|"(?:[^"\\\\]|\\\\.)*"${nested})*`;
+  return `(?:[^"'{}]|${JSON_TEXT}${nested})*`;
 }
 
 /** What common servers and login proxies write about a health check that passed. */
@@ -50,10 +54,13 @@ function healthChecksOn(paths: string[]): string[] {
   const path = `(?:${paths.join('|')})`;
   return [
     // The path and the status of the request of the line itself, and of none
-    // that it quotes, with only simple fields between them.
+    // that it quotes. The path is looked for in the first fields only: each
+    // place where it may be has the rest of the line read again.
     `^\\{${jsonFields(
       3,
-    )}"req":\\{[^{}]*"url":"${path}"[^{}]*(?:\\{[^{}]*\\}[^{}]*)*\\}(?:,"[^"]*":(?:"[^"]*"|[^"{},]+))*,"res":\\{"statusCode":2[0-9][0-9]`,
+    )}"req":\\{(?:${SIMPLE_FIELD},){0,9}"url":"${path}"${jsonFields(
+      1,
+    )}\\}(?:,${SIMPLE_FIELD})*,"res":\\{"statusCode":2[0-9][0-9]`,
     `${proxyAccess(
       '\\S+',
     )}${path}" HTTP/[0-9.]+ "[^"]*" 2[0-9][0-9] [0-9]+ [0-9.]+$`,

@@ -229,6 +229,35 @@ describe('requireReadableApp', () => {
     }
   });
 
+  it.each([
+    ['one that names another key', 'ref=a%3Db', 'ref%3Da=b', /its own/],
+    [
+      'the same values in another order',
+      'ref=a&ref=b',
+      'ref=b&ref=a',
+      /its own/,
+    ],
+    [
+      'the same keys in another order',
+      'path=x&ref=a',
+      'ref=a&path=x',
+      /^shop$/,
+    ],
+  ])('compares a query with %s', async (_case, wanted, given, outcome) => {
+    const system = owned('shop');
+    system.metadata.annotations = {
+      [LOCATION]: `${ROOT}/shop/catalog-info.yaml?${given}`,
+    };
+    const location = `${ROOT.slice('url:'.length)}/{app}/?${wanted}`;
+
+    const answer = await read(depsWith({ entities: [system], location })).then(
+      ({ name }) => name,
+      ({ message }) => message,
+    );
+
+    expect(answer).toMatch(outcome);
+  });
+
   it('refuses a query that the configuration does not name', async () => {
     const system = owned('shop');
     system.metadata.annotations = {

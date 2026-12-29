@@ -70,7 +70,7 @@ export interface Facts {
   offWholeWindow: boolean;
   searched: boolean;
   linesFound: number;
-  /** Neither a line nor a health check of the period was read. */
+  /** No line of the period was read, and no health check was counted. */
   noLines: boolean;
   /** The health checks of the period could not be counted. */
   healthChecksUnknown: boolean;
@@ -209,7 +209,7 @@ export function nextStepOf(facts: Facts): string {
         `No line of the app was read in this period, ${
           facts.healthChecksUnknown
             ? 'and its health checks could not be counted'
-            : 'not even of a health check'
+            : 'and no health check was counted'
         }, so the portal cannot say what happened in it. Say that, without guessing.`,
       );
     } else if (

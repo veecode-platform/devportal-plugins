@@ -80,8 +80,9 @@ message is left out too. In a line that holds one as web servers write it, the w
 address, and only when the line starts as a logger starts it: with a date, a time, a level or the name of an error. A server
 starts with who called, and a person types the name that follows. A plain line that was cut is not judged either, since it
 no longer shows whether it held one, and the answer says that a failure may be missing. A request is judged by its status
-alone. A line about a person who left explains one request, and only of the proxy that wrote it. When the person waited 10
-seconds or more before leaving, the request counts as `unreachable`.
+alone, except when the app answered it and holds an error in the same line, because an app may fail after its answer began.
+A line about a person who left explains one request, and only of the proxy that wrote it. When the person waited 10 seconds
+or more before leaving, the request counts as `unreachable`.
 
 oauth2-proxy 7.15.6 writes why a request ended with a 502 before the request itself, so the reason belongs to the next
 one. It writes the reason to stderr and the request to stdout, and the container runtime gives each its own time: in 2,000

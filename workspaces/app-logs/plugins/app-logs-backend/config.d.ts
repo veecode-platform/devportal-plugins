@@ -146,8 +146,9 @@ export interface Config {
     /**
      * Regular expressions of the paths of health checks, each for a whole path.
      * Each one starts with a slash. A request to one is never the use of a
-     * person, and a failed one means that the piece did not answer. A request
-     * of the kubelet counts as a health check on any path. Default: /health, /healthz, /ready,
+     * person, and a failed one means that the piece did not answer. One with a
+     * status from 400 to 499 is shown as a refusal. A request of the kubelet
+     * counts as a health check on any path. Default: /health, /healthz, /ready,
      * /readyz, /livez, /ping, /metrics, /oauth2/ready, /oauth2/ping and the
      * ones of Spring Boot.
      * @visibility backend

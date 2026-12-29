@@ -19,6 +19,10 @@ const MAX_EVENT_LENGTH = 64_000;
 /** Longest text that the rules about what a line says run over. */
 const MAX_SAID = 4_000;
 const LONGEST_TURN_MS = 20;
+/** The status that nginx and Caddy write when the person left before the answer. */
+export const PERSON_LEFT = 499;
+/** Who waits this long and leaves did not leave because they changed their mind. */
+export const GAVE_UP_SECONDS = 10;
 
 const CONTINUATION =
   /^(?:\s+at |\s+\.{3} \d+ |Caused by: |\s*Suppressed: |\s{2,}\S|\t)/;
@@ -330,9 +334,15 @@ function isOfProxy(text: string): boolean {
 
 function mayBeFailure(text: string): boolean {
   const access = text.match(PROXY_ACCESS);
-  return access
-    ? !NOBODY.test(access[1]) || Number(access[5]) >= 500
-    : PROXY_FAILURE.test(text);
+  if (!access) {
+    return PROXY_FAILURE.test(text);
+  }
+  const [status, seconds] = access.slice(5).map(Number);
+  return (
+    !NOBODY.test(access[1]) ||
+    status >= 500 ||
+    (status === PERSON_LEFT && seconds >= GAVE_UP_SECONDS)
+  );
 }
 
 function partOf(text: string): Group['part'] {

@@ -336,9 +336,8 @@ describe('AppLogsReader', () => {
     expect(nextStep).toMatch(/its health checks could not be counted/);
     expect(nextStep).toMatch(/cannot tell whether logs are missing/);
     expect(nextStep).not.toMatch(OUTSIDE);
-    expect(nextStep).not.toMatch(/not even of a health check/);
     // Here the lines that were read hold the health checks too.
-    expect(everything.nextStep).toMatch(/not even of a health check/);
+    expect(everything.nextStep).not.toMatch(/could not be counted/);
   });
 
   it('claims nothing of the health checks in a period too short to count them', async () => {
@@ -348,6 +347,17 @@ describe('AppLogsReader', () => {
     });
 
     expect(nextStep).toMatch(/its health checks could not be counted/);
+  });
+
+  it('claims no more of the health checks than what was counted', async () => {
+    // The steps of two minutes end at 17:02, so the last minute is not counted.
+    const { nextStep } = await portalWith({ healthChecks: () => 0 }).read({
+      since: '2026-03-04T17:01',
+      until: '2026-03-04T17:03',
+    });
+
+    expect(nextStep).toMatch(/and no health check was counted/);
+    expect(nextStep).not.toMatch(/not even of a health check/);
   });
 
   it('asks Loki for no count when the configuration names no health check', async () => {
@@ -1186,6 +1196,28 @@ describe('AppLogsReader', () => {
 
       expect(problemsIncomplete).toBe(missing);
       expect(/a failure of that moment may/.test(nextStep)).toBe(missing);
+    },
+  );
+
+  it.each([
+    ['a long wait', 12, true],
+    ['a moment', 1, false],
+  ])(
+    'says whether a failure may be missing when a visitor left after %s, next to that text',
+    async (_case, seconds, missing) => {
+      const left = { path: '/prices', status: 499, user: '-', seconds };
+      const { problemsIncomplete } = await portalWith({
+        lines: [
+          lineAt(
+            0,
+            '[2026/03/04 17:00:00] [director.go:85] Invalid redirect provided in rd querystring parameter: x',
+            PROXY,
+          ),
+          lineAt(0.003, accessLine(left), PROXY),
+        ],
+      }).read();
+
+      expect(problemsIncomplete).toBe(missing);
     },
   );
 

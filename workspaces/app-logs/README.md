@@ -236,7 +236,9 @@ These limits are part of the design:
   two was left, and the failure may be the one that is not shown.
 - **One trace id for many requests.** A browser may give it. Two requests that fail within 3 seconds, in the logs of two
   pieces, then count as one, with the route of the first. An error gets the route of the request of its trace that ends
-  next to it, up to 3 seconds away, even when its own ends later.
+  next to it, up to 3 seconds away, even when its own ends later. One request whose lines come more than 3 seconds apart
+  counts as two. An error that holds the status of another service, such as a 404, is taken for a refusal when every
+  request read in its trace is the same one and ended with that status.
 - **An error far from the end of its request.** An error that names its request and holds the status of another service can
   be taken for an identical refusal next to it, when its own request fails more than 3 seconds later, or is answered more
   than 30 ms away.

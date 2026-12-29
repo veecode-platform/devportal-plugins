@@ -1415,6 +1415,44 @@ describe('what counts as a problem', () => {
     ]);
   });
 
+  it.each([
+    [50, 200],
+    // pino-http writes at this level also when the request had an error.
+    [30, 200],
+    [30, 304],
+  ])(
+    'shows the error of a request whose answer had begun, at level %s with status %s',
+    async (level, statusCode) => {
+      const { problems, requests } = await sorted([
+        lineAt(
+          0,
+          pinoLine(level, 'request errored', {
+            req: { method: 'GET', url: '/stream' },
+            res: { statusCode },
+            err: {
+              type: 'TypeError',
+              message: 'no price',
+              stack: 'TypeError: no price\n    at total (/srv/shop/a.js:4:9)',
+            },
+          }),
+        ),
+        answered(1, 'GET', '/stream', statusCode),
+        answered(2, 'GET', '/stream', statusCode, { err: null }),
+      ]);
+
+      expect(problems).toMatchObject([
+        {
+          kind: 'app_error',
+          count: 1,
+          route: 'GET /stream',
+          status: statusCode,
+          text: expect.stringContaining('no price'),
+        },
+      ]);
+      expect(requests).toHaveLength(3);
+    },
+  );
+
   it('shows both of two jobs that fail with the same error', async () => {
     const job = (seconds: number, said: string, line: number) =>
       lineAt(
@@ -1761,6 +1799,7 @@ describe('what counts as a problem', () => {
     '{"level":100,"msg":"cannot save"}',
     '{"log.level":50,"msg":"cannot save"}',
     '{"severity": "alert", "msg": "cannot save"}',
+    '{"levelname":50,"message":"cannot save"}',
     '{"req":{"method":"GET","url":"/a"},"status":"500"}',
     '{"request": {"method": "GET", "url": "/a"}, "status": 500}',
     'level=err msg="cannot save"',
@@ -2908,6 +2947,57 @@ describe('a proxy or web server in front of the app', () => {
     expect(requests).toEqual([]);
     expect(activity).toEqual([]);
     expect(problems).toMatchObject([{ kind: 'unreachable', status: 503 }]);
+  });
+
+  it.each([
+    [
+      'the app',
+      (status: number) =>
+        lineAt(
+          0,
+          pinoLine(30, 'request completed', {
+            req: { method: 'GET', url: '/healthz' },
+            res: { statusCode: status },
+          }),
+        ),
+    ],
+    [
+      'a web server',
+      (status: number) =>
+        lineAt(
+          0,
+          `10.0.0.9 - - [04/Mar/2026:17:00:00 +0000] "GET /healthz HTTP/1.1" ${status} 5 "-" "kube-probe/1.33"`,
+          WEB,
+        ),
+    ],
+  ])(
+    'shows a health check that %s refused, and not as use of the app',
+    async (_case, check) => {
+      for (const status of [401, 404]) {
+        const { problems, requests } = await sorted([
+          check(status),
+          check(200),
+        ]);
+
+        expect(problems).toMatchObject([
+          { kind: 'refused_request', route: 'GET /healthz', status, count: 1 },
+        ]);
+        expect(requests).toEqual([]);
+      }
+    },
+  );
+
+  it('takes for a visitor who calls the path of a health check without sign-in', async () => {
+    const { problems, visitors } = await sorted([
+      lineAt(
+        0,
+        accessLine({ path: '/metrics', status: 403, user: '-' }),
+        PROXY,
+      ),
+    ]);
+
+    expect(problems).toEqual([]);
+    expect(visitors).toBe(1);
   });
 });
 

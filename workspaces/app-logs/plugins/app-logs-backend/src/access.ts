@@ -222,7 +222,10 @@ function comesFrom(
 }
 
 function queryOf({ searchParams }: URL): string {
-  return JSON.stringify([...searchParams].map(pair => pair.join('=')).sort());
+  const pairs = new URLSearchParams(searchParams);
+  // It keeps the order of the values of one key.
+  pairs.sort();
+  return pairs.toString();
 }
 
 async function ownAppsSentence(

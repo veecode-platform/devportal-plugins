@@ -1,7 +1,9 @@
 import { type AppLogsSettings, proxyAccess } from './config';
 import {
+  GAVE_UP_SECONDS,
   type LogEvent,
   otherFacts,
+  PERSON_LEFT,
   type Question,
   type RequestOf,
   shortText,
@@ -33,8 +35,6 @@ const NEXT_TO_MS = 30;
 const OUT_OF_ORDER_MS = 5;
 /** How many of the latest failures a new line is compared with. */
 const MAX_COMPARED = 50;
-/** Who waits this long and leaves did not leave because they changed their mind. */
-const GAVE_UP_SECONDS = 10;
 const MAX_TEXT = 1_500;
 const MAX_FACTS = 300;
 const MAX_FRAMES = 6;
@@ -52,8 +52,6 @@ const SPRING_START =
 const UPSTREAM_ERROR =
   /Error proxying to upstream server|while connecting to upstream|while reading response header from upstream|could not be resolved|upstream prematurely closed|upstream timed out|^http\.log\.error/m;
 const CANCELLED = /context canceled/;
-/** The status that nginx and Caddy write when the person left before the answer. */
-const PERSON_LEFT = 499;
 /** nginx writes this level when it cannot start. */
 const NGINX_STOPPED = /^[\d/: ]+\[emerg\] /;
 /** Parts of a text that differ from one failure to the next. */
@@ -111,7 +109,7 @@ export function problemPatterns(
       word => `(?i)${word}`,
     ),
     ...['traceback', 'failure', 'context canceled'].map(word => `(?i)${word}`),
-    '(?:level|severity)": *(?:[5-9]|[1-9][0-9])[0-9]',
+    '(?:level|levelname|severity)": *(?:[5-9]|[1-9][0-9])[0-9]',
     '(?i)(?:: *"|\\[|level="?)(?:err|crit|emerg|alert)(?:["\\],\\s]|$)',
     '[".]status(?:_?[Cc]ode)?": *"?[45][0-9][0-9]',
     '" [45][0-9][0-9] [0-9-]+',
@@ -178,7 +176,7 @@ export async function sortEvents(
         : kindOfText(event);
     }
     if (isHealthCheck(event.request)) {
-      return event.request.status >= 500 ? 'unreachable' : 'health';
+      return kindOfHealthCheck(event.request);
     }
     return kindOfRequest(event, event.request, signInPath);
   };
@@ -270,8 +268,18 @@ function writerOf(event: LogEvent): string {
   return `${event.pod}/${event.container}`;
 }
 
+function kindOfHealthCheck({ status, signedIn }: RequestOf): Meaning {
+  if (status >= 500) {
+    return 'unreachable';
+  }
+  if (status < 400) {
+    return 'health';
+  }
+  return signedIn === false ? 'visitor' : 'refused_request';
+}
+
 function kindOfRequest(
-  { server, said }: LogEvent,
+  { server, said, errorType, stack }: LogEvent,
   { status, signedIn, path }: RequestOf,
   signInPath: string,
 ): Meaning {
@@ -288,7 +296,11 @@ function kindOfRequest(
   if (server && status === 401 && signedIn === undefined) {
     return 'sign_in';
   }
-  return status >= 400 ? 'refused_request' : 'activity';
+  if (status >= 400) {
+    return 'refused_request';
+  }
+  // The app may fail after its answer began, when the status is already sent.
+  return !server && (errorType || stack) ? 'app_error' : 'activity';
 }
 
 function kindOfText(event: LogEvent): Meaning {
