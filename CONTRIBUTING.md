@@ -173,9 +173,10 @@ Plugins are generic products, designed with the guidelines in
 repository that consumes the plugin, and link the relevant business decision in
 [`devportal-plugins-parent`](https://github.com/veecode-platform/devportal-plugins-parent).
 
-VeeCode is the default brand. Configuration can replace its name, logo and links. The
-`@veecode-platform` package scope and the `quay.io/veecode` image names are fixed. A workspace
-that serves a single brand says so in its own `AGENTS.md`.
+VeeCode is the default brand. Configuration can replace its name, logo and links. Package
+and image names that are already published, such as the `@veecode-platform` scope and
+`quay.io/veecode`, stay as they are. A workspace that serves a single brand says so in its own
+`AGENTS.md`.
 
 ## Decisions
 
