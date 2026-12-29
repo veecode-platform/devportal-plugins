@@ -21,6 +21,7 @@ import {
   extensionsPluginWritePermission,
   extensionsPluginReadPermission,
   ExtensionsApi,
+  ExtensionsPackage,
   ExtensionsPlugin,
   RESOURCE_TYPE_EXTENSIONS_PLUGIN,
   extensionsPermissions,
@@ -31,11 +32,16 @@ import { removeVerboseSpecContent } from './utils/removeVerboseSpecContent';
 import { rules as extensionRules } from './permissions/rules';
 import { matches } from './utils/permissionUtils';
 import { InstallationDataService } from './installation/InstallationDataService';
+import { samePlugin } from './installation/pluginKey';
 import { ConfigFormatError } from './errors/ConfigFormatError';
 import { findYamlSyntaxError } from './validation/configValidation';
 import { Document, isMap, isSeq, parseDocument } from 'yaml';
 import { toBlockStyle } from './utils/yamlFormat';
-import { DEFAULT_NAMESPACE } from '@backstage/catalog-model';
+import {
+  DEFAULT_NAMESPACE,
+  RELATION_HAS_PART,
+  stringifyEntityRef,
+} from '@backstage/catalog-model';
 
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import {
@@ -189,6 +195,62 @@ export async function createRouter(
     return await extensionsApi.getPackageByName(
       request.params.namespace,
       request.params.name,
+    );
+  };
+
+  /**
+   * The catalog packages whose installation state the caller may read, or
+   * undefined for all of them. A conditional decision gives the packages of
+   * the plugins that match it.
+   */
+  const getReadablePackages = async (
+    request: Request,
+  ): Promise<ExtensionsPackage[] | undefined> => {
+    const decision = await authorizeConditional(
+      request,
+      extensionsPluginReadPermission,
+    );
+    if (decision.result === AuthorizeResult.DENY) {
+      throw new NotAllowedError(
+        `Not allowed to read which plugins are installed: missing permission '${extensionsPluginReadPermission.name}'`,
+      );
+    }
+    if (decision.result !== AuthorizeResult.CONDITIONAL) {
+      return undefined;
+    }
+
+    // Open pages poll this, so the catalog sends only what is read: the plugin
+    // fields of permissions/rules.ts, and the package fields that name a row.
+    const [plugins, packages] = await Promise.all([
+      extensionsApi.getPlugins({
+        fields: [
+          'metadata.name',
+          'metadata.title',
+          'metadata.annotations',
+          'relations',
+        ],
+        limit: 500,
+      }),
+      extensionsApi.getPackages({
+        fields: [
+          'kind',
+          'metadata.name',
+          'metadata.namespace',
+          'spec.packageName',
+          'spec.dynamicArtifact',
+        ],
+        limit: 500,
+      }),
+    ]);
+    const readableRefs = new Set(
+      plugins.items
+        .filter(plugin => matches(plugin, decision.conditions))
+        .flatMap(plugin => plugin.relations ?? [])
+        .filter(relation => relation.type === RELATION_HAS_PART)
+        .map(relation => relation.targetRef),
+    );
+    return packages.items.filter(pkg =>
+      readableRefs.has(stringifyEntityRef(pkg)),
     );
   };
 
@@ -587,7 +649,17 @@ export async function createRouter(
 
   router.get('/loaded-plugins', async (req, response) => {
     await httpAuth.credentials(req, { allow: ['user', 'service'] });
-    response.send(dynamicPlugins);
+    const readablePackages = await getReadablePackages(req);
+    if (!readablePackages) {
+      response.send(dynamicPlugins);
+      return;
+    }
+    const readableKeys = new Set(
+      readablePackages.map(pkg => pluginKey(pkg.spec?.packageName ?? '')),
+    );
+    response.send(
+      dynamicPlugins.filter(plugin => readableKeys.has(pluginKey(plugin.name))),
+    );
   });
 
   // ─── Pending changes (diff install file vs loaded) ─────────────────
@@ -794,9 +866,19 @@ export async function createRouter(
   router.get(
     '/pending-changes',
     requireInitializedInstallationDataService,
-    async (_req, response) => {
-      const installedPackages =
-        await installationDataService.getAllInstalledPackages();
+    async (req, response) => {
+      const readablePackages = await getReadablePackages(req);
+      const installedPackages = (
+        await installationDataService.getAllInstalledPackages()
+      ).filter(
+        entry =>
+          !readablePackages ||
+          readablePackages.some(
+            pkg =>
+              pkg.spec?.dynamicArtifact &&
+              samePlugin(pkg.spec.dynamicArtifact, entry.package),
+          ),
+      );
 
       // Only a row that can land in a list needs its plugin looked up: an
       // enabled one, or a disabled one changed in this session.

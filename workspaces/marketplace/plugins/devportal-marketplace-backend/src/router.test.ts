@@ -2,11 +2,19 @@ import type {
   DynamicPluginProvider,
   FrontendDynamicPlugin,
 } from '@backstage/backend-dynamic-feature-service';
+import type { PermissionsService } from '@backstage/backend-plugin-api';
 import { mockServices, TestDatabases } from '@backstage/backend-test-utils';
-import type {
-  ExtensionsApi,
-  ExtensionsPackage,
-  ExtensionsPlugin,
+import { InMemoryCatalogClient } from '@backstage/catalog-client/testUtils';
+import {
+  AuthorizeResult,
+  type PolicyDecision,
+} from '@backstage/plugin-permission-common';
+import { ServerPermissionClient } from '@backstage/plugin-permission-node';
+import {
+  ExtensionsCatalogClient,
+  type ExtensionsApi,
+  type ExtensionsPackage,
+  type ExtensionsPlugin,
 } from '@red-hat-developer-hub/backstage-plugin-extensions-common';
 import type { JsonObject } from '@backstage/types';
 import express from 'express';
@@ -44,6 +52,21 @@ function catalogPackage(
     kind: 'Package',
     metadata: { name: packageName.replace('@', '').replace('/', '-') },
     spec: { packageName, dynamicArtifact },
+  };
+}
+
+function catalogPlugin(
+  name: string,
+  ...packages: ExtensionsPackage[]
+): ExtensionsPlugin {
+  return {
+    apiVersion: 'extensions.backstage.io/v1alpha1',
+    kind: 'Plugin',
+    metadata: { name },
+    relations: packages.map(pkg => ({
+      type: 'hasPart',
+      targetRef: `package:default/${pkg.metadata.name}`,
+    })),
   };
 }
 
@@ -107,6 +130,7 @@ const extensionsApi: Pick<
   | 'getPackages'
   | 'getPluginByName'
   | 'getPluginPackages'
+  | 'getPlugins'
 > = {
   getPackageByName: async (_namespace, name) => {
     const found = catalogPackages.find(pkg => pkg.metadata.name === name);
@@ -133,11 +157,17 @@ const extensionsApi: Pick<
     if (catalogFails) {
       throw new Error('catalog unavailable');
     }
-    const filter = request.filter as Record<string, string | string[]>;
-    const wanted = [filter['spec.dynamicArtifact']].flat();
-    const items = catalogPackages.filter(pkg =>
-      wanted.includes(pkg.spec?.dynamicArtifact as string),
+    const filter = request.filter as
+      | Record<string, string | string[]>
+      | undefined;
+    const wanted = filter && [filter['spec.dynamicArtifact']].flat();
+    const items = catalogPackages.filter(
+      pkg => !wanted || wanted.includes(pkg.spec?.dynamicArtifact as string),
     );
+    return { items, totalItems: items.length, pageInfo: {} };
+  },
+  getPlugins: async () => {
+    const items = [catalogPlugin('team-a', freshPackage), catalogPlugin('b')];
     return { items, totalItems: items.length, pageInfo: {} };
   },
 };
@@ -163,6 +193,7 @@ async function bootPortal(options: {
   loaded: string[];
   storedBeforeBoot: Array<{ package: string; disabled: boolean }>;
   config?: JsonObject;
+  permissions?: PermissionsService;
 }): Promise<express.Express> {
   const config = mockServices.rootConfig({ data: options.config ?? {} });
   const installationDataService = await InstallationDataService.create({
@@ -180,7 +211,7 @@ async function bootPortal(options: {
   const router = await createRouter({
     httpAuth: mockServices.httpAuth(),
     extensionsApi: extensionsApi as ExtensionsApi,
-    permissions: mockServices.permissions(),
+    permissions: options.permissions ?? mockServices.permissions(),
     installationDataService,
     pluginProvider: loadedPlugins(options.loaded),
     logger: mockServices.logger.mock(),
@@ -589,4 +620,212 @@ describe('extensions.installation.enabled', () => {
       await write(notSet).expect(200);
     },
   );
+});
+
+describe('the permission to read the installation state', () => {
+  beforeEach(() => {
+    catalogFails = false;
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const deciding = (decision: PolicyDecision) =>
+    mockServices.permissions.mock({
+      authorizeConditional: async requests => requests.map(() => decision),
+    });
+  const portal = (permissions: PermissionsService) =>
+    bootPortal({
+      loaded: ['example-fresh-dynamic', 'example-loaded-dynamic'],
+      storedBeforeBoot: [
+        { package: INSTALLED_NOW, disabled: false },
+        { package: BROKEN, disabled: false },
+      ],
+      permissions,
+    });
+
+  it.each(['/loaded-plugins', '/pending-changes'])(
+    'answers 403 on %s to a caller without it',
+    async path => {
+      const app = await portal(deciding({ result: AuthorizeResult.DENY }));
+
+      const response = await request(app).get(path);
+
+      expect(response.status).toBe(403);
+      expect(response.body.error.message).toContain(
+        'extensions.plugin.configuration.read',
+      );
+      expect(JSON.stringify(response.body)).not.toContain('example-');
+    },
+  );
+
+  it('asks for extensions.plugin.configuration.read', async () => {
+    const permissions = deciding({ result: AuthorizeResult.ALLOW });
+    const app = await portal(permissions);
+
+    await request(app).get('/loaded-plugins').expect(200);
+    await request(app).get('/pending-changes').expect(200);
+
+    const asked = permissions.authorizeConditional.mock.calls.map(
+      ([[{ permission }]]) => permission.name,
+    );
+    expect(asked).toEqual([
+      'extensions.plugin.configuration.read',
+      'extensions.plugin.configuration.read',
+    ]);
+  });
+
+  it('limits a conditional decision to the packages of the matching plugins', async () => {
+    const app = await bootPortal({
+      loaded: ['example-loaded-dynamic'],
+      storedBeforeBoot: [
+        { package: INSTALLED_NOW, disabled: false },
+        { package: BROKEN, disabled: false },
+      ],
+      permissions: deciding({
+        result: AuthorizeResult.CONDITIONAL,
+        pluginId: 'extensions',
+        resourceType: 'extensions-plugin',
+        conditions: {
+          rule: 'HAS_NAME',
+          resourceType: 'extensions-plugin',
+          params: { pluginNames: ['team-a'] },
+        },
+      }),
+    });
+
+    const pending = await request(app).get('/pending-changes').expect(200);
+    expect(pending.body.failedInstalls).toEqual([INSTALLED_NOW]);
+    const loaded = await request(app).get('/loaded-plugins').expect(200);
+    expect(loaded.body).toEqual([]);
+  });
+
+  it('shows the loaded plugin of a plugin that matches a conditional decision', async () => {
+    const app = await portal(
+      deciding({
+        result: AuthorizeResult.CONDITIONAL,
+        pluginId: 'extensions',
+        resourceType: 'extensions-plugin',
+        conditions: {
+          rule: 'HAS_NAME',
+          resourceType: 'extensions-plugin',
+          params: { pluginNames: ['team-a'] },
+        },
+      }),
+    );
+
+    const loaded = await request(app).get('/loaded-plugins').expect(200);
+
+    expect(loaded.body.map((p: { name: string }) => p.name)).toEqual([
+      'example-fresh-dynamic',
+    ]);
+  });
+
+  const readableWhen = (rule: string, params: JsonObject): PolicyDecision => ({
+    result: AuthorizeResult.CONDITIONAL,
+    pluginId: 'extensions',
+    resourceType: 'extensions-plugin',
+    conditions: { rule, resourceType: 'extensions-plugin', params },
+  });
+
+  it('counts only the packages that a matching plugin is made of', async () => {
+    const teamA = catalogPlugin('team-a', freshPackage);
+    teamA.relations?.push({
+      type: 'dependsOn',
+      targetRef: 'package:default/example-broken',
+    });
+    jest
+      .spyOn(extensionsApi, 'getPlugins')
+      .mockResolvedValue({ items: [teamA], totalItems: 1, pageInfo: {} });
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [
+        { package: INSTALLED_NOW, disabled: false },
+        { package: BROKEN, disabled: false },
+      ],
+      permissions: deciding(
+        readableWhen('HAS_NAME', { pluginNames: ['team-a'] }),
+      ),
+    });
+
+    const pending = await request(app).get('/pending-changes').expect(200);
+
+    expect(pending.body.failedInstalls).toEqual([INSTALLED_NOW]);
+  });
+
+  it.each<[string, string, JsonObject]>([
+    ['name', 'HAS_NAME', { pluginNames: ['team-a'] }],
+    ['title', 'HAS_NAME', { pluginNames: ['Team A'] }],
+    [
+      'annotation',
+      'HAS_ANNOTATION',
+      { annotation: 'example.org/team', value: 'a' },
+    ],
+  ])(
+    'matches a plugin by %s with only the catalog fields that the check reads',
+    async (_field, rule, params) => {
+      const teamA = catalogPlugin(
+        'team-a',
+        freshPackage,
+        catalogPackage(BROKEN, '@example/broken'),
+      );
+      teamA.metadata.title = 'Team A';
+      teamA.metadata.annotations = { 'example.org/team': 'a' };
+      // Answers with the fields of the request and nothing else, as the
+      // catalog of a portal does.
+      const catalog = new ExtensionsCatalogClient({
+        catalogApi: new InMemoryCatalogClient({
+          entities: [teamA, catalogPlugin('team-b'), ...catalogPackages],
+        }),
+      });
+      const getPlugins = jest
+        .spyOn(extensionsApi, 'getPlugins')
+        .mockImplementation(query => catalog.getPlugins(query));
+      const getPackages = jest
+        .spyOn(extensionsApi, 'getPackages')
+        // The in-memory catalog matches no filter key in camel case.
+        .mockImplementation(({ fields }) => catalog.getPackages({ fields }));
+      const app = await portal(deciding(readableWhen(rule, params)));
+
+      const loaded = await request(app).get('/loaded-plugins').expect(200);
+
+      expect(loaded.body.map((p: { name: string }) => p.name)).toEqual([
+        'example-fresh-dynamic',
+      ]);
+      expect(getPlugins.mock.calls.map(([query]) => query.fields)).toEqual([
+        [
+          'metadata.name',
+          'metadata.title',
+          'metadata.annotations',
+          'relations',
+        ],
+      ]);
+      expect(getPackages.mock.calls.map(([query]) => query.fields)).toEqual([
+        [
+          'kind',
+          'metadata.name',
+          'metadata.namespace',
+          'spec.packageName',
+          'spec.dynamicArtifact',
+        ],
+      ]);
+      const pending = await request(app).get('/pending-changes').expect(200);
+      expect(pending.body.failedInstalls).toEqual([BROKEN]);
+    },
+  );
+
+  it('shows everything in a portal without the permission framework', async () => {
+    const app = await portal(
+      ServerPermissionClient.fromConfig(mockServices.rootConfig(), {
+        discovery: mockServices.discovery(),
+        auth: mockServices.auth(),
+      }),
+    );
+
+    const loaded = await request(app).get('/loaded-plugins').expect(200);
+    expect(loaded.body).toHaveLength(2);
+    const pending = await request(app).get('/pending-changes').expect(200);
+    expect(pending.body.failedInstalls).toEqual([BROKEN]);
+  });
 });

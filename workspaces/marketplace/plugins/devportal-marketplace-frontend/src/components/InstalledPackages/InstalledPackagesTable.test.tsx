@@ -197,4 +197,34 @@ describe('InstalledPackagesTable', () => {
     );
     expect(screen.queryByText('beta')).not.toBeInTheDocument();
   });
+
+  it('shows the message of the backend, not an empty list, when the loaded plugins cannot be read', async () => {
+    renderWithProviders([
+      [
+        dynamicPluginsInfoApiRef,
+        {
+          listLoadedPlugins: jest
+            .fn()
+            .mockRejectedValue(
+              new Error(
+                "missing permission 'extensions.plugin.configuration.read'",
+              ),
+            ),
+        },
+      ],
+      [
+        extensionsApiRef,
+        {
+          getPackages: jest
+            .fn()
+            .mockResolvedValue({ items: [], totalItems: 0, pageInfo: {} }),
+        },
+      ],
+    ]);
+
+    expect(
+      await screen.findAllByText(/extensions\.plugin\.configuration\.read/),
+    ).not.toHaveLength(0);
+    expect(screen.queryByText('No records to display')).not.toBeInTheDocument();
+  });
 });

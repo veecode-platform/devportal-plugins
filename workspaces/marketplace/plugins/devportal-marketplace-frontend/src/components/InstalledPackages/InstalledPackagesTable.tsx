@@ -293,8 +293,9 @@ export const InstalledPackagesTable = () => {
       return { data: [], totalCount: 0, page: 0 };
     }
   };
-  if (error) {
-    return <ResponseErrorPanel error={error} />;
+  const loadError = error ?? installedQuery.error;
+  if (loadError) {
+    return <ResponseErrorPanel error={loadError} />;
   }
 
   // Conditional empty message based on search state

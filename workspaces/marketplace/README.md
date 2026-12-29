@@ -27,3 +27,20 @@ extensions:
 | ----------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `extensions.installation.enabled`               | `true`  | `false` refuses every install, enable, disable and configuration change with HTTP 403. The catalog and the stored configuration stay readable. |
 | `extensions.installation.saveToSingleFile.file` | not set | Path of the YAML file that receives the stored installations, for the program that installs the dynamic plugins when the portal starts.        |
+
+## Permissions
+
+The backend checks these permissions when the portal has the permission framework turned on. Without
+the framework, every signed-in user can do everything.
+
+| Permission                              | Action   | What it allows                                                                                                                                                                |
+| --------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extensions.plugin.configuration.read`  | `read`   | Read the stored configuration of a plugin, the list of loaded plugins (`GET /api/extensions/loaded-plugins`) and the pending changes (`GET /api/extensions/pending-changes`). |
+| `extensions.plugin.configuration.write` | `create` | Install, enable, disable and configure a plugin.                                                                                                                              |
+
+Both accept the conditions `HAS_NAME` and `HAS_ANNOTATION`. A conditional read shows only the
+packages of the plugins that match.
+
+Without the read permission, the catalog stays open, the "Installed packages" tab shows the refusal,
+a plugin card shows only the status that the software catalog has, and the pending-changes button
+stays hidden.
