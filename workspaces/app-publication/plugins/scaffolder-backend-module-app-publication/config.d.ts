@@ -38,6 +38,14 @@ export interface Config {
      */
     deployResultArtifact?: string;
     /**
+     * Whether a deploy job that succeeds and leaves no result file counts as
+     * published. The answer then says that the smoke check was not verified. A
+     * file that is there but is not a valid result never counts.
+     * Default: false.
+     * @visibility backend
+     */
+    acceptDeployWithoutResult?: boolean;
+    /**
      * Name of the merge-request job that checks platform-owned files.
      * Default: contract.
      * @visibility backend

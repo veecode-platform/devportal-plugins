@@ -531,7 +531,10 @@ async function observeDefaultBranch(
         pipeline: out,
         followedCommit,
         deploy: step.deploy,
-        nextStep: S.SENTENCE.published,
+        nextStep:
+          step.deploy.code === 'ok'
+            ? S.SENTENCE.published
+            : S.SENTENCE.publishedNotVerified,
       };
     }
     return deployFailure(ctx, pipeline, followedCommit, step);

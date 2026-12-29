@@ -227,7 +227,7 @@ async function describeContract(
   pipeline: FailedPipeline,
   entry: FailedJob,
 ): Promise<Described | undefined> {
-  const text = await ctx.gitlab.artifact(
+  const { text } = await ctx.gitlab.artifact(
     job.id,
     ctx.settings.contractResultArtifact,
     ctx.settings.maxArtifactBytes,
@@ -540,7 +540,9 @@ export type DeployStep =
 /**
  * Reads the deploy job of one default-branch pipeline. Its smoke file is used
  * only when it passes every check against this job and this commit; otherwise
- * the failure is "no detail", with the end of the log.
+ * the failure is "no detail", with the end of the log. With
+ * acceptDeployWithoutResult, a job that succeeded and left no file is published
+ * with no detail.
  */
 export async function readDeployStep(
   ctx: FailureContext,
@@ -549,7 +551,7 @@ export async function readDeployStep(
   route: () => Promise<S.Route>,
 ): Promise<DeployStep> {
   const link = linkText(ctx.projectWebUrl, job.web_url);
-  const text = await ctx.gitlab.artifact(
+  const { missing, text } = await ctx.gitlab.artifact(
     job.id,
     ctx.settings.deployResultArtifact,
     ctx.settings.maxArtifactBytes,
@@ -580,6 +582,22 @@ export async function readDeployStep(
       kind: 'published',
       commit: pipeline.sha,
       deploy: deployOf(file, pipeline.sha),
+    };
+  }
+  if (
+    job.status === 'success' &&
+    missing &&
+    ctx.settings.acceptDeployWithoutResult
+  ) {
+    return {
+      kind: 'published',
+      commit: pipeline.sha,
+      deploy: {
+        commit: pipeline.sha,
+        result: 'passed',
+        code: 'no_detail',
+        pieces: [],
+      },
     };
   }
   if (job.status === 'failed' && file !== undefined && file.code !== 'ok') {

@@ -17,6 +17,7 @@ describe('readAppPublicationConfig', () => {
       projectPathPrefix: 'example-org',
       deployJobName: 'deploy',
       deployResultArtifact: 'smoke-result.json',
+      acceptDeployWithoutResult: false,
       contractJobName: 'contract',
       contractResultArtifact: 'contract-result.json',
       conflictMarkersJobName: 'conflict-markers',
@@ -79,6 +80,10 @@ describe('readAppPublicationConfig', () => {
         maxWaitSeconds: 10,
         pollIntervalSeconds: 10,
       },
+    ],
+    [
+      'acceptDeployWithoutResult that is not a boolean',
+      { projectPathPrefix: 'example-org', acceptDeployWithoutResult: 'yes' },
     ],
     ['an unknown key', { projectPathPrefix: 'example-org', unknownKey: true }],
     [

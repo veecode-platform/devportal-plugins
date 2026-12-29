@@ -172,7 +172,7 @@ initiator-maintainer action. The reasons are in [DECISIONS.md](DECISIONS.md) (PD
   the name of the setting.
 - **The deploy job leaves a result file.** A deploy counts as published only when the deploy job succeeds and leaves a valid
   result file. A job that succeeds without one gives the state `failed` and a next step that says publication cannot be
-  confirmed.
+  confirmed, unless `appPublication.acceptDeployWithoutResult` is `true`.
 
 ### The deploy result file
 
@@ -219,6 +219,19 @@ The job named in `appPublication.deployJobName` (`deploy` by default) writes the
 - A check's `target` is `service`, and its `path` is `/ready` or `/health`. `status` is `null` when nothing answered.
 - `chart` is optional: `null`, or the `version` and the `sha256` `digest` of the chart. A piece may name its `release`. A file
   with any other key is not used.
+
+A pipeline that writes no result file can set:
+
+```yaml
+appPublication:
+  acceptDeployWithoutResult: true # false by default
+```
+
+A deploy job that succeeds and leaves no file then counts as published. Its `deploy` has the result `passed` and the code
+`no_detail`, and the next step says that the smoke check was not verified. It counts for an app without a piece too:
+`get-app-status` then gives the state of the last deploy, not `no_pieces`.
+`get-app-status` lists no environment for it, because only the file names one. GitLab answers for an expired artifact as it
+does for a missing one, so both read as no file. A file that is there but is not valid never counts as published.
 
 ## Configuration
 

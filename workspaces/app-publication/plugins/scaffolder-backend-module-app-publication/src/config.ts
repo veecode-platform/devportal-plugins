@@ -45,6 +45,7 @@ const settingsSchema = z
         'may contain only letters, digits and . _ : / -',
       )
       .default(DEFAULT_DEPLOY_ARTIFACT),
+    acceptDeployWithoutResult: z.boolean().default(false),
     contractJobName: z
       .string()
       .regex(

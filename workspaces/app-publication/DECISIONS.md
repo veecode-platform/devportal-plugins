@@ -47,6 +47,11 @@ Schema 1 is not mapped.
 **Consequences:** An app created before schema 2 shows "no detail" after a failed deploy until its pipeline writes
 schema 2.
 
+**Amended 2026-12-29:** a pipeline may write no result file at all. With `appPublication.acceptDeployWithoutResult`, which
+is off by default, a deploy job that succeeded and left no file counts as published, with the code `no_detail`. The next
+step says that the smoke check was not verified, because nothing read says that the app answers. A file that is there and
+is not valid is still "no detail" and not published.
+
 ## PDR-004: A failed install keeps its release; there is no Helm rollback
 
 **Status:** Accepted
