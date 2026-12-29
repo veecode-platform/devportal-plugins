@@ -111,9 +111,9 @@ export function problemPatterns(
       word => `(?i)${word}`,
     ),
     ...['traceback', 'failure', 'context canceled'].map(word => `(?i)${word}`),
-    '"level":[56]0',
-    '["\\[](?:crit|emerg|alert)["\\]]',
-    '[".]status(?:_?[Cc]ode)?":[45][0-9][0-9]',
+    '(?:level|severity)": *(?:[5-9]|[1-9][0-9])[0-9]',
+    '(?i)(?:: *"|\\[|level="?)(?:err|crit|emerg|alert)(?:["\\],\\s]|$)',
+    '[".]status(?:_?[Cc]ode)?": *"?[45][0-9][0-9]',
     '" [45][0-9][0-9] [0-9-]+',
     '^\\s+at ',
     '^\\s+\\.\\.\\. [0-9]+ ',
@@ -557,15 +557,20 @@ async function askedOnes(told: Told[]): Promise<Failure[]> {
       (lists.get(key) ?? []).slice(-MAX_COMPARED).reverse().filter(isElsewhere);
     const traced = latest(byTrace, traceId);
     const near = latest(byAnswer, answer).filter(
-      failure =>
-        time - lastOf(failure) <= SAME_REQUEST_MS &&
-        !(traceId && failure.told.some(line => line.event.traceId)),
+      failure => !(traceId && failure.told.some(line => line.event.traceId)),
     );
-    const alike = [...traced, ...near];
+    // A browser may give one trace id to many requests.
+    const alike = [...traced, ...near].filter(
+      other =>
+        time - lastOf(other) <= SAME_REQUEST_MS &&
+        other.request!.status >= 500 === status >= 500,
+    );
     let failure =
       alike.find(other => other.request?.path === path) ??
       alike.find(other => isSamePath(path, other.request!.path)) ??
-      (traced.length === 1 ? traced[0] : undefined);
+      (traced.length === 1 && alike.includes(traced[0])
+        ? traced[0]
+        : undefined);
     if (failure) {
       failure.told.push(one);
     } else {
@@ -610,21 +615,25 @@ function requestOf(error: LogEvent, all: LogEvent[]): LogEvent | undefined {
   const isAfter = ({ time }: LogEvent) => time >= error.time;
   const isOne = (some: LogEvent[]) =>
     new Set(some.map(({ request }) => questionOf(request!))).size === 1;
-  const near = [NEXT_TO_MS, SAME_FAILURE_MS]
+  const near = [NEXT_TO_MS, SAME_FAILURE_MS, SAME_REQUEST_MS]
     .map(reach =>
       requests.filter(({ time }) => Math.abs(time - error.time) <= reach),
     )
     .find(some => some.length > 0);
-  if (near && !isOne(near)) {
+  if (!isOne(near ?? requests)) {
     return undefined;
   }
-  const nearest = near ?? requests;
-  const found = nearest.find(isAfter) ?? nearest[nearest.length - 1];
-  // Time chose it among others. When it was refused with the status of the
-  // error, which another service may have given, that is not enough.
+  // With none near, one that had ended says nothing of the error.
+  const found = near
+    ? near.find(isAfter) ?? near[near.length - 1]
+    : requests.find(isAfter);
+  // Time chose it among others. One that did not fail is then taken only from
+  // the same moment, and never with the status of the error, which another
+  // service may have given.
   return found &&
     found.request!.status < 500 &&
-    found.request!.status === error.errorStatus &&
+    (found.request!.status === error.errorStatus ||
+      Math.abs(found.time - error.time) > SAME_FAILURE_MS) &&
     !isOne(requests)
     ? undefined
     : found;
@@ -794,6 +803,7 @@ function kindOf({ told, request }: Failure): ProblemKind {
   }
   if (
     request &&
+    request.status >= 400 &&
     request.status < 500 &&
     told.some(({ event }) => event.errorStatus === request.status)
   ) {

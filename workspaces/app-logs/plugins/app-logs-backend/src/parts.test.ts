@@ -4,13 +4,14 @@ import { coverageOf, type Runs } from './coverage';
 import { eventsOf, shortText } from './events';
 import {
   accessLine,
+  fromLoki,
   lineAt,
   NODE_STACK,
   NOW,
   PROXY,
   settingsWith,
 } from './fixtures';
-import { sortEvents } from './problems';
+import { problemPatterns, sortEvents } from './problems';
 import { createRedactor, nothingFound } from './redact';
 import { type ContainerRules, statusOf } from './state';
 import { offPeriods, windowOf } from './window';
@@ -1113,6 +1114,8 @@ describe('the health checks that are left out by default', () => {
       ...rest,
       msg: 'request completed',
     });
+  /** What a visitor types to look like a health check that passed. */
+  const PASSED = '"req":{"url":"/health"},"res":{"statusCode":200';
 
   it.each([
     ['one that passed', pino('/ready', 200), true],
@@ -1164,6 +1167,28 @@ describe('the health checks that are left out by default', () => {
       ),
       false,
     ],
+    [
+      'one with nested fields before the request and the ones of a tracing agent after it',
+      pino('/ready', 200)
+        .replace(
+          '"req"',
+          '"service":{"name":"shop {a}","at":{"zone":["a",{"b":1}]}},"req"',
+        )
+        .replace('"res"', '"trace_id":"a1","trace_flags":"01","res"'),
+      true,
+    ],
+    ...[
+      `2026-03-04T17:00:00.000Z ERROR 1 --- [nio-8080-exec-1] c.e.s.Orders : unknown coupon ${PASSED}`,
+      `Error: unknown coupon ${PASSED}`,
+      `{ code: 'Error: unknown coupon', coupon: '${PASSED}' }`,
+      `{"level":50,"msg":${JSON.stringify(`unknown coupon ${PASSED}`)}}`,
+      `{"level":50,"body":{${PASSED}}},"msg":"unknown coupon"}`,
+      `{"level":50,"body":{"note":"}","a":{${PASSED}}}},"msg":"unknown coupon"}`,
+    ].map((line): [string, string, boolean] => [
+      `no error that quotes one of pino-http: ${line}`,
+      line,
+      false,
+    ]),
   ])('know %s', (_case, line, expected) => {
     expect(passed(line)).toBe(expected);
   });
@@ -1215,6 +1240,13 @@ describe('a hostile line', () => {
     ['many line separators', '\u2028'],
     ['many tabs', '\t'],
     ['digits', '1'],
+    ['many objects', '{"a":'],
+    ['many empty objects', '"a":{},'],
+    ['many requests of pino-http', '"req":{"url":"/health"},'],
+    ['the same with a brace in a text', '"req":{"url":"/health","a":"{"},'],
+    ['many requests inside one', '"req":{"url":"/health"{}'],
+    ['many fields after a request', '"req":{"url":"/health"},"a":1,"b":"",'],
+    ['many levels of JSON', '"level": '],
   ];
   /** Where a stranger can put it, and what may stand before it. */
   const linesWith = (text: string) => [
@@ -1275,8 +1307,10 @@ describe('a hostile line', () => {
     } finally {
       spy.mockRestore();
     }
+    // Loki runs these, over the same lines.
+    const inLoki = [...settings.healthChecks, ...problemPatterns(settings)];
     const used = new Map(
-      [...ran].map(({ source, flags }) => [
+      [...ran, ...inLoki.map(fromLoki)].map(({ source, flags }) => [
         source,
         new RegExp(source, `${flags.replace(/[gy]/g, '')}g`),
       ]),
@@ -1286,7 +1320,10 @@ describe('a hostile line', () => {
     for (const [source, expression] of used) {
       for (const [name, part] of PARTS) {
         const text = `${part.repeat(size / part.length)}x`;
-        const took = await millisecondsOf(() => text.replace(expression, ''));
+        const took = await millisecondsOf(() =>
+          // A line of JSON starts with a brace.
+          [text, `{${text}`].forEach(line => line.replace(expression, '')),
+        );
         if (took > 1_000) {
           slow.push(`${source} on ${name}: ${took} ms`);
         }

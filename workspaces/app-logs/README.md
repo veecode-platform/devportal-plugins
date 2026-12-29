@@ -234,6 +234,9 @@ These limits are part of the design:
   status, may get the route of a request that failed in the same 300 ms, although it belongs to one that was refused.
   When a person leaves within about 30 ms of another request that ends with a 502, the login proxy does not say which of the
   two was left, and the failure may be the one that is not shown.
+- **One trace id for many requests.** A browser may give it. Two requests that fail within 3 seconds, in the logs of two
+  pieces, then count as one, with the route of the first. An error gets the route of the request of its trace that ends
+  next to it, up to 3 seconds away, even when its own ends later.
 - **An error far from the end of its request.** An error that names its request and holds the status of another service can
   be taken for an identical refusal next to it, when its own request fails more than 3 seconds later, or is answered more
   than 30 ms away.

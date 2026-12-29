@@ -194,7 +194,9 @@ function comesFrom(
     return false;
   }
   const raw = recorded.slice('url:'.length);
-  if (HIDDEN_PATH_PATTERN.test(raw.split('?', 1)[0]) || raw.includes('#')) {
+  // An address drops its tabs and line breaks when it is parsed, so one of them
+  // could hide an encoded dot from the test.
+  if (HIDDEN_PATH_PATTERN.test(raw.split('?', 1)[0]) || /[#\t\r\n]/.test(raw)) {
     return false;
   }
   let actual: URL;

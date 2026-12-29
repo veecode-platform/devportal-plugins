@@ -22,9 +22,9 @@ is the only barrier on this path.
 
 **Decision:** The caller must be a signed-in user who owns the entity of the app, or hold `app-logs.read.all`. The check
 runs before any request to Loki or Kubernetes. The entity must come from the location that the configuration gives for its
-name. Both addresses are parsed before they are compared, and an encoded dot or slash is refused. The plugin registers no
-action with a location that is the same address for two names. A refusal names the apps that the person owns, because a
-wrong name is more common than a wrong person.
+name. Both addresses are parsed before they are compared. An encoded dot or slash is refused, and so is a tab or a line
+break, which the parser drops. The plugin registers no action with a location that is the same address for two names. A
+refusal names the apps that the person owns, because a wrong name is more common than a wrong person.
 
 An app is of one kind, `System` or `Component`, which `entityKind` sets. The owner, the location and the list of the
 person's own apps are read from that kind alone. A name that could mean two entities would leave the choice to the model.
@@ -47,13 +47,18 @@ without a session and telemetry agents. A person who cannot read logs has no way
 health checks that passed and visitors without sign-in are counted and left out. `everything` brings them back, so the
 owner can check what was left out.
 
-The lines of one failure count once. The trace id joins them. A browser may give one trace id to many requests, so an
-error goes to the request of its trace that ends next to it, and to none when two different ones do. Without a trace id,
-an error is tied to a failed request only when both stand within 300 ms and another pairing would give the same answer.
-That never happens to an error whose line names another method or path, nor to a request that already has an error of its
-own. Otherwise the error stands alone, because a wrong route sends the person to the wrong code. Its route is then the one
-that its own line names, with no status, or none. The same holds for an error that is logged early in a slow request: the
-duration of the request does not tie them, because it gives the error to the wrong one when two things fail at once.
+The lines of one failure count once. The trace id joins them, but a browser may give one trace id to many requests. So the
+lines of two pieces are one request only when they come within 3 seconds and both failed, or both were refused. An error
+goes to the request of its trace that ends next to it, up to 3 seconds away, and to none when two different ones do. With
+none so near, it goes to the only request of its trace, if that one ends later: one that had ended says nothing of the
+error. When the trace holds others, a request that did not fail counts only within 300 ms.
+
+Without a trace id, an error is tied to a failed request only when both stand within 300 ms and another pairing would give
+the same answer. That never happens to an error whose line names another method or path, nor to a request that already has
+an error of its own. Otherwise the error stands alone, because a wrong route sends the person to the wrong code. Its route
+is then the one that its own line names, with no status, or none. The same holds for an error that is logged early in a
+slow request: the duration of the request does not tie them, because it gives the error to the wrong one when two things
+fail at once.
 
 An error may hold the status that another service answered. Status and time together prove nothing: a visitor who asks for
 a page that does not exist would turn a real failure into a `refused_request`, which the person is told to ignore. The error
@@ -135,8 +140,10 @@ The audit event says who read which app and whether as its owner. It carries no 
 refusal, because many portals write it in a log that more people read.
 
 A health check that passed is not read at all, so its expression begins with how the server starts the line. By its end
-alone, a coupon code typed as that end would hide the error that quotes it. The access line of a web server is known by its
-start too, for the same reason: an address, or the name of a host that is no level and no date.
+alone, a coupon code typed as that end would hide the error that quotes it. In a line of pino-http, only the request of the
+line itself counts: one inside a text or another field, such as a body that the app logs, may be a visitor's. The access
+line of a web server is known by its start too, for the same reason: an address, or the name of a host that is no level and
+no date.
 
 In a container of `proxyContainers`, a line in no format of oauth2-proxy is a visitor's text. No rule judges it, and it
 never joins a line of the proxy. After a line in which oauth2-proxy writes a parameter as it came, the lines of the same

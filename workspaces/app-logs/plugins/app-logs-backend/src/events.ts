@@ -329,10 +329,10 @@ function isOfProxy(text: string): boolean {
 }
 
 function mayBeFailure(text: string): boolean {
-  const caller = text.match(PROXY_ACCESS)?.[1];
-  return (
-    (caller !== undefined && !NOBODY.test(caller)) || PROXY_FAILURE.test(text)
-  );
+  const access = text.match(PROXY_ACCESS);
+  return access
+    ? !NOBODY.test(access[1]) || Number(access[5]) >= 500
+    : PROXY_FAILURE.test(text);
 }
 
 function partOf(text: string): Group['part'] {

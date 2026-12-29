@@ -72,6 +72,8 @@ export interface Facts {
   linesFound: number;
   /** Neither a line nor a health check of the period was read. */
   noLines: boolean;
+  /** The health checks of the period could not be counted. */
+  healthChecksUnknown: boolean;
   /** No line that was read is of a person who used the app. */
   noRequests: boolean;
   /** A login proxy refused an attempt to save, because nobody was signed in. */
@@ -204,7 +206,11 @@ export function nextStepOf(facts: Facts): string {
       );
     } else if (facts.noLines) {
       said.push(
-        'No line of the app was read in this period, not even of a health check, so the portal cannot say what happened in it. Say that, without guessing.',
+        `No line of the app was read in this period, ${
+          facts.healthChecksUnknown
+            ? 'and its health checks could not be counted'
+            : 'not even of a health check'
+        }, so the portal cannot say what happened in it. Say that, without guessing.`,
       );
     } else if (
       !failed &&

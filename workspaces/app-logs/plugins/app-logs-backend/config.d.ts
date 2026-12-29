@@ -160,6 +160,8 @@ export interface Config {
      * of the app that matches is not read either. Default: the lines of
      * pino-http and oauth2-proxy for healthPaths, with status 2xx. For nginx,
      * for example: '^[0-9a-f.:]+ - [^"]*"GET /healthz HTTP/[0-9.]+" 2[0-9][0-9] '.
+     * With [], none is counted, and the answer cannot tell whether logs are
+     * missing.
      * @visibility backend
      */
     healthChecks?: unknown;

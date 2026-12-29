@@ -316,6 +316,51 @@ describe('AppLogsReader', () => {
     expect(nextStep).toMatch(/cannot tell whether logs are missing/);
   });
 
+  it('claims nothing of the health checks when they could not be counted', async () => {
+    const options = {
+      settings: { schedule: SCHEDULE },
+      loki: (query: string) =>
+        query.startsWith('sum by')
+          ? new Response('no', { status: 500 })
+          : undefined,
+    };
+    const weekend = { since: '2026-03-01T14:00', until: '2026-03-01T16:00' };
+
+    const { nextStep } = await portalWith(options).read(weekend);
+    const everything = await portalWith(options).read({
+      ...weekend,
+      everything: true,
+    });
+
+    expect(nextStep).toMatch(/No line of the app was read in this period/);
+    expect(nextStep).toMatch(/its health checks could not be counted/);
+    expect(nextStep).toMatch(/cannot tell whether logs are missing/);
+    expect(nextStep).not.toMatch(OUTSIDE);
+    expect(nextStep).not.toMatch(/not even of a health check/);
+    // Here the lines that were read hold the health checks too.
+    expect(everything.nextStep).toMatch(/not even of a health check/);
+  });
+
+  it('claims nothing of the health checks in a period too short to count them', async () => {
+    const { nextStep } = await portalWith({}).read({
+      since: '2026-03-04T17:58',
+      until: '2026-03-04T17:59',
+    });
+
+    expect(nextStep).toMatch(/its health checks could not be counted/);
+  });
+
+  it('asks Loki for no count when the configuration names no health check', async () => {
+    const portal = portalWith({ settings: { healthChecks: [] } });
+
+    const { nextStep } = await portal.read();
+
+    expect(portal.queries.map(query => query.get('query'))).toEqual([
+      expect.stringMatching(/^\{namespace="shop"\} \| line_format /),
+    ]);
+    expect(nextStep).toMatch(/cannot tell whether logs are missing/);
+  });
+
   it('says that there is no line, and claims nothing more', async () => {
     const { nextStep } = await portalWith({
       healthChecks: () => 0,
@@ -1119,6 +1164,30 @@ describe('AppLogsReader', () => {
     expect(next.nextStep).toMatch(/a failure of that moment may be missing/);
     expect(next.nextStep).not.toMatch(/too many lines/);
   });
+
+  it.each([
+    ['the sign-in itself', '/oauth2/callback', 500, true],
+    ['a health check', '/healthz', 503, true],
+    ['a page', '/prices', 500, true],
+    ['a page that does not exist', '/prices', 404, false],
+  ])(
+    'says whether a failure may be missing when %s ended next to that text for somebody who had not signed in',
+    async (_case, path, status, missing) => {
+      const { problemsIncomplete, nextStep } = await portalWith({
+        lines: [
+          lineAt(
+            0,
+            '[2026/03/04 17:00:00] [director.go:85] Invalid redirect provided in rd querystring parameter: x',
+            PROXY,
+          ),
+          lineAt(0.003, accessLine({ path, status, user: '-' }), PROXY),
+        ],
+      }).read();
+
+      expect(problemsIncomplete).toBe(missing);
+      expect(/a failure of that moment may/.test(nextStep)).toBe(missing);
+    },
+  );
 
   it('says that there are more kinds of problem than the list holds', async () => {
     const names = 'abcdefghijkl'.split('');

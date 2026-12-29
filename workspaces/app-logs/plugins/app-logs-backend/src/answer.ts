@@ -329,6 +329,9 @@ async function assemble(options: {
     input.search === undefined &&
     events.length === 0 &&
     !healthChecks;
+  // With everything, the lines that were read hold the health checks too.
+  const healthChecksUnknown =
+    logs?.healthChecks === undefined && !input.everything;
   const past = now - window.to > PAST_MS;
   // A visitor's text in the log of a proxy may hide a real line next to it.
   const doubtful = events.some(event => event.doubtful);
@@ -424,6 +427,7 @@ async function assemble(options: {
       ),
       offWholeWindow:
         noLines &&
+        !healthChecksUnknown &&
         (past || stateNow === 'off') &&
         off.length === 1 &&
         off[0].from <= window.from &&
@@ -431,6 +435,7 @@ async function assemble(options: {
       searched: input.search !== undefined,
       linesFound: events.length,
       noLines,
+      healthChecksUnknown,
       noRequests:
         requests.total === 0 &&
         sorted.refusedWrites.length === 0 &&

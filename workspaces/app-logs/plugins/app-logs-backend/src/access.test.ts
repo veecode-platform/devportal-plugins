@@ -188,6 +188,10 @@ describe('requireReadableApp', () => {
       'url:https://a@gitlab.example.com/example-org/apps/shop/-/blob/a.yaml',
     ],
     ['a file', 'file:/example-org/apps/shop/-/a.yaml'],
+    ...['\t', '\r', '\n'].map(cut => [
+      `an encoded path that ${JSON.stringify(cut)} cuts in two`,
+      `${ROOT}/shop/-/blob/main/%2${cut}e%2${cut}e%2${cut}fdraft/a.yaml`,
+    ]),
   ])('refuses an app that comes from %s', async (_case, location) => {
     const system = owned('shop');
     system.metadata.annotations = { [LOCATION]: location };

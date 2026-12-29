@@ -193,18 +193,24 @@ export class LokiClient {
     );
   }
 
-  /** Lines per container in each step that match one of `any`. */
+  /**
+   * Lines per container in each step that match one of `any`. Undefined when
+   * the period holds no whole step, so that nothing was counted.
+   */
   async counts(
     app: string,
     period: Period,
     stepSeconds: number,
     any: string[],
-  ): Promise<CountSeries[]> {
+  ): Promise<CountSeries[] | undefined> {
     const step = stepSeconds * 1000;
     const first = (Math.floor(period.from / step) + 1) * step;
     const last = Math.floor(period.to / step) * step;
-    if (last < first) {
+    if (any.length === 0) {
       return [];
+    }
+    if (last < first) {
+      return undefined;
     }
     const { pieceLabel, containerLabel } = this.settings.app;
     const body = await this.read({

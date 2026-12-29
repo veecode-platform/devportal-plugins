@@ -695,6 +695,109 @@ describe('what counts as a problem', () => {
     ]);
   });
 
+  describe('when a browser gives one trace id to many requests', () => {
+    const trace = { trace_id: 'a' };
+    const ended = (seconds: number, name: string, statusCode: number) =>
+      lineAt(
+        seconds,
+        pinoLine(30, 'request completed', {
+          req: { method: 'GET', url: `/api/${name}` },
+          res: { statusCode },
+          ...trace,
+        }),
+      );
+    const inFront = (line: LogLine) => ({
+      ...line,
+      resource: 'shop-front',
+      pod: 'shop-front-1',
+    });
+    const told = ({ problems }: Awaited<ReturnType<typeof sorted>>) =>
+      problems.map(({ kind, route, status }) => [kind, route, status]);
+
+    it.each([
+      ['much later', 600, 500],
+      ['a moment later, in another way', 1, 400],
+    ])(
+      'counts apart two requests of two pieces that fail %s',
+      async (_case, seconds, status) => {
+        const result = await sorted([
+          ended(0, 'orders', status),
+          inFront(ended(seconds, 'payments', 500)),
+        ]);
+
+        expect(told(result)).toHaveLength(2);
+        expect(told(result)).toContainEqual([
+          'app_error',
+          'GET /api/payments',
+          500,
+        ]);
+        expect(told(result)).toContainEqual([
+          status === 500 ? 'app_error' : 'refused_request',
+          'GET /api/orders',
+          status,
+        ]);
+      },
+    );
+
+    it('joins the request of one piece to none of two that failed in another', async () => {
+      const result = await sorted([
+        ended(0, 'orders', 400),
+        ended(1, 'stock', 500),
+        inFront(ended(2, 'payments', 500)),
+      ]);
+
+      expect(told(result)).toHaveLength(3);
+    });
+
+    it.each([
+      ['one that ended long before it', [ended(-300, 'home', 200)]],
+      [
+        'two that ended long before it',
+        [ended(-301, 'home', 500), ended(-300, 'menu', 500)],
+      ],
+      [
+        'two that failed soon after it',
+        [ended(1, 'home', 500), ended(2, 'menu', 500)],
+      ],
+      [
+        'one that was answered soon after it, and another',
+        [ended(-300, 'home', 200), ended(0.5, 'news', 200)],
+      ],
+    ])(
+      'gives no route to an error whose trace holds only %s',
+      async (_case, requests) => {
+        const { problems } = await sorted(
+          [...requests, thrown(0, 'stock', trace)].sort(
+            (a, b) => a.time - b.time,
+          ),
+        );
+
+        const error = problems.find(({ text }) => text.includes('cannot read'));
+        expect(error).toMatchObject({ kind: 'app_error', count: 1 });
+        expect(error).not.toHaveProperty('route');
+        expect(error).not.toHaveProperty('status');
+      },
+    );
+
+    it.each([
+      ['ends much later', 20, 201],
+      ['ended a moment before', -1, 504],
+    ])(
+      'still ties an error to the only request of its trace, which %s',
+      async (_case, seconds, status) => {
+        const { problems } = await sorted(
+          [thrown(0, 'stock', trace), ended(seconds, 'orders', status)].sort(
+            (a, b) => a.time - b.time,
+          ),
+        );
+
+        expect(problems).toMatchObject([
+          { kind: 'app_error', count: 1, route: 'GET /api/orders', status },
+        ]);
+      },
+    );
+  });
+
   it('gives an error of a trace in doubt to no request of another trace', async () => {
     const answered = (seconds: number, name: string) =>
       lineAt(
@@ -1301,6 +1404,17 @@ describe('what counts as a problem', () => {
     ]);
   });
 
+  it('calls no error a refusal when its request was answered, whatever status it holds', async () => {
+    const { problems } = await sorted([
+      partner(0, 200, 'the partner sent no order', { trace_id: 'a' }),
+      answered(0.01, 'POST', '/api/orders', 200, { trace_id: 'a' }),
+    ]);
+
+    expect(problems).toMatchObject([
+      { kind: 'app_error', status: 200, route: 'POST /api/orders' },
+    ]);
+  });
+
   it('shows both of two jobs that fail with the same error', async () => {
     const job = (seconds: number, said: string, line: number) =>
       lineAt(
@@ -1638,6 +1752,32 @@ describe('what counts as a problem', () => {
       expect(patterns.some(pattern => pattern.test(line))).toBe(true);
     }
   });
+
+  it.each([
+    '{"level":"err","msg":"cannot save"}',
+    '{"level":"CRIT","msg":"cannot save"}',
+    '{"level": 50, "msg": "cannot save"}',
+    '{"level":55,"msg":"cannot save"}',
+    '{"level":100,"msg":"cannot save"}',
+    '{"log.level":50,"msg":"cannot save"}',
+    '{"severity": "alert", "msg": "cannot save"}',
+    '{"req":{"method":"GET","url":"/a"},"status":"500"}',
+    '{"request": {"method": "GET", "url": "/a"}, "status": 500}',
+    'level=err msg="cannot save"',
+    'ts=1 level=crit msg="cannot save"',
+    'level=emerg',
+    'level="alert" msg="cannot save"',
+    'level=err,msg=cannot save',
+  ])(
+    'looks in a long period for each line that is a problem: %s',
+    async line => {
+      const patterns = problemPatterns(settings).map(fromLoki);
+      const { problems } = await sorted([lineAt(0, line)]);
+
+      expect(problems).toHaveLength(1);
+      expect(patterns.some(pattern => pattern.test(line))).toBe(true);
+    },
+  );
 
   it('reads a JSON line that was cut in the middle of its stack', async () => {
     const whole = pinoLine(50, 'x', {
