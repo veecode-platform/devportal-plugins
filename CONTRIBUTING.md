@@ -187,7 +187,7 @@ link it rather than copying it into this repository.
 
 ## Pull requests
 
-Keep pull requests small: one plugin and one subject. Changes to the 3.x line go to
+Keep each pull request to one plugin, with one commit per subject. Changes to the 3.x line go to
 `release-3.x`, and the same change is then ported to the v4 line. A changed default or a
 removed configuration key is a breaking change, and its changeset tells adopters what to set.
 Changesets are for versioning intent only, as defined by ADR-0011; they are not a
