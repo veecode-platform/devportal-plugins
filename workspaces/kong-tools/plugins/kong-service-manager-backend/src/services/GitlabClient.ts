@@ -5,6 +5,10 @@ import { BackstageCredentials, RootConfigService } from '@backstage/backend-plug
 import { ConflictError, InputError, NotFoundError } from '@backstage/errors';
 import { ScmIntegrations } from '@backstage/integration';
 import { CatalogService } from '@backstage/plugin-catalog-node';
+import {
+  KONG_SERVICE_INSTANCE_ANNOTATION,
+  KONG_SERVICE_NAME_ANNOTATION,
+} from '@veecode-platform/backstage-plugin-kong-service-manager-common';
 import { FileEdit } from './adapters/types';
 
 /** Well-known Backstage annotation carrying the owning repo's `group/project` slug. */
@@ -72,6 +76,38 @@ export class GitlabClient {
     private readonly catalog: CatalogService,
     private readonly fetchImpl: Fetch,
   ) {}
+
+  /**
+   * Refuses an entity whose annotations do not name the Kong service, and the
+   * instance when it lists any: its repository is not the one that owns the
+   * service's plugins.
+   */
+  async assertEntityDeclaresKongService(
+    entityRef: string,
+    target: { instance: string; serviceName: string },
+    credentials: BackstageCredentials,
+  ): Promise<void> {
+    const entity = await this.catalog.getEntityByRef(entityRef, { credentials });
+    if (!entity) {
+      throw new NotFoundError(`Entity ${entityRef} not found`);
+    }
+
+    const annotations = entity.metadata.annotations ?? {};
+    if (annotations[KONG_SERVICE_NAME_ANNOTATION] !== target.serviceName) {
+      throw new InputError(
+        `The ${KONG_SERVICE_NAME_ANNOTATION} annotation of entity ${entityRef} does not name the Kong service '${target.serviceName}'`,
+      );
+    }
+    const instances = (annotations[KONG_SERVICE_INSTANCE_ANNOTATION] ?? '')
+      .split(',')
+      .map(instance => instance.trim())
+      .filter(Boolean);
+    if (instances.length > 0 && !instances.includes(target.instance)) {
+      throw new InputError(
+        `The ${KONG_SERVICE_INSTANCE_ANNOTATION} annotation of entity ${entityRef} does not list the Kong instance '${target.instance}'`,
+      );
+    }
+  }
 
   /** Resolves the owning repo (host, slug, numeric id, default branch) from the entity's GitLab annotations. */
   async resolveRepo(entityRef: string, credentials: BackstageCredentials): Promise<ResolvedRepo> {

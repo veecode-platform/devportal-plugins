@@ -31,7 +31,7 @@ import {
   kongInstancesReadPermission,
   kongPluginPromotePermission,
 } from '@veecode-platform/backstage-plugin-kong-service-manager-common';
-import { KongServiceManagerService } from './services/KongServiceManagerService';
+import { KongApiError, KongServiceManagerService } from './services/KongServiceManagerService';
 import { adapterRegistry, getAdapter } from './services/adapters';
 import type { FileEdit, KongPluginAdapter, NormalizedConfig } from './services/adapters/types';
 import { renderCheck, type EquivalenceResult } from './services/renderCheck';
@@ -203,6 +203,29 @@ export async function createRouter({
       const link = active.mr_ref ? ` (${active.mr_ref})` : '';
       throw new ConflictError(
         `Route plugin '${plugin.name}' on route '${routeId}' has an open promotion${link} — edits are frozen until it merges, fails, or is discarded.`,
+      );
+    }
+  }
+
+  /**
+   * Ties a promotion request to its entity: the entity declares the Kong
+   * service, and the route belongs to that service. Runs before a record is
+   * written, because a refusal after that would leave an active draft.
+   */
+  async function assertEntityOwnsRoute(
+    req: express.Request,
+    client: GitlabClient,
+    entityRef: string,
+    { instance, serviceName, routeId }: { instance: string; serviceName: string; routeId: string },
+  ): Promise<void> {
+    const credentials = await httpAuth.credentials(req, { allow: ['user'] });
+    await client.assertEntityDeclaresKongService(entityRef, { instance, serviceName }, credentials);
+    try {
+      await kongService.getRouteById(instance, serviceName, routeId);
+    } catch (err) {
+      if (!(err instanceof KongApiError && err.kongStatus === 404)) throw err;
+      throw new NotFoundError(
+        `Kong service '${serviceName}' has no route '${routeId}' on instance '${instance}'`,
       );
     }
   }
@@ -928,6 +951,7 @@ export async function createRouter({
 
       const { instance, serviceName, routeId, pluginId } = params.data;
       const { entityRef, config: editedConfigInput } = body.data;
+      await assertEntityOwnsRoute(req, gitlabClient, entityRef, params.data);
 
       const { plugin, adapter, ownership } = await resolvePromotableRoutePlugin(instance, routeId, pluginId);
       const mode = resolvePromotionMode(ownership, editedConfigInput, plugin.name, routeId, plugin.tags ?? []);
@@ -1177,6 +1201,7 @@ export async function createRouter({
 
       const { instance, routeId, pluginId } = params.data;
       const { entityRef, config: editedConfigInput } = body.data;
+      await assertEntityOwnsRoute(req, gitlabClient, entityRef, params.data);
 
       const { plugin, adapter, ownership } = await resolvePromotableRoutePlugin(instance, routeId, pluginId);
       // Preview stays permissive on the equality check (unlike promote): it
@@ -1297,6 +1322,7 @@ export async function createRouter({
 
       const { instance, routeId, pluginId } = params.data;
       const { entityRef } = body.data;
+      await assertEntityOwnsRoute(req, gitlabClient, entityRef, params.data);
 
       const { plugin, adapter, ownership } = await resolvePromotableRoutePlugin(instance, routeId, pluginId);
       assertDeletableInCode(ownership, plugin.name, routeId, plugin.tags ?? []);
@@ -1352,6 +1378,7 @@ export async function createRouter({
 
       const { instance, serviceName, routeId, pluginId } = params.data;
       const { entityRef } = body.data;
+      await assertEntityOwnsRoute(req, gitlabClient, entityRef, params.data);
 
       const { plugin, adapter, ownership } = await resolvePromotableRoutePlugin(instance, routeId, pluginId);
       assertDeletableInCode(ownership, plugin.name, routeId, plugin.tags ?? []);

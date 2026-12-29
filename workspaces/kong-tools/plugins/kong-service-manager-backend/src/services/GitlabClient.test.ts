@@ -79,6 +79,41 @@ describe('GitlabClient', () => {
     });
   });
 
+  describe('assertEntityDeclaresKongService', () => {
+    const target = { instance: 'production', serviceName: 'orders' };
+    const check = (annotations: Record<string, unknown>, entityRef = 'component:default/box') =>
+      GitlabClient.fromConfig(
+        config,
+        catalogServiceMock({ entities: [entity(annotations)] }),
+      ).assertEntityDeclaresKongService(entityRef, target, creds);
+
+    it.each([
+      ['the service and no instance', { 'kong-manager/service-name': 'orders' }],
+      [
+        'the service and the instance among others',
+        { 'kong-manager/service-name': 'orders', 'kong-manager/instance': 'staging, production' },
+      ],
+    ])('accepts an entity that declares %s', async (_case, annotations) => {
+      await expect(check(annotations)).resolves.toBeUndefined();
+    });
+
+    it.each([
+      ['another service', { 'kong-manager/service-name': 'payments' }, 'kong-manager/service-name'],
+      ['no service', {}, 'kong-manager/service-name'],
+      [
+        'other instances',
+        { 'kong-manager/service-name': 'orders', 'kong-manager/instance': 'staging, dev' },
+        'kong-manager/instance',
+      ],
+    ])('refuses an entity that declares %s and names the annotation', async (_case, annotations, annotation) => {
+      await expect(check(annotations)).rejects.toThrow(annotation);
+    });
+
+    it('throws when the entity does not exist', async () => {
+      await expect(check({}, 'component:default/nope')).rejects.toThrow(/not found/i);
+    });
+  });
+
   describe('materializeChart', () => {
     it('downloads the chart subtree into a temp dir shaped <dir>/chart/...', async () => {
       const catalog = catalogServiceMock({ entities: [] });

@@ -295,6 +295,20 @@ spec:
   owner: team-a
 ```
 
+Promote, edit in code, remove from code and their previews write to the repository
+of the entity that the request names, so they check it first:
+
+- `kong-manager/service-name` names the Kong service in the request.
+- `kong-manager/instance`, when the entity has it, lists the Kong instance. An
+  entity without it covers every configured instance. Set it when two instances
+  have different services with the same name.
+- The route belongs to that service in Kong.
+
+The check trusts the catalog. A user who can register an entity can give it any
+annotation, so restrict who registers entities (`catalog.rules`, the
+`catalog.location.create` permission) as you restrict `kong.plugin.promote`.
+Discarding a promotion names no entity, and needs only `kong.plugin.promote`.
+
 ## API endpoints
 
 All endpoints are served under `/api/kong-service-manager-backend`.

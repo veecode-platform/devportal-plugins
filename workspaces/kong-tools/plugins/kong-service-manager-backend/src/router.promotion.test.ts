@@ -1,11 +1,12 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { InputError } from '@backstage/errors';
 import { mockErrorHandler, mockServices } from '@backstage/backend-test-utils';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import express from 'express';
 import request from 'supertest';
 import { createRouter } from './router';
-import type { KongServiceManagerService } from './services/KongServiceManagerService';
+import { KongApiError, type KongServiceManagerService } from './services/KongServiceManagerService';
 import type { GitlabClient } from './services/GitlabClient';
 import type { PromotionRecordRow, PromotionStore } from './services/promotionStore';
 import { ActivePromotionExistsError } from './services/promotionStore';
@@ -77,6 +78,7 @@ function draftRow(overrides: Partial<PromotionRecordRow> = {}): PromotionRecordR
 function kongServiceMock(): jest.Mocked<KongServiceManagerService> {
   return {
     getRouteAssociatedPlugins: jest.fn(),
+    getRouteById: jest.fn().mockResolvedValue({ id: ROUTE_ID }),
     editRoutePlugin: jest.fn(),
     removeRoutePlugin: jest.fn(),
     // No defaultTags by default — matches an instance with no ownership
@@ -98,6 +100,7 @@ function promotionStoreMock(): jest.Mocked<PromotionStore> {
 
 function gitlabClientMock(): jest.Mocked<GitlabClient> {
   return {
+    assertEntityDeclaresKongService: jest.fn(),
     resolveRepo: jest.fn(),
     resolveRefSha: jest.fn().mockResolvedValue('base-sha-fixed'),
     fileExistsOnRef: jest.fn().mockResolvedValue(true),
@@ -1536,5 +1539,59 @@ describe('delete to code / demote (issue #3)', () => {
     } finally {
       await chart.cleanup();
     }
+  });
+});
+
+describe('the entity of a promotion owns its service and route', () => {
+  const body = { entityRef: 'component:default/other' };
+  const endpoints = [
+    ['promote', PROMOTE_URL, routePlugin],
+    ['promote preview', PREVIEW_URL, routePlugin],
+    ['demote', DEMOTE_URL, { ...routePlugin, tags: ['managed-by-ingress-controller'] }],
+    ['demote preview', DEMOTE_PREVIEW_URL, { ...routePlugin, tags: ['managed-by-ingress-controller'] }],
+  ] as const;
+
+  async function setup(plugin: AssociatedPluginsResponse) {
+    const kongService = kongServiceMock();
+    kongService.getRouteAssociatedPlugins.mockResolvedValue([plugin]);
+    kongService.getInstanceDefaultTags.mockReturnValue(plugin.tags ? ['portal-managed'] : undefined);
+    const promotionStore = promotionStoreMock();
+    const gitlabClient = gitlabClientMock();
+    const app = await buildApp({ kongService, promotionStore, gitlabClient, editInCodeEnabled: true });
+    return { app, kongService, promotionStore, gitlabClient };
+  }
+
+  function expectNothingStarted({ promotionStore, gitlabClient }: Awaited<ReturnType<typeof setup>>) {
+    expect(promotionStore.upsertDraft).not.toHaveBeenCalled();
+    expect(gitlabClient.resolveRepo).not.toHaveBeenCalled();
+  }
+
+  describe.each(endpoints)('%s', (_name, url, plugin) => {
+    it('refuses an entity that does not declare the service, before any record or repository read', async () => {
+      const deps = await setup(plugin);
+      deps.gitlabClient.assertEntityDeclaresKongService.mockRejectedValue(
+        new InputError('no kong-manager/service-name'),
+      );
+      const res = await request(deps.app).post(url).send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain('kong-manager/service-name');
+      expect(deps.gitlabClient.assertEntityDeclaresKongService).toHaveBeenCalledWith(
+        body.entityRef,
+        expect.objectContaining({ instance: 'default', serviceName: 'svc' }),
+        expect.anything(),
+      );
+      expectNothingStarted(deps);
+    });
+
+    it('404s for a route that is not on the service, before any record or repository read', async () => {
+      const deps = await setup(plugin);
+      deps.kongService.getRouteById.mockRejectedValue(new KongApiError('Not found', 404));
+      const res = await request(deps.app).post(url).send(body);
+      expect(res.status).toBe(404);
+      expect(res.body.error.message).toContain(`'${ROUTE_ID}'`);
+      expect(res.body.error.message).toContain(`'svc'`);
+      expect(deps.kongService.getRouteById).toHaveBeenCalledWith('default', 'svc', ROUTE_ID);
+      expectNothingStarted(deps);
+    });
   });
 });
