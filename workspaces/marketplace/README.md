@@ -28,6 +28,19 @@ extensions:
 | `extensions.installation.enabled`               | `true`  | `false` refuses every install, enable, disable and configuration change with HTTP 403. The catalog and the stored configuration stay readable. |
 | `extensions.installation.saveToSingleFile.file` | not set | Path of the YAML file that receives the stored installations, for the program that installs the dynamic plugins when the portal starts.        |
 
+## Warnings of an install
+
+An install stores the first configuration example of each package that has no configuration yet. The
+example can read environment variables, such as `${SONARQUBE_URL}`. The change is stored even when
+the portal process does not have a variable. The screen and the backend log name the missing ones,
+and the answer of the API has them in `warnings.missingEnvironmentVariables`.
+
+When the backend cannot read the stored configuration for this check, the change still counts as
+done, and the backend log says that the check did not run.
+
+The check reads the variables of the running process. A variable that is added to the portal counts
+after the restart.
+
 ## Permissions
 
 The backend checks these permissions when the portal has the permission framework turned on. Without

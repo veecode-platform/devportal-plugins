@@ -257,6 +257,8 @@ const extensionsTranslationFr = createTranslationMessages({
     'install.errors.failedToSave': 'Échec de la sauvegarde',
     'install.errors.invalidYaml':
       'YAML non valide à la ligne {{line}}, colonne {{column}} : {{reason}}',
+    'install.warnings.missingEnvironmentVariables':
+      "{{name}} lit des variables d'environnement que le portail n'a pas : {{names}}.",
     loading: 'Chargement en cours...',
     error: "Une erreur s'est produite",
     retry: 'Réessayer',

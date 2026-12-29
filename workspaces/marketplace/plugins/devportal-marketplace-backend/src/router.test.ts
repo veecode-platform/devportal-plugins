@@ -2,7 +2,10 @@ import type {
   DynamicPluginProvider,
   FrontendDynamicPlugin,
 } from '@backstage/backend-dynamic-feature-service';
-import type { PermissionsService } from '@backstage/backend-plugin-api';
+import type {
+  LoggerService,
+  PermissionsService,
+} from '@backstage/backend-plugin-api';
 import { mockServices, TestDatabases } from '@backstage/backend-test-utils';
 import { InMemoryCatalogClient } from '@backstage/catalog-client/testUtils';
 import {
@@ -133,7 +136,9 @@ const extensionsApi: Pick<
   | 'getPlugins'
 > = {
   getPackageByName: async (_namespace, name) => {
-    const found = catalogPackages.find(pkg => pkg.metadata.name === name);
+    const found = [...catalogPackages, editorPackage].find(
+      pkg => pkg.metadata.name === name,
+    );
     if (!found) {
       throw new Error(`no package ${name} in the test catalog`);
     }
@@ -194,6 +199,7 @@ async function bootPortal(options: {
   storedBeforeBoot: Array<{ package: string; disabled: boolean }>;
   config?: JsonObject;
   permissions?: PermissionsService;
+  logger?: LoggerService;
 }): Promise<express.Express> {
   const config = mockServices.rootConfig({ data: options.config ?? {} });
   const installationDataService = await InstallationDataService.create({
@@ -214,7 +220,7 @@ async function bootPortal(options: {
     permissions: options.permissions ?? mockServices.permissions(),
     installationDataService,
     pluginProvider: loadedPlugins(options.loaded),
-    logger: mockServices.logger.mock(),
+    logger: options.logger ?? mockServices.logger.mock(),
     config,
   });
   return express().use(router);
@@ -828,4 +834,145 @@ describe('the permission to read the installation state', () => {
     const pending = await request(app).get('/pending-changes').expect(200);
     expect(pending.body.failedInstalls).toEqual([BROKEN]);
   });
+});
+
+describe('a configuration that reads environment variables the portal does not have', () => {
+  const readsUrl = (indent: string) => [
+    `${indent}disabled: false`,
+    `${indent}pluginConfig:`,
+    `${indent}  sonarqube:`,
+    `${indent}    baseUrl: \${SONARQUBE_URL}`,
+    '',
+  ];
+  const writes: Array<[string, (app: express.Express) => request.Test]> = [
+    [
+      'POST /plugin/:namespace/:name/configuration',
+      app =>
+        request(app)
+          .post('/plugin/default/example-editor/configuration')
+          .send({
+            configYaml: [`- package: ${EDITOR}`, ...readsUrl('  ')].join('\n'),
+          }),
+    ],
+    [
+      'PATCH /plugin/:namespace/:name/configuration/disable',
+      app =>
+        request(app)
+          .patch('/plugin/default/example-editor/configuration/disable')
+          .send({ disabled: false }),
+    ],
+    [
+      'POST /package/:namespace/:name/configuration',
+      app =>
+        request(app)
+          .post('/package/default/example-editor/configuration')
+          .send({
+            configYaml: [`package: ${EDITOR}`, ...readsUrl('')].join('\n'),
+          }),
+    ],
+    [
+      'PATCH /package/:namespace/:name/configuration/disable',
+      app =>
+        request(app)
+          .patch('/package/default/example-editor/configuration/disable')
+          .send({ disabled: false }),
+    ],
+  ];
+
+  afterEach(() => {
+    delete process.env.SONARQUBE_URL;
+  });
+
+  it.each(writes)(
+    'is stored by %s, and the answer and the log name the variables',
+    async (_route, write) => {
+      const logger = mockServices.logger.mock();
+      const app = await bootPortal({
+        loaded: [],
+        storedBeforeBoot: [],
+        logger,
+      });
+
+      const response = await write(app);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        status: 'OK',
+        warnings: { missingEnvironmentVariables: ['SONARQUBE_URL'] },
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('SONARQUBE_URL'),
+      );
+      const stored = await request(app)
+        .get('/plugin/default/example-editor/configuration')
+        .expect(200);
+      expect(stored.body.configYaml).toContain('baseUrl: ${SONARQUBE_URL}');
+    },
+  );
+
+  it.each(writes)(
+    'gives no warning on %s when the variable is set',
+    async (_route, write) => {
+      process.env.SONARQUBE_URL = 'https://sonar.example.com';
+      const logger = mockServices.logger.mock();
+      const app = await bootPortal({
+        loaded: [],
+        storedBeforeBoot: [],
+        logger,
+      });
+
+      const response = await write(app);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: 'OK' });
+      expect(logger.warn).not.toHaveBeenCalled();
+    },
+  );
+
+  it('gives no warning when the package is disabled', async () => {
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+    const setDisabled = (disabled: boolean) =>
+      request(app)
+        .patch('/package/default/example-editor/configuration/disable')
+        .send({ disabled });
+    await setDisabled(false).expect(200);
+
+    const response = await setDisabled(true);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'OK' });
+    const stored = await request(app)
+      .get('/package/default/example-editor/configuration')
+      .expect(200);
+    expect(stored.body.configYaml).toContain('disabled: true');
+    expect(stored.body.configYaml).toContain('baseUrl: ${SONARQUBE_URL}');
+  });
+
+  it.each(writes)(
+    'is stored by %s, and the answer is OK, when it cannot be read back for the check',
+    async (_route, write) => {
+      const logger = mockServices.logger.mock();
+      const app = await bootPortal({
+        loaded: [],
+        storedBeforeBoot: [],
+        logger,
+      });
+      const read = jest
+        .spyOn(InstallationDataService.prototype, 'getPackageConfig')
+        .mockRejectedValue(new Error('storage unavailable'));
+
+      const response = await write(app);
+
+      read.mockRestore();
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: 'OK' });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/could not be checked.*storage unavailable/),
+      );
+      const stored = await request(app)
+        .get('/package/default/example-editor/configuration')
+        .expect(200);
+      expect(stored.body.configYaml).toContain(EDITOR);
+    },
+  );
 });

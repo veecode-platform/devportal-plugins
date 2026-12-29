@@ -35,6 +35,7 @@ import { InstallationDataService } from './installation/InstallationDataService'
 import { samePlugin } from './installation/pluginKey';
 import { ConfigFormatError } from './errors/ConfigFormatError';
 import { findYamlSyntaxError } from './validation/configValidation';
+import { findMissingEnvironmentVariables } from './validation/environmentVariables';
 import { Document, isMap, isSeq, parseDocument } from 'yaml';
 import { toBlockStyle } from './utils/yamlFormat';
 import {
@@ -57,6 +58,11 @@ export type ExtensionsRouterOptions = {
   pluginProvider: DynamicPluginProvider;
   logger: LoggerService;
   config: Config;
+};
+
+/** What a change that was stored still lacks to work after the restart. */
+type InstallationWarnings = {
+  missingEnvironmentVariables?: string[];
 };
 
 export async function createRouter(
@@ -359,7 +365,10 @@ export async function createRouter(
         }
         throw e;
       }
-      res.status(200).json({ status: 'OK' });
+      res.status(200).json({
+        status: 'OK',
+        warnings: await getInstallationWarnings([extensionsPackage]),
+      });
     },
   );
 
@@ -418,7 +427,10 @@ export async function createRouter(
         );
       }
       changedThisSession.add(extensionsPackage.spec.dynamicArtifact);
-      res.status(200).json({ status: 'OK' });
+      res.status(200).json({
+        status: 'OK',
+        warnings: await getInstallationWarnings([extensionsPackage]),
+      });
     },
   );
 
@@ -552,7 +564,10 @@ export async function createRouter(
           changedThisSession.add(pkg.spec.dynamicArtifact);
         }
       }
-      res.status(200).json({ status: 'OK' });
+      res.status(200).json({
+        status: 'OK',
+        warnings: await getInstallationWarnings(packages),
+      });
     },
   );
 
@@ -570,12 +585,12 @@ export async function createRouter(
         throw new InputError("'disabled' must be present boolean");
       }
 
+      const packages = await extensionsApi.getPluginPackages(
+        plugin.metadata.namespace ?? DEFAULT_NAMESPACE,
+        plugin.metadata.name,
+      );
       if (!disabled) {
         // Install: apply auto-config for each package in this plugin
-        const packages = await extensionsApi.getPluginPackages(
-          plugin.metadata.namespace ?? DEFAULT_NAMESPACE,
-          plugin.metadata.name,
-        );
         for (const pkg of packages) {
           const artifact = pkg.spec?.dynamicArtifact;
           if (!artifact) continue;
@@ -606,18 +621,17 @@ export async function createRouter(
         }
       } else {
         // Disable: no auto-config needed, but track for pending-changes
-        const disablePackages = await extensionsApi.getPluginPackages(
-          plugin.metadata.namespace ?? DEFAULT_NAMESPACE,
-          plugin.metadata.name,
-        );
         await installationDataService.setPluginDisabled(plugin, disabled);
-        for (const pkg of disablePackages) {
+        for (const pkg of packages) {
           if (pkg.spec?.dynamicArtifact) {
             changedThisSession.add(pkg.spec.dynamicArtifact);
           }
         }
       }
-      res.status(200).json({ status: 'OK' });
+      res.status(200).json({
+        status: 'OK',
+        warnings: await getInstallationWarnings(packages),
+      });
     },
   );
 
@@ -823,6 +837,42 @@ export async function createRouter(
     const doc = new Document(entry);
     toBlockStyle(doc.contents);
     return doc.toString({ lineWidth: 120 });
+  };
+
+  /**
+   * Names the environment variables that the stored configuration of the
+   * packages reads and the portal process does not have, in the answer and in
+   * the log. The change stays stored: the variable can belong to an optional
+   * setting, or be added together with the restart.
+   */
+  const getInstallationWarnings = async (
+    packages: ExtensionsPackage[],
+  ): Promise<InstallationWarnings | undefined> => {
+    const missing = new Set<string>();
+    try {
+      for (const pkg of packages) {
+        const artifact = pkg.spec?.dynamicArtifact;
+        if (!artifact) continue;
+        const names = findMissingEnvironmentVariables(
+          (await installationDataService.getPackageConfig(artifact)) ?? '',
+        );
+        if (names.length === 0) continue;
+        logger.warn(
+          `The configuration of ${artifact} reads environment variables that the portal process does not have: ${names.join(
+            ', ',
+          )}`,
+        );
+        names.forEach(name => missing.add(name));
+      }
+    } catch (e) {
+      // The change is already stored, so the answer stays a success.
+      logger.warn(
+        `The change is stored, but its configuration could not be checked for missing environment variables: ${e}`,
+      );
+    }
+    return missing.size > 0
+      ? { missingEnvironmentVariables: [...missing] }
+      : undefined;
   };
 
   /**

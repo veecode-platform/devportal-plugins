@@ -16,9 +16,11 @@
 
 import { useMutation } from '@tanstack/react-query';
 import { useExtensionsApi } from './useExtensionsApi';
+import { useInstallationWarnings } from './useInstallationWarnings';
 
 export const useInstallPackage = () => {
   const extensionsApi = useExtensionsApi();
+  const showWarnings = useInstallationWarnings();
 
   return useMutation({
     mutationFn: async ({
@@ -30,5 +32,6 @@ export const useInstallPackage = () => {
       name: string;
       configYaml: string;
     }) => await extensionsApi.installPackage?.(namespace, name, configYaml),
+    onSuccess: showWarnings,
   });
 };

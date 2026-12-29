@@ -23,7 +23,11 @@ import {
   within,
 } from '@testing-library/react';
 import { mockApis, TestApiProvider } from '@backstage/test-utils';
-import { discoveryApiRef, fetchApiRef } from '@backstage/core-plugin-api';
+import {
+  alertApiRef,
+  discoveryApiRef,
+  fetchApiRef,
+} from '@backstage/core-plugin-api';
 import { QueryClientProvider } from '@tanstack/react-query';
 
 import {
@@ -121,6 +125,7 @@ const renderPluginCard = (
       dynamicPluginsInfoApiRef,
       { listLoadedPlugins: jest.fn().mockResolvedValue(loadedPlugins) },
     ],
+    [alertApiRef, { post: jest.fn(), alert$: jest.fn() }],
     [discoveryApiRef, mockApis.discovery()],
     [
       fetchApiRef,
@@ -579,6 +584,7 @@ describe('PluginCard', () => {
           dynamicPluginsInfoApiRef,
           { listLoadedPlugins: jest.fn().mockResolvedValue([]) },
         ],
+        [alertApiRef, { post: jest.fn(), alert$: jest.fn() }],
         [discoveryApiRef, mockApis.discovery()],
         [fetchApiRef, { fetch: fetchMock }],
         [

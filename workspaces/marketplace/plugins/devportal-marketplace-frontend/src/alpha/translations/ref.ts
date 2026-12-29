@@ -326,6 +326,10 @@ export const extensionsMessages = {
       invalidYaml:
         'Invalid YAML at line {{line}}, column {{column}}: {{reason}}',
     },
+    warnings: {
+      missingEnvironmentVariables:
+        '{{name}} reads environment variables that the portal does not have: {{names}}.',
+    },
   },
 
   // Loading and error states

@@ -260,6 +260,8 @@ const extensionsTranslationIt = createTranslationMessages({
     'install.errors.failedToSave': 'Impossibile salvare',
     'install.errors.invalidYaml':
       'YAML non valido alla riga {{line}}, colonna {{column}}: {{reason}}',
+    'install.warnings.missingEnvironmentVariables':
+      "{{name}} legge variabili d'ambiente che il portale non ha: {{names}}.",
     loading: 'Caricamento...',
     error: 'Si è verificato un errore',
     retry: 'Riprovare',

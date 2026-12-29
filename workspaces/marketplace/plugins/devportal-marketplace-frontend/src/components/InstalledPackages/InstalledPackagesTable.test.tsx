@@ -18,7 +18,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { mockApis, MockErrorApi, TestApiProvider } from '@backstage/test-utils';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { errorApiRef } from '@backstage/core-plugin-api';
+import { alertApiRef, errorApiRef } from '@backstage/core-plugin-api';
 import { translationApiRef } from '@backstage/core-plugin-api/alpha';
 
 import { queryClient } from '../../queryclient';
@@ -38,6 +38,7 @@ describe('InstalledPackagesTable', () => {
       <TestApiProvider
         apis={[
           ...apis,
+          [alertApiRef, { post: jest.fn(), alert$: jest.fn() }],
           [errorApiRef, new MockErrorApi()],
           [translationApiRef, mockApis.translation()],
         ]}

@@ -257,6 +257,8 @@ const extensionsTranslationDe = createTranslationMessages({
     'install.errors.failedToSave': 'Speichern fehlgeschlagen',
     'install.errors.invalidYaml':
       'Ungültiges YAML in Zeile {{line}}, Spalte {{column}}: {{reason}}',
+    'install.warnings.missingEnvironmentVariables':
+      '{{name}} liest Umgebungsvariablen, die das Portal nicht hat: {{names}}.',
     loading: 'Ladevorgang läuft...',
     error: 'Es ist ein Fehler aufgetreten',
     retry: 'Wiederholen',

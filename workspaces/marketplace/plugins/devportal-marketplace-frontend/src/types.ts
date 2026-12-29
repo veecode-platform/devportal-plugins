@@ -22,3 +22,8 @@ export type PluginPermissions = {
   read: Permission;
   write: Permission;
 };
+
+/** What a stored change still lacks, as the backend answers it. */
+export type InstallationWarnings = {
+  missingEnvironmentVariables?: string[];
+};

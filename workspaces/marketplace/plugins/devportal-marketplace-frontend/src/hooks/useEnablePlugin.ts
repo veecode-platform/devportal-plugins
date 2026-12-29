@@ -16,9 +16,11 @@
 
 import { useMutation } from '@tanstack/react-query';
 import { useExtensionsApi } from './useExtensionsApi';
+import { useInstallationWarnings } from './useInstallationWarnings';
 
 export const useEnablePlugin = (isPackage: boolean) => {
   const extensionsApi = useExtensionsApi();
+  const showWarnings = useInstallationWarnings();
 
   return useMutation({
     mutationFn: async ({
@@ -33,5 +35,6 @@ export const useEnablePlugin = (isPackage: boolean) => {
       isPackage
         ? await extensionsApi.disablePackage?.(namespace, name, disabled)
         : await extensionsApi.disablePlugin?.(namespace, name, disabled),
+    onSuccess: showWarnings,
   });
 };

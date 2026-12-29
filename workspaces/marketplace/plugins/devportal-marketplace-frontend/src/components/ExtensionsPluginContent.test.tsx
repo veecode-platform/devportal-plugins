@@ -26,7 +26,7 @@ import { usePluginConfigurationPermissions } from '../hooks/usePluginConfigurati
 import { usePlugin } from '../hooks/usePlugin';
 import { usePluginPackages } from '../hooks/usePluginPackages';
 import { ExtensionsPluginInstallStatus } from '@red-hat-developer-hub/backstage-plugin-extensions-common';
-import { errorApiRef } from '@backstage/core-plugin-api';
+import { alertApiRef, errorApiRef } from '@backstage/core-plugin-api';
 import { translationApiRef } from '@backstage/core-plugin-api/alpha';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../queryclient';
@@ -91,6 +91,7 @@ const renderWithProviders = (ui: ReactNode) =>
     <TestApiProvider
       apis={[
         [extensionsApiRef, mockExtensionsApi],
+        [alertApiRef, { post: jest.fn(), alert$: jest.fn() }],
         [errorApiRef, new MockErrorApi()],
         [translationApiRef, mockApis.translation()],
       ]}

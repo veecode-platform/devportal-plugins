@@ -259,6 +259,8 @@ const extensionsTranslationEs = createTranslationMessages({
     'install.errors.failedToSave': 'No se pudo guardar',
     'install.errors.invalidYaml':
       'YAML no válido en la línea {{line}}, columna {{column}}: {{reason}}',
+    'install.warnings.missingEnvironmentVariables':
+      '{{name}} lee variables de entorno que el portal no tiene: {{names}}.',
     loading: 'Cargando...',
     error: 'Ocurrió un error',
     retry: 'Reintentar',
