@@ -69,10 +69,10 @@ Each collection reads the members of `excludedGroups` from the catalog once and 
 A query measure excludes the same people by writing `"$excludedOwners"` as a quoted value of a label matcher:
 
 ```yaml
-query: sum(kube_namespace_labels{label_platform_vtgdev_net_owner!~"$excludedOwners"})
+query: sum(kube_namespace_labels{label_example_com_owner!~"$excludedOwners"})
 ```
 
-The plugin replaces it with `(?i)` followed by the names of the excluded users joined by `|`. The name is the part of the entity ref after the last slash, so `user:default/f_heber` matches the owner `F_Heber`. Startup fails when the placeholder is not a whole quoted value, or when a measure uses it and nobody is excluded. The past is not re-read when the groups change: like any query change, the new set applies to the days the next collections read, which are the last `lookbackDays` days and the days still without data.
+The plugin replaces it with `(?i)` followed by the names of the excluded users joined by `|`. The name is the part of the entity ref after the last slash, so `user:default/alice` matches the owner `Alice`. Startup fails when the placeholder is not a whole quoted value, or when a measure uses it and nobody is excluded. The past is not re-read when the groups change: like any query change, the new set applies to the days the next collections read, which are the last `lookbackDays` days and the days still without data.
 
 Header values are marked secret in the config schema, so Backstage redacts them.
 
