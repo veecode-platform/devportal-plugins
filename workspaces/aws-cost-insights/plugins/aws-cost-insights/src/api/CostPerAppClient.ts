@@ -11,8 +11,6 @@ export const COST_PER_APP_LINE_KEYS = [
 
 export type CostPerAppLineKey = (typeof COST_PER_APP_LINE_KEYS)[number];
 
-export type CostPerAppSortKey = 'total' | 'databaseAndFiles';
-
 // A line the backend could not measure for the month carries no amount.
 // Zero is a measured zero, never a stand-in for a missing value.
 export type LineAmount =
@@ -95,6 +93,20 @@ export interface CostPerAppPlatform {
   total: number | null;
 }
 
+// What the bill charges for the cluster, and who used its capacity. The parts
+// of `usage` add up to 1; it is null when no day of the month was measured.
+export interface ClusterCost {
+  machines: number;
+  controlPlane: number;
+  usage: {
+    apps: number;
+    platform: number;
+    other: number;
+    idle: number;
+    platformNamespaces: Array<{ namespace: string; share: number }>;
+  } | null;
+}
+
 export interface CostPerAppTable {
   month: string;
   currency: string;
@@ -108,7 +120,21 @@ export interface CostPerAppTable {
     databaseAndFiles: number | null;
     total: number | null;
   };
+  /** Absent from backends before 0.17.0. */
+  cluster?: ClusterCost;
   databaseServer: DatabaseServer | null;
+}
+
+/** The cost of one day by AWS service. The day is YYYY-MM-DD. */
+export interface BillDay {
+  date: string;
+  services: Record<string, number>;
+}
+
+/** Days as YYYY-MM-DD, from `from` up to, not including, `to`. */
+export interface BillPeriod {
+  from: string;
+  to: string;
 }
 
 export class CostPerAppError extends Error {
@@ -168,13 +194,26 @@ export function fetchCostPerAppTable(
   discoveryApi: DiscoveryApi,
   fetchApi: FetchApi,
   month: string,
-  sort: CostPerAppSortKey,
 ): Promise<CostPerAppTable> {
   return getJson<CostPerAppTable>(
     discoveryApi,
     fetchApi,
-    `v1/cost-per-app?month=${encodeURIComponent(month)}&sort=${sort}`,
+    `v1/cost-per-app?month=${encodeURIComponent(month)}`,
   );
+}
+
+// The same bill the table splits, by day.
+export async function fetchBillDays(
+  discoveryApi: DiscoveryApi,
+  fetchApi: FetchApi,
+  period: BillPeriod,
+): Promise<BillDay[]> {
+  const { days } = await getJson<{ days: BillDay[] }>(
+    discoveryApi,
+    fetchApi,
+    `v1/cost-per-app/bill?from=${period.from}&to=${period.to}`,
+  );
+  return days;
 }
 
 /** The lines with no measurement for the month, in line order. */
@@ -201,25 +240,6 @@ export function comparableTotal(
   return unmeasured.join() === currentUnmeasured.join() ? total : null;
 }
 
-// Rows with no total go last. Ties fall back to the application name.
-export function sortRows(
-  rows: CostPerAppRow[],
-  sort: CostPerAppSortKey,
-): CostPerAppRow[] {
-  const valueOf = (row: CostPerAppRow) =>
-    sort === 'total' ? row.total : row.databaseAndFiles;
-
-  return [...rows].sort((a, b) => {
-    const left = valueOf(a);
-    const right = valueOf(b);
-    if (left === null || right === null) {
-      if (left === right) return a.app.localeCompare(b.app);
-      return left === null ? 1 : -1;
-    }
-    return right - left || a.app.localeCompare(b.app);
-  });
-}
-
 // Months turn in UTC, as the bill's do, whatever the browser's time zone.
 function monthsBefore(today: Date, count: number): string {
   return new Date(
@@ -243,10 +263,6 @@ export function recentMonths(today: Date, count: number): string[] {
 
 export function isOpenMonth(month: string, today: Date): boolean {
   return month === monthsBefore(today, 0);
-}
-
-export function formatUsd(value: number): string {
-  return `$${value.toFixed(2)}`;
 }
 
 export function amountValue(amount: LineAmount): number | null {

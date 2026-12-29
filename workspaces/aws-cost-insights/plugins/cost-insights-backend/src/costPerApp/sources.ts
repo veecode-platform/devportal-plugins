@@ -21,10 +21,17 @@ import {
 } from '@aws-sdk/client-cost-explorer';
 import { CacheService } from '@backstage/backend-plugin-api';
 import { CostInsightsAwsConfigCostPerApp } from '../config/types';
-import { Micros, sumMicros, toMicros } from './allocate';
+import { fromMicros, Micros, sumMicros, toMicros } from './allocate';
+import { clusterUsage } from './clusterUsage';
 import { buildCostPerApp, CostInputs } from './costPerApp';
 import { DatabaseServerSplit, splitDatabaseServer } from './databaseServer';
-import { CostPerAppSource, CostSourceError, CostSourceName } from './router';
+import {
+  BillDay,
+  BillPeriod,
+  CostPerAppSource,
+  CostSourceError,
+  CostSourceName,
+} from './router';
 import {
   combineDays,
   DayUsage,
@@ -37,6 +44,12 @@ import { UsageStore } from './usageStore';
 
 const RDS_SERVICE = 'Amazon Relational Database Service';
 const EFS_SERVICE = 'Amazon Elastic File System';
+const EC2_INSTANCES_SERVICE = 'Amazon Elastic Compute Cloud - Compute';
+/** Cost Explorer has named EKS both ways. */
+const EKS_SERVICES = [
+  'Amazon Elastic Container Service for Kubernetes',
+  'Amazon Elastic Kubernetes Service',
+];
 const RESERVED_NAMESPACE_PREFIX = 'apps';
 /** The app part of a database name, as the database naming rule writes it. */
 const APP_NAME = '[a-z][a-z0-9-]{1,32}[a-z0-9]';
@@ -320,16 +333,22 @@ export async function thanosRange(
   }));
 }
 
-export type BillLine = { service: string; usageType: string; amount: Micros };
+type BillLine = { service: string; usageType: string; amount: Micros };
 
-/** The month's bill for the account, by service and usage type. */
-export async function billLines(
-  costExplorer: Pick<CostExplorerClient, 'send'>,
-  window: MonthWindow,
-  costMetric: string,
-  linkedAccountId: string | undefined,
-): Promise<BillLine[]> {
-  const lines: BillLine[] = [];
+type BillQuery = {
+  costExplorer: Pick<CostExplorerClient, 'send'>;
+  period: BillPeriod;
+  costMetric: string;
+  linkedAccountId: string | undefined;
+};
+
+/** Every page of the account's bill for the period, as the groups of each date. */
+async function readBill(
+  { costExplorer, period, costMetric, linkedAccountId }: BillQuery,
+  granularity: Granularity,
+  dimensions: readonly Dimension[],
+): Promise<Array<{ date: string; keys: string[]; amount: Micros }>> {
+  const groups: Array<{ date: string; keys: string[]; amount: Micros }> = [];
   let nextPageToken: string | undefined;
   do {
     let response: GetCostAndUsageCommandOutput;
@@ -337,13 +356,13 @@ export async function billLines(
       response = await costExplorer.send(
         new GetCostAndUsageCommand({
           NextPageToken: nextPageToken,
-          TimePeriod: { Start: window.start, End: window.end },
-          Granularity: Granularity.MONTHLY,
+          TimePeriod: { Start: period.from, End: period.to },
+          Granularity: granularity,
           Metrics: [costMetric],
-          GroupBy: [
-            { Type: GroupDefinitionType.DIMENSION, Key: 'SERVICE' },
-            { Type: GroupDefinitionType.DIMENSION, Key: 'USAGE_TYPE' },
-          ],
+          GroupBy: dimensions.map(Key => ({
+            Type: GroupDefinitionType.DIMENSION,
+            Key,
+          })),
           Filter: linkedAccountId
             ? {
                 Dimensions: {
@@ -359,14 +378,45 @@ export async function billLines(
     }
     for (const result of response.ResultsByTime ?? []) {
       for (const group of result.Groups ?? []) {
-        const [service = '', usageType = ''] = group.Keys ?? [];
-        const amount = Number(group.Metrics?.[costMetric]?.Amount ?? 0);
-        lines.push({ service, usageType, amount: toMicros(amount) });
+        groups.push({
+          date: result.TimePeriod?.Start ?? '',
+          keys: group.Keys ?? [],
+          amount: toMicros(Number(group.Metrics?.[costMetric]?.Amount ?? 0)),
+        });
       }
     }
     nextPageToken = response.NextPageToken;
   } while (nextPageToken);
-  return lines;
+  return groups;
+}
+
+/** The month's bill for the account, by service and usage type. */
+async function billLines(query: BillQuery): Promise<BillLine[]> {
+  const groups = await readBill(query, Granularity.MONTHLY, [
+    Dimension.SERVICE,
+    Dimension.USAGE_TYPE,
+  ]);
+  return groups.map(({ keys: [service = '', usageType = ''], amount }) => ({
+    service,
+    usageType,
+    amount,
+  }));
+}
+
+/** The same bill by day and service, in day order. A day with no charge is left out. */
+async function billDays(query: BillQuery): Promise<BillDay[]> {
+  const groups = await readBill(query, Granularity.DAILY, [Dimension.SERVICE]);
+  const days = new Map<string, BillDay>();
+  for (const {
+    date,
+    keys: [service = ''],
+    amount,
+  } of groups) {
+    const day = days.get(date) ?? { date, services: [] };
+    day.services.push({ service, amount });
+    days.set(date, day);
+  }
+  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function sumLines(
@@ -411,18 +461,45 @@ function appTotals(
   );
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 function isBillLines(value: unknown): value is BillLine[] {
   return (
     Array.isArray(value) &&
     value.every(
       line =>
-        typeof line === 'object' &&
-        line !== null &&
+        isRecord(line) &&
         typeof line.service === 'string' &&
         typeof line.usageType === 'string' &&
         Number.isInteger(line.amount),
     )
   );
+}
+
+function isBillDays(value: unknown): value is BillDay[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      day =>
+        isRecord(day) &&
+        typeof day.date === 'string' &&
+        Array.isArray(day.services) &&
+        day.services.every(
+          entry =>
+            isRecord(entry) &&
+            typeof entry.service === 'string' &&
+            Number.isInteger(entry.amount),
+        ),
+    )
+  );
+}
+
+type OpenMonthBill = { lines: BillLine[]; days: BillDay[] };
+
+function isOpenMonthBill(value: unknown): value is OpenMonthBill {
+  return isRecord(value) && isBillLines(value.lines) && isBillDays(value.days);
 }
 
 /** The value, or undefined when the read fails or takes longer than `ms`. */
@@ -441,18 +518,27 @@ async function readWithin(
   }
 }
 
-async function cachedBillLines(
+/** Reads a part of the bill through the cache, since every Cost Explorer request is charged. */
+async function cachedBill<T>(
   deps: CostPerAppDeps,
-  window: MonthWindow,
-  costMetric: string,
-): Promise<BillLine[]> {
+  kind: 'bill' | 'bill-days' | 'open-month',
+  period: BillPeriod,
+  isValid: (value: unknown) => value is T,
+  read: (query: BillQuery) => Promise<T>,
+): Promise<T> {
   const { linkedAccountId } = deps.config;
+  // The split needs dollars; a usage metric counts units, not cost.
+  const costMetric =
+    deps.costMetric === 'NormalizedUsageAmount'
+      ? 'UnblendedCost'
+      : deps.costMetric;
   const key = [
-    'cost-per-app:bill',
+    `cost-per-app:${kind}`,
     deps.billCache?.account,
     costMetric,
     linkedAccountId ?? 'all',
-    window.start,
+    period.from,
+    period.to,
   ].join(':');
   const cached = deps.billCache
     ? await readWithin(
@@ -460,19 +546,85 @@ async function cachedBillLines(
         deps.billCache.readTimeoutMs,
       )
     : undefined;
-  if (isBillLines(cached)) {
+  if (isValid(cached)) {
     return cached;
   }
-  const lines = await billLines(
-    deps.costExplorer,
-    window,
+  const value = await read({
+    costExplorer: deps.costExplorer,
+    period,
     costMetric,
     linkedAccountId,
-  );
+  });
   await deps.billCache?.cache
-    .set(key, lines, { ttl: deps.billCache.ttlMs })
+    .set(key, value as Parameters<CacheService['set']>[1], {
+      ttl: deps.billCache.ttlMs,
+    })
     .catch(() => undefined);
-  return lines;
+  return value;
+}
+
+function monthPeriod(month: string): BillPeriod {
+  const { start, end } = monthWindow(month);
+  return { from: start, to: end };
+}
+
+function todayOf(deps: CostPerAppDeps): string {
+  return utcDay(deps.now?.() ?? Date.now());
+}
+
+/** True for the whole calendar month that is still in progress. */
+function isOpenMonth(period: BillPeriod, today: string): boolean {
+  const open = monthPeriod(today.slice(0, 7));
+  return period.from === open.from && period.to === open.to;
+}
+
+/**
+ * The bill of the month in progress grows during the day. Its lines and its
+ * days are read and kept together, so the two always add up to the same total.
+ */
+function openMonthBill(
+  deps: CostPerAppDeps,
+  period: BillPeriod,
+): Promise<OpenMonthBill> {
+  return cachedBill(
+    deps,
+    'open-month',
+    period,
+    isOpenMonthBill,
+    async query => {
+      const [lines, days] = await Promise.all([
+        billLines(query),
+        billDays(query),
+      ]);
+      return { lines, days };
+    },
+  );
+}
+
+async function monthBillLines(
+  deps: CostPerAppDeps,
+  month: string,
+): Promise<BillLine[]> {
+  const period = monthPeriod(month);
+  if (isOpenMonth(period, todayOf(deps))) {
+    try {
+      return (await openMonthBill(deps, period)).lines;
+    } catch {
+      // The report needs only the lines. A failed read of the days is an error
+      // of the daily chart, so the lines are read on their own.
+    }
+  }
+  return cachedBill(deps, 'bill', period, isBillLines, billLines);
+}
+
+/** The account's bill by day and service, for any period. */
+export async function fetchBillDays(
+  deps: CostPerAppDeps,
+  period: BillPeriod,
+): Promise<BillDay[]> {
+  return isOpenMonth(period, todayOf(deps))
+    ? (await openMonthBill(deps, period)).days
+    : cachedBill(deps, 'bill-days', period, isBillDays, billDays);
 }
 
 export async function fetchCostInputs(
@@ -483,18 +635,13 @@ export async function fetchCostInputs(
   const { config } = deps;
   const window = monthWindow(month);
   // A day is stored once it has closed, so an open month runs up to yesterday.
-  const today = utcDay(deps.now?.() ?? Date.now());
+  const today = todayOf(deps);
   const periodEnd = window.end < today ? window.end : today;
   const periodDays =
     window.start < periodEnd ? daysBetween(window.start, periodEnd).length : 0;
-  // The split needs dollars; a usage metric counts units, not cost.
-  const billMetric =
-    deps.costMetric === 'NormalizedUsageAmount'
-      ? 'UnblendedCost'
-      : deps.costMetric;
 
   const [lines, days] = await Promise.all([
-    cachedBillLines(deps, window, billMetric),
+    monthBillLines(deps, month),
     periodDays > 0
       ? store.getDays(window.start, periodEnd)
       : Promise.resolve<DayUsage[]>([]),
@@ -502,9 +649,19 @@ export async function fetchCostInputs(
   const usage = combineDays(days);
 
   const namespaces = namespaceTotals(usage.openCostDirect);
-  const platformUsd = config.platformNamespaces.reduce(
-    (sum, namespace) => sum + (namespaces[namespace] ?? 0),
+  const platformByNamespace = Object.fromEntries(
+    config.platformNamespaces.map(namespace => [
+      namespace,
+      namespaces[namespace] ?? 0,
+    ]),
+  );
+  const platformUsd = Object.values(platformByNamespace).reduce(
+    (sum, cost) => sum + cost,
     0,
+  );
+  const clusterDirect = appTotals(
+    usage.openCostDirect,
+    config.platformNamespaces,
   );
 
   // The size of a database is its byte-hours over the hours it was measured.
@@ -543,8 +700,20 @@ export async function fetchCostInputs(
 
   return {
     billTotal: sumMicros(lines.map(line => line.amount)),
+    cluster: {
+      machines: sumLines(lines, line => line.service === EC2_INSTANCES_SERVICE),
+      controlPlane: sumLines(lines, line =>
+        EKS_SERVICES.includes(line.service),
+      ),
+      usage: clusterUsage({
+        direct: usage.openCostDirect,
+        withIdle: usage.openCostWithIdle,
+        apps: fromMicros(sumMicros(Object.values(clusterDirect))),
+        platformByNamespace,
+      }),
+    },
     clusterAvailable: usage.clusterDays > 0,
-    clusterDirect: appTotals(usage.openCostDirect, config.platformNamespaces),
+    clusterDirect,
     clusterWithIdle: appTotals(
       usage.openCostWithIdle,
       config.platformNamespaces,
@@ -583,5 +752,6 @@ export function createCostPerAppSource(
   return {
     getReport: async month =>
       buildCostPerApp(await fetchCostInputs(deps, month, store)),
+    getBill: period => fetchBillDays(deps, period),
   };
 }

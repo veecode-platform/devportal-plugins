@@ -1,8 +1,4 @@
-import {
-  serviceTotals,
-  splitTopServices,
-  visibleServices,
-} from './serviceBreakdown';
+import { splitTopServices, visibleServices } from './serviceBreakdown';
 
 describe('splitTopServices', () => {
   it('keeps the largest eight and sums the rest', () => {
@@ -37,19 +33,5 @@ describe('visibleServices', () => {
     ]);
 
     expect(visible).toEqual([{ name: 'paid', amount: 1 }]);
-  });
-});
-
-describe('serviceTotals', () => {
-  it('sums each service over the days, drops free ones, and sorts by total', () => {
-    const days = [
-      { date: '2026-09-01', a: 1, b: 0 },
-      { date: '2026-09-02', a: 2, b: 0, c: 4 },
-    ];
-
-    expect(serviceTotals(days, ['a', 'b', 'c'])).toEqual([
-      { name: 'c', amount: 4 },
-      { name: 'a', amount: 3 },
-    ]);
   });
 });

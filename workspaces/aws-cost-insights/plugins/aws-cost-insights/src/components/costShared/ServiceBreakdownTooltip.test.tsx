@@ -29,12 +29,7 @@ const renderTooltip = (entries: typeof payload) =>
         [errorApiRef, mockErrorApi],
       ]}
     >
-      <ServiceBreakdownTooltip
-        active
-        label="2026-09-01"
-        payload={entries}
-        colorOf={() => 'currentColor'}
-      />
+      <ServiceBreakdownTooltip active label="2026-09-01" payload={entries} />
     </TestApiProvider>,
   );
 
@@ -89,7 +84,6 @@ describe('ServiceBreakdownTooltip', () => {
           active={false}
           label="2026-09-01"
           payload={payload}
-          colorOf={() => 'currentColor'}
         />
       </TestApiProvider>,
     );

@@ -1,4 +1,35 @@
-import { describeDelta, formatMonth, previousMonth } from './format';
+import {
+  describeDelta,
+  formatMonth,
+  formatShare,
+  formatUsd,
+  previousMonth,
+} from './format';
+
+describe('formatUsd', () => {
+  it.each([
+    [1.5, '$1.50'],
+    [0, '$0.00'],
+    [-3.2, '-$3.20'],
+    [-0.001, '$0.00'],
+  ])('writes %s dollars as %s', (value, text) => {
+    expect(formatUsd(value, 'en-US')).toBe(text);
+  });
+
+  it('follows the reader language', () => {
+    expect(formatUsd(1234.5, 'pt-BR')).toBe('US$\u00a01.234,50');
+  });
+});
+
+describe('formatShare', () => {
+  it.each([
+    [0.5454, '54.5%'],
+    [0, '0%'],
+    [0.0004, '<0.1%'],
+  ])('writes %s as %s, never a small share as zero', (share, text) => {
+    expect(formatShare(share, 'en-US')).toBe(text);
+  });
+});
 
 describe('formatMonth', () => {
   it('names the month in the reader language', () => {

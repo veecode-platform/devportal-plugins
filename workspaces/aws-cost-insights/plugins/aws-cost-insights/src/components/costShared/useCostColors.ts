@@ -7,6 +7,8 @@ export interface CostColors {
   group: Record<CostLineGroupKey, string>;
   platform: string;
   unassigned: string;
+  /** Capacity that was paid for and not used. */
+  idle: string;
 }
 
 // Colors come from the theme so the charts follow the light and dark modes.
@@ -26,5 +28,6 @@ export function useCostColors(): CostColors {
     },
     platform: palette.warning.dark,
     unassigned: palette.grey[500],
+    idle: palette.type === 'dark' ? palette.grey[700] : palette.grey[400],
   };
 }

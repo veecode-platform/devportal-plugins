@@ -10,6 +10,10 @@ export const costInsightsMessages = {
   ...sharedMessages,
   ...databaseMessages,
   periodSelect: {
+    label: 'Period',
+    otherPeriods: 'Other periods',
+    invalidRange: 'The end must not be before the start.',
+    tooLong: 'Choose {{days}} days at most.',
     past30Days: 'Past 30 Days',
     past60Days: 'Past 60 Days',
     past90Days: 'Past 90 Days',
@@ -20,9 +24,6 @@ export const costInsightsMessages = {
     endDate: 'End Date',
     apply: 'Apply',
     cancel: 'Cancel',
-    presetLabel: 'Presets',
-    daysSuffix: 'd',
-    invalidRangeAlert: 'End date must be greater than or equal to start date.',
   },
 };
 

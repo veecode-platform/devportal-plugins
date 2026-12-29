@@ -13,6 +13,7 @@
 
 import { compareKeys, Micros, splitByWeight, sumMicros } from './allocate';
 import { DatabaseIdleRule } from '../config/types';
+import { ClusterUsage } from './clusterUsage';
 import { DatabaseServerSplit } from './databaseServer';
 
 export const COST_LINE_KEYS = [
@@ -95,8 +96,18 @@ export type Coverage = {
   filesDays: number;
 };
 
+/** What the account paid for the cluster, and who used it. */
+export type ClusterCost = {
+  /** Every EC2 instance on the bill; an instance outside the cluster is in it too. */
+  machines: Micros;
+  controlPlane: Micros;
+  /** Null when no day of the period has cluster data. */
+  usage: ClusterUsage | null;
+};
+
 export type CostInputs = {
   billTotal: Micros;
+  cluster: ClusterCost;
   /** False when no day of the period has cluster data; the cluster-weighted lines are then unknown, never zero. */
   clusterAvailable: boolean;
   clusterDirect: Readonly<Record<string, Micros>>;
@@ -164,6 +175,7 @@ export type CostPerAppReport = {
   rows: AppCost[];
   platform: PlatformCost;
   unassigned: UnassignedCost;
+  cluster: ClusterCost;
   databaseServer: DatabaseServer | null;
   coverage: Coverage;
 };
@@ -321,6 +333,7 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
     coverage: inputs.coverage,
     rows,
     platform,
+    cluster: inputs.cluster,
     databaseServer: serverReport(database, server),
     unassigned: {
       amounts: {

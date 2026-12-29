@@ -67,6 +67,7 @@ function appWith(
 const APP_A = '/v1/cost-per-app/entity/default/component/app-a';
 
 const fixtureSource: CostPerAppSource = {
+  getBill: async () => [],
   getReport: async () => buildCostPerApp(fixtureInputs()),
 };
 
@@ -160,6 +161,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
 
   it('answers a null database detail and server when the server is unmeasured', async () => {
     const unmeasured: CostPerAppSource = {
+      getBill: async () => [],
       getReport: async () =>
         buildCostPerApp(
           fixtureInputs({
@@ -194,6 +196,7 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     'answers a total without the files when they have no measurement, in the %s view',
     async access => {
       const unmeasured: CostPerAppSource = {
+        getBill: async () => [],
         getReport: async () =>
           buildCostPerApp(
             fixtureInputs({
@@ -233,9 +236,9 @@ describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
 
   it('answers 404 for an entity the catalog does not return to the caller', async () => {
     const getReport = jest.fn();
-    const response = await request(appWith({ getReport }, [])).get(
-      `${APP_A}?month=2026-11`,
-    );
+    const response = await request(
+      appWith({ getReport, getBill: jest.fn() }, []),
+    ).get(`${APP_A}?month=2026-11`);
 
     expect(response.status).toBe(404);
     expect(response.body.error).toBe('entity not found');
@@ -256,6 +259,7 @@ describe('GET /v1/cost-per-app', () => {
   // app-a carries most of the database load but app-b has the larger bill, so
   // sorting by database plus files and by total disagree.
   const appAHeavyOnDatabase: CostPerAppSource = {
+    getBill: async () => [],
     getReport: async () => {
       const inputs = fixtureInputs();
       return buildCostPerApp({
@@ -335,6 +339,17 @@ describe('GET /v1/cost-per-app', () => {
       databaseAndFiles: 0,
       total: 4,
     });
+    expect(response.body.cluster).toEqual({
+      machines: 50,
+      controlPlane: 10,
+      usage: {
+        apps: 0.4,
+        platform: 0.1,
+        other: 0,
+        idle: 0.5,
+        platformNamespaces: [{ namespace: 'observability', share: 0.1 }],
+      },
+    });
     expect(response.body.databaseServer).toMatchObject({
       usedByApps: 20,
       unused: 0,
@@ -351,12 +366,84 @@ describe('GET /v1/cost-per-app', () => {
   });
 });
 
+describe('GET /v1/cost-per-app/bill', () => {
+  const BILL = '/v1/cost-per-app/bill';
+
+  it('lists the cost of each service by day, in dollars, for the days asked', async () => {
+    const getBill = jest.fn().mockResolvedValue([
+      {
+        date: '2026-11-01',
+        services: [
+          { service: 'Amazon Relational Database Service', amount: usd(2.5) },
+          { service: 'Tax', amount: usd(12) },
+        ],
+      },
+      { date: '2026-11-02', services: [] },
+    ]);
+
+    const response = await request(appWith({ ...fixtureSource, getBill })).get(
+      `${BILL}?from=2026-11-01&to=2026-12-01`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(getBill).toHaveBeenCalledWith({
+      from: '2026-11-01',
+      to: '2026-12-01',
+    });
+    expect(response.body).toEqual({
+      from: '2026-11-01',
+      to: '2026-12-01',
+      currency: 'USD',
+      days: [
+        {
+          date: '2026-11-01',
+          services: { 'Amazon Relational Database Service': 2.5, Tax: 12 },
+        },
+        { date: '2026-11-02', services: {} },
+      ],
+    });
+  });
+
+  it.each([
+    ['no days', ''],
+    ['a month', '?from=2026-11&to=2026-12'],
+    ['a day that does not exist', '?from=2026-02-31&to=2026-03-05'],
+    ['no end', '?from=2026-11-01'],
+    ['an end equal to the start', '?from=2026-11-01&to=2026-11-01'],
+    ['an end before the start', '?from=2026-11-02&to=2026-11-01'],
+    ['more than 366 days', '?from=2025-01-01&to=2026-11-01'],
+  ])('answers 400, without reading the bill, for %s', async (_case, query) => {
+    const getBill = jest.fn();
+
+    const response = await request(appWith({ ...fixtureSource, getBill })).get(
+      `${BILL}${query}`,
+    );
+
+    expect(response.status).toBe(400);
+    expect(getBill).not.toHaveBeenCalled();
+  });
+
+  it('answers 502 with the source when the bill cannot be read', async () => {
+    const getBill = async () => {
+      throw new CostSourceError('aws-bill', 'Cost Explorer unavailable');
+    };
+
+    const response = await request(appWith({ ...fixtureSource, getBill })).get(
+      `${BILL}?from=2026-11-01&to=2026-12-01`,
+    );
+
+    expect(response.status).toBe(502);
+    expect(response.body.source).toBe('aws-bill');
+  });
+});
+
 describe.each([
   ['the owner route', APP_A],
   ['the admin route', '/v1/cost-per-app'],
 ])('%s', (_name, path) => {
   it('answers 502 with the failing source when a cost source is down', async () => {
     const failing: CostPerAppSource = {
+      getBill: async () => [],
       getReport: async () => {
         throw new CostSourceError('aws-bill', 'Cost Explorer unavailable');
       },
@@ -417,6 +504,7 @@ describe('ownerRouteEntityRef', () => {
 
 describe('cost per app answers the coverage, and null for an unknown total', () => {
   const partlyMeasured: CostPerAppSource = {
+    getBill: async () => [],
     getReport: async () =>
       buildCostPerApp({
         ...fixtureInputs(),
@@ -430,6 +518,7 @@ describe('cost per app answers the coverage, and null for an unknown total', () 
       }),
   };
   const withoutCluster: CostPerAppSource = {
+    getBill: async () => [],
     getReport: async () =>
       buildCostPerApp(
         fixtureInputs({
@@ -477,6 +566,15 @@ describe('cost per app answers the coverage, and null for an unknown total', () 
       sharedAws: { status: 'ok', amount: 6 },
       total: null,
     });
+  });
+
+  it('keeps the cluster cost and usage out of the owner answer', async () => {
+    const owner = await request(appWith(partlyMeasured, CATALOG, 'owner')).get(
+      `${APP_A}?month=2026-11`,
+    );
+
+    expect(owner.status).toBe(200);
+    expect(owner.body).not.toHaveProperty('cluster');
   });
 
   it('keeps the server share out of the top level and the database detail of the owner answer', async () => {

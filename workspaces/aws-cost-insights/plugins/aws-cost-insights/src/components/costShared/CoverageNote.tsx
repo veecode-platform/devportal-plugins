@@ -1,5 +1,5 @@
-import { CSSProperties, FC } from 'react';
-import Alert from '@material-ui/lab/Alert';
+import { FC } from 'react';
+import { Typography } from '@material-ui/core';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';
 import { Coverage } from '../../api/CostPerAppClient';
@@ -9,8 +9,7 @@ export const CoverageNote: FC<{
   coverage?: Coverage;
   /** The sentence on the lines the totals leave out, if any. */
   leftOut?: string | null;
-  style?: CSSProperties;
-}> = ({ coverage, leftOut = null, style }) => {
+}> = ({ coverage, leftOut = null }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
   const missedDays =
     coverage !== undefined &&
@@ -23,7 +22,7 @@ export const CoverageNote: FC<{
     return null;
   }
   return (
-    <Alert severity="info" style={style}>
+    <Typography variant="body2" color="textSecondary" component="div">
       {missedDays && (
         <div>
           {t('costShared.coverage' as any, {
@@ -43,6 +42,6 @@ export const CoverageNote: FC<{
         </div>
       )}
       {leftOut !== null && <div>{leftOut}</div>}
-    </Alert>
+    </Typography>
   );
 };
