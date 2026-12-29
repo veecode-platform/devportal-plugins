@@ -127,7 +127,7 @@ describe('LdapSignInPage', () => {
     expect(screen.queryByRole('button', { name: 'Login' })).toBeNull();
   });
 
-  it.each([{ minutes: 60 }])(
+  it.each([{ minutes: 60 }, { minutes: 4 }])(
     'ends the session on a sign-out, $minutes minutes before its token expires',
     async ({ minutes }) => {
       fetchMock.mockImplementation(async (_url, { signal }) => {
