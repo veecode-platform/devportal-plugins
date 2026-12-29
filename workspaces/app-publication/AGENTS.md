@@ -23,8 +23,9 @@ This workspace is generated from the repository workspace template's shape. The 
 it is registered through the export overlay. Keep workspace-only decisions in `DECISIONS.md` and do not copy
 cross-workspace rules into this file.
 
-Both status actions are read-only and idempotent. Each one checks that the caller is a user who owns the System, before any
-GitLab request. The template action writes one thing only, auto-merge on a merge request the run opened in a listed project, after its checks pass, and only when that request holds exactly one commit and that commit is its head; it never merges, and it has no app input, so it does not run the owner check (see PDR-016). The initiator-maintainer action writes one membership only, Maintainer for the caller, on a project the portal created that holds at most one commit (see PDR-017). GitLab is read with the portal's `integrations.gitlab` token. Result files written by a job
+Both status actions are read-only and idempotent. Each one checks that the caller is a user who owns the System, or who holds
+`app-publication.read.all` when `appPublication.readAll` and `permission.enabled` are both on (PDR-019), before any GitLab
+request. The owner is accepted first; the permission is asked only for a caller who is not the owner. The template action writes one thing only, auto-merge on a merge request the run opened in a listed project, after its checks pass, and only when that request holds exactly one commit and that commit is its head; it never merges, and it has no app input, so it does not run the owner check (see PDR-016). The initiator-maintainer action writes one membership only, Maintainer for the caller, on a project the portal created that holds at most one commit (see PDR-017). GitLab is read with the portal's `integrations.gitlab` token. Result files written by a job
 (`smoke-result.json` schema 2 and `contract-result.json`) are untrusted: every field is validated, and a value is
 returned only when it fits a closed list or matches GitLab's own data. Every sentence the tools return is written for
 Claude to relay to a person who has no access to GitLab or to the cluster.

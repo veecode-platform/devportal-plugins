@@ -2,12 +2,15 @@ import type { Entity } from '@backstage/catalog-model';
 import type {
   AuthService,
   BackstageCredentials,
+  PermissionsService,
   UrlReaderService,
   UserInfoService,
 } from '@backstage/backend-plugin-api';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import type { AppSecretsSettings, LoginSettings } from './config';
 import type { AppSecretsDependencies } from './dependencies';
+import type { ListPermissionServices } from './ownership';
 
 export const exampleLoginSettings: LoginSettings = {
   userPoolId: 'us-east-1_ExamplePool',
@@ -26,6 +29,7 @@ export const exampleSettings: AppSecretsSettings = {
   declarationFile: 'config/{environment}.yaml',
   reservedNames: ['PORT', 'OTEL_SERVICE_NAME'],
   reservedPrefixes: ['OTEL_'],
+  listAll: false,
   login: exampleLoginSettings,
 };
 
@@ -68,10 +72,11 @@ export function notFound(url: string): Error {
 }
 
 export interface FakeWorld {
-  deps: AppSecretsDependencies;
+  deps: AppSecretsDependencies & ListPermissionServices;
   catalog: { getEntityByRef: jest.Mock; getEntities: jest.Mock };
   userInfo: { getUserInfo: jest.Mock };
   urlReader: { readUrl: jest.Mock };
+  permissions: { authorize: jest.Mock };
 }
 
 export function fakeWorld(
@@ -85,6 +90,12 @@ export function fakeWorld(
     randomBytes?: (size: number) => Buffer;
     systemHiddenFromUsers?: boolean;
     userRef?: string;
+    /** appSecrets.listAll and permission.enabled both on. Off by default, as in an app without them. */
+    readAllEnabled?: boolean;
+    /** Whether the permission framework answers ALLOW for aws-app-secrets.list.all. */
+    holdsListAll?: boolean;
+    /** Whether the permission framework fails when it is asked. */
+    permissionFails?: boolean;
   } = {},
 ): FakeWorld {
   const system = 'system' in options ? options.system : exampleSystem();
@@ -132,10 +143,25 @@ export function fakeWorld(
         principal: { type: 'service', subject: 'plugin:scaffolder' },
       } as unknown as BackstageCredentials),
   };
+  const permissions = {
+    authorize: jest.fn(async (requests: unknown[]) => {
+      if (options.permissionFails) {
+        throw new Error(
+          'example permission failure for user:default/example.user',
+        );
+      }
+      return requests.map(() => ({
+        result: options.holdsListAll
+          ? AuthorizeResult.ALLOW
+          : AuthorizeResult.DENY,
+      }));
+    }),
+  };
   return {
     catalog,
     userInfo,
     urlReader,
+    permissions,
     deps: {
       settings: exampleSettings,
       auth: auth as unknown as AuthService,
@@ -144,6 +170,8 @@ export function fakeWorld(
       urlReader: urlReader as unknown as UrlReaderService,
       now: () => options.now ?? new Date('2026-11-04T12:00:00.000Z'),
       randomBytes: options.randomBytes ?? (size => Buffer.alloc(size, 1)),
+      permissions: permissions as unknown as PermissionsService,
+      readAllEnabled: options.readAllEnabled ?? false,
     },
   };
 }

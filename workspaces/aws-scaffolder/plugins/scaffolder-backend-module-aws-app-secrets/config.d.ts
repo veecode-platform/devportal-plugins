@@ -47,6 +47,15 @@ export interface Config {
      */
     reservedPrefixes: string[];
     /**
+     * Set to true to let whoever holds the permission aws-app-secrets.list.all
+     * list the declared secret names and their states of every app, through
+     * list-app-secrets. It has no effect unless permission.enabled is true as
+     * well, and the policy decides who holds the permission. Writes stay
+     * owner-only. Default: false.
+     * @visibility backend
+     */
+    listAll?: boolean;
+    /**
      * Where the aws:cognito:app-login-client:ensure action creates the app
      * clients. Without it the action refuses to run.
      */

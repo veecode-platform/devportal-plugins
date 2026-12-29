@@ -111,6 +111,8 @@ const settingsSchema = z
       .default(DEFAULT_DECLARATION_FILE),
     reservedNames: z.array(z.string().min(1)),
     reservedPrefixes: z.array(z.string().min(1)),
+    /** Lets a holder of aws-app-secrets.list.all list any app's secrets. It has no effect unless permission.enabled is true. */
+    listAll: z.boolean().default(false),
     login: loginSchema.optional(),
   })
   .strict()

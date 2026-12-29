@@ -1452,3 +1452,22 @@ describe('aws:cognito:app-login-client:ensure', () => {
     });
   });
 });
+
+describe('aws:cognito:app-login-client:ensure: the list permission does not open it', () => {
+  it('refuses an app the user does not own, even when the caller holds aws-app-secrets.list.all, and never asks for it', async () => {
+    const world = fakeWorld({
+      ownershipRefs: ['group:default/other-team'],
+      readAllEnabled: true,
+      holdsListAll: true,
+    });
+    const { ctx } = contextWith(exampleInput);
+
+    const error = await failureOf(run(world.deps, ctx));
+
+    expect(error.message).toBe(
+      'the user does not own System "system:default/example-app"',
+    );
+    expect(world.permissions.authorize).not.toHaveBeenCalled();
+    expectNoAwsCall();
+  });
+});

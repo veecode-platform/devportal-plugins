@@ -26,7 +26,7 @@ export const GET_APP_STATUS = 'get-app-status';
 export const WAIT_FOR_APP_PUBLICATION = 'wait-for-app-publication';
 
 const APP_DESCRIPTION =
-  "Entity reference of the app: system:<namespace>/<name>. Only the app's owner may read it.";
+  "Entity reference of the app: system:<namespace>/<name>. The app's owner, or a caller with the permission to read any app's publication (app-publication.read.all), may read it.";
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
 /** The whole status call: past this, the sheet is returned partial. */
 const STATUS_BUDGET_MILLISECONDS = 20000;
@@ -70,7 +70,7 @@ export function registerAppPublicationActions(
     name: WAIT_FOR_APP_PUBLICATION,
     title: 'Wait for an app publication',
     description:
-      "Follows a commit that was just pushed to an app, through its merge request and the merge or straight on the default branch, then through the default branch's pipeline and the deploy, for a short time. It returns done, one state, the sentence to relay and, once published, the app's addresses. Call it again with the same input while done is false. Only the app's owner may use it.",
+      "Follows a commit that was just pushed to an app, through its merge request and the merge or straight on the default branch, then through the default branch's pipeline and the deploy, for a short time. It returns done, one state, the sentence to relay and, once published, the app's addresses. Call it again with the same input while done is false. The app's owner, or a caller with the permission to read any app's publication (app-publication.read.all), may use it.",
     schema: {
       input: zod =>
         zod

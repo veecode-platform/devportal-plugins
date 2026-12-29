@@ -18,6 +18,15 @@ export interface Config {
      */
     environments?: string[];
     /**
+     * Set to true to let whoever holds the permission app-publication.read.all
+     * read the publication of every app, and not only their own. It has no
+     * effect unless permission.enabled is true as well, and the policy decides
+     * who holds the permission. A holder also receives the end of the output of
+     * a failed job, which can show what the job printed. Default: false.
+     * @visibility backend
+     */
+    readAll?: boolean;
+    /**
      * Name of the job that deploys every piece and runs the smoke check.
      * Default: deploy.
      * @visibility backend

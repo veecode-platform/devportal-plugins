@@ -3,6 +3,7 @@ import {
   createBackendPlugin,
   createServiceFactory,
   type BackendFeature,
+  type PermissionsRegistryService,
 } from '@backstage/backend-plugin-api';
 import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { mockServices, startTestBackend } from '@backstage/backend-test-utils';
@@ -52,6 +53,7 @@ function featuresWith(
   appPublication: Record<string, unknown> | undefined,
   actionsRegistry: { register: jest.Mock },
   logger?: ReturnType<typeof fakeLogger>,
+  root: Record<string, unknown> = {},
 ): BackendFeature[] {
   return [
     createBackendPlugin({
@@ -71,6 +73,7 @@ function featuresWith(
           ? {}
           : { appPublication: appPublication as never }),
         integrations,
+        ...root,
       },
     }),
     createServiceFactory({
@@ -115,6 +118,27 @@ describe('scaffolderModuleAppPublication', () => {
     for (const call of actionsRegistry.register.mock.calls) {
       expect(call[0].attributes).toEqual({ readOnly: true, idempotent: true });
     }
+  });
+
+  it('registers the read-all permission with the permissions registry', async () => {
+    const actionsRegistry = { register: jest.fn() };
+    const permissionsRegistry = { addPermissions: jest.fn() };
+
+    await startTestBackend({
+      features: [
+        ...featuresWith({ projectPathPrefix: 'example-org' }, actionsRegistry),
+        createServiceFactory({
+          service: coreServices.permissionsRegistry,
+          deps: {},
+          factory: () =>
+            permissionsRegistry as unknown as PermissionsRegistryService,
+        }),
+      ],
+    });
+
+    expect(permissionsRegistry.addPermissions).toHaveBeenCalledWith([
+      expect.objectContaining({ name: 'app-publication.read.all' }),
+    ]);
   });
 
   it('adds the auto-merge template action, which is not an actions-registry action', async () => {
@@ -298,5 +322,55 @@ describe('scaffolderModuleAppPublication', () => {
       expect.stringContaining('appPublication.commitChecks.allowedGroups.0'),
     );
     expect(actionsRegistry.register).toHaveBeenCalledTimes(3);
+  });
+
+  it('warns once at startup when appPublication.readAll is on without permission.enabled, naming both keys', async () => {
+    const actionsRegistry = { register: jest.fn() };
+    const logger = fakeLogger();
+
+    await startTestBackend({
+      features: featuresWith(
+        { projectPathPrefix: 'example-org', readAll: true },
+        actionsRegistry,
+        logger,
+      ),
+    });
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const message = logger.warn.mock.calls[0][0] as string;
+    expect(message).toContain('appPublication.readAll');
+    expect(message).toContain('permission.enabled');
+  });
+
+  it('does not warn when appPublication.readAll and permission.enabled are both on', async () => {
+    const actionsRegistry = { register: jest.fn() };
+    const logger = fakeLogger();
+
+    await startTestBackend({
+      features: featuresWith(
+        { projectPathPrefix: 'example-org', readAll: true },
+        actionsRegistry,
+        logger,
+        { permission: { enabled: true } },
+      ),
+    });
+
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('does not warn when appPublication.readAll is off, whatever permission.enabled says', async () => {
+    const actionsRegistry = { register: jest.fn() };
+    const logger = fakeLogger();
+
+    await startTestBackend({
+      features: featuresWith(
+        { projectPathPrefix: 'example-org' },
+        actionsRegistry,
+        logger,
+        { permission: { enabled: true } },
+      ),
+    });
+
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });

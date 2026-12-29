@@ -15,9 +15,9 @@ Run commands from `workspaces/aws-scaffolder/`.
 `plugins/scaffolder-backend-module-aws-app-secrets` contains the `backend-plugin-module` product
 package for the `scaffolder` plugin. It registers three actions: the scaffolder actions
 `aws:secrets-manager:app-secret:register` and `aws:cognito:app-login-client:ensure`, and the
-actions-registry action `list-app-secrets`. The register and list actions run the same ownership and
-declaration checks; the login client action runs the ownership check only. The role-sized harness is `packages/backend`
-plus unit tests. Product code stays under `plugins/`; the harness contains only wiring and the
+actions-registry action `list-app-secrets`. The register and list actions run the same declaration checks, and
+every action checks ownership; the list action also accepts a holder of `aws-app-secrets.list.all` when `appSecrets.listAll`
+and `permission.enabled` are both on (PDR-012), and the register and login client actions never do. The role-sized harness is `packages/backend` plus unit tests. Product code stays under `plugins/`; the harness contains only wiring and the
 example configuration in `app-config.yaml` and `dynamic-plugins.yaml`.
 
 ## Architecture
