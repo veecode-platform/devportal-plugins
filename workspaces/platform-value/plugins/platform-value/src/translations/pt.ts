@@ -38,18 +38,18 @@ export const ptMessages = {
     'Horas de trabalho manual que os templates substituíram, pela estimativa de cada um.',
   'pillars.queueAvoided.title': 'Fila evitada',
   'pillars.queueAvoided.definition':
-    'Pedidos que viraram autosserviço: criados no portal, sem chamado ao time de plataforma.',
+    'Execuções concluídas de templates que contam no período.',
   'pillars.lossAvoided.title': 'Perda evitada',
   'pillars.lossAvoided.definition':
-    'Gasto e risco que a plataforma evitou, como as fontes conectadas medem.',
+    'O que as fontes conectadas medem como perda evitada.',
   'pillars.adoption.title': 'Adoção',
   'pillars.adoption.definition':
-    'Times e pessoas que usaram a plataforma no período.',
+    'Uso da plataforma no período, como as medidas o contam.',
   'measures.timeSaved.label': 'horas ganhas',
   'measures.timeSaved.title': 'Tempo ganho',
   'measures.timeSaved.description':
     'Execuções concluídas por pessoas fora dos grupos excluídos, vezes a estimativa de cada template.',
-  'measures.templateRuns.label': 'execuções sem chamado',
+  'measures.templateRuns.label': 'execuções concluídas',
   'measures.templateRuns.title': 'Execuções',
   'measures.templateRuns.description':
     'Execuções concluídas de templates por pessoas fora dos grupos excluídos.',
@@ -135,17 +135,15 @@ export const ptMessages = {
   'how.timeSaved.excludesNoGroups':
     'Execuções que falharam ou foram canceladas. Template sem estimativa aparece como Sem estimativa, nunca como zero hora.',
   'how.timeSaved.source':
-    'Scaffolder do portal. A estimativa é a anotação veecode.io/time-saved do template, como estava quando a execução começou.',
-  'how.templateRuns.counts':
-    'Execuções concluídas de templates. Cada uma é um ambiente ou serviço criado sem chamado.',
+    'Scaffolder do portal. A estimativa é a anotação veecode.io/time-saved do template, como estava quando a execução começou. Uma execução sem estimativa recebe a estimativa atual do template.',
+  'how.templateRuns.counts': 'Execuções concluídas de templates.',
   'how.templateRuns.includes':
     'Todos os templates, executados por pessoas fora dos grupos excluídos, em dias cobertos pela coleta.',
   'how.templateRuns.excludes':
     'Execuções que falharam ou foram canceladas, e execuções de {{groups}}.',
   'how.templateRuns.excludesNoGroups':
     'Execuções que falharam ou foram canceladas.',
-  'how.templateRuns.source':
-    'Scaffolder do portal. Comparar com a espera de um chamado depende do sistema de chamados, que não está conectado.',
+  'how.templateRuns.source': 'Scaffolder do portal.',
   'how.configuredSource':
     '{{source}}, combinado no período por {{aggregation}}.',
   'how.aggregation.sum': 'soma',

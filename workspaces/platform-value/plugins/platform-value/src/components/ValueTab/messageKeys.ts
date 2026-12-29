@@ -95,6 +95,32 @@ export function measureDescription(
   return measure.description;
 }
 
+/** The measure that the fixed text of a pillar defines. The other two texts fit any measure. */
+const DEFINED_MEASURE: Partial<Record<MeasureCategory, BuiltinMeasureId>> = {
+  'time-saved': 'time-saved',
+  'queue-avoided': 'template-runs',
+};
+
+/**
+ * The definition a pillar card shows. When the text of the pillar defines one
+ * measure and the headline is another, the headline's own description takes its
+ * place, when it has one.
+ */
+export function pillarDefinition(
+  pillar: PillarView,
+  t: ValueTranslate,
+): string | undefined {
+  const defined = DEFINED_MEASURE[pillar.pillar];
+  if (
+    defined !== undefined &&
+    pillar.state === 'connected' &&
+    pillar.headline.measure.id !== defined
+  ) {
+    return measureDescription(pillar.headline.measure, t);
+  }
+  return t(PILLAR_KEYS[pillar.pillar].definition);
+}
+
 /** The markers a stored source can end with. Older rows have the Portuguese one. */
 const FILLED_LATER_MARKERS = [
   FILLED_LATER_MARKER,

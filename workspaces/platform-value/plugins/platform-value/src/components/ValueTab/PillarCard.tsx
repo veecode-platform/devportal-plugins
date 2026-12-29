@@ -18,6 +18,7 @@ import {
   PILLAR_KEYS,
   measureLabel,
   notConnectedText,
+  pillarDefinition,
   type NotConnectedPillar,
 } from './messageKeys';
 import { Sparkline } from './Sparkline';
@@ -175,7 +176,7 @@ export const PillarCard = ({
 }) => {
   const classes = useStyles();
   const t = useValueTranslation();
-  const keys = PILLAR_KEYS[pillar.pillar];
+  const definition = pillarDefinition(pillar, t);
   return (
     <Card
       variant="outlined"
@@ -191,11 +192,13 @@ export const PillarCard = ({
         <CardContent className={classes.content}>
           <div className={classes.header}>
             <Typography variant="overline" color="textSecondary">
-              {t(keys.title)}
+              {t(PILLAR_KEYS[pillar.pillar].title)}
             </Typography>
-            <Typography variant="body2" color="textSecondary">
-              {t(keys.definition)}
-            </Typography>
+            {definition && (
+              <Typography variant="body2" color="textSecondary">
+                {definition}
+              </Typography>
+            )}
           </div>
           {pillar.state === 'connected' ? (
             <ConnectedParts pillar={pillar} />
