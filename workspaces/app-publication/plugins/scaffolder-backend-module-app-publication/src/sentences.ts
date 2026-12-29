@@ -22,6 +22,8 @@ export const SENTENCE = {
   partial:
     'The sheet is partial: GitLab did not answer within the time limit, so part of it is missing. Do not report this state; call get-app-status again.',
   noPieces: 'The app has no piece yet, so there is nothing to publish.',
+  noPieceName:
+    "The app has Components in the catalog, but none of their names is a piece name, so this tool cannot follow their deploys. A piece name is the Component's name without the app's name and a hyphen in front: it starts with a lowercase letter, holds only lowercase letters, digits and hyphens, and has at most 31 characters. Tell the platform team.",
   notPublished:
     'The app has pieces but has not been deployed yet. Push a change to the default branch to publish it.',
   noProject:
@@ -219,6 +221,14 @@ export const MERGED = (route: Route): string =>
   route.kind === 'direct_push'
     ? 'The change is on the default branch. The app has no piece yet, so nothing was deployed.'
     : 'The change is merged. The app has no piece yet, so nothing was deployed.';
+
+/** The sentence when the change has landed, its pipeline has no deploy job, and no Component name is a piece name. */
+export const MERGED_NO_PIECE_NAME = (route: Route): string =>
+  `${
+    route.kind === 'direct_push'
+      ? 'The change is on the default branch'
+      : 'The change is merged'
+  }, and its pipeline has no deploy job. ${SENTENCE.noPieceName}`;
 
 export const LINT_OR_BUILD = (job: string, route: Route): string =>
   `The check \`${job}\` failed on the change. The end of its log is in its failedJobs entry and usually shows what failed; explain it to the user without repeating any value that looks like a secret. Then run the local checks, which the app's root \`CLAUDE.md\` names if the app has one, ${

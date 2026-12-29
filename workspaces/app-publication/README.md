@@ -164,6 +164,9 @@ initiator-maintainer action. The reasons are in [DECISIONS.md](DECISIONS.md) (PD
   secret that a job uses as a masked CI/CD variable, and print no credential in a job.
 - **Each piece keeps its config in `<piece>/config/<environment>.yaml`.** When the deploy job or the `render` job reports a
   refused config, the next step names that file. The `render` job reports one with a log line `refused <piece> <environment>`.
+- **A Component is a piece of the app only if its name fits.** Its name, without the `<app>-` prefix, must match
+  `^[a-z][a-z0-9-]{0,30}$`. The status actions leave out any other Component, and the backend log names it. When none is
+  left, the next step says that no Component name fits.
 
 ## Configuration
 

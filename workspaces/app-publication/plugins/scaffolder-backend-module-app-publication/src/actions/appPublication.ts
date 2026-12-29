@@ -144,13 +144,14 @@ async function openApp(
   const info = await gitlab.projectInfo(projectShape);
   const projectWebUrl = verifiedProjectAddress(project, info.web_url);
   const defaultBranch = info.default_branch ?? 'main';
-  const pieces = await appPieces(deps, system, credentials);
+  const { pieces, leftOut } = await appPieces(deps, system, credentials);
   const context: FailureContext = {
     gitlab,
     settings: deps.settings,
     defaultBranch,
     projectWebUrl,
     pieces: new Set(pieces.map(piece => piece.name)),
+    noPieceName: pieces.length === 0 && leftOut > 0,
   };
   return {
     system,

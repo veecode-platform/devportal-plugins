@@ -139,6 +139,10 @@ the System are left out, with no note in the sheet.
 
 **Consequences:** A misnamed Component is invisible to this tool. The platform team finds it in the catalog.
 
+**Amended 2026-12-29:** the backend log names each Component left out, with the form a name must fit. When none of the
+app's Component names fits, the next step says so instead of saying that the app has no piece. The names stay out of
+the answer.
+
 ## PDR-010: A deploy that did not run, and a deploy history window
 
 **Status:** Accepted

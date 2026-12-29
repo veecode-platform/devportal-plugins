@@ -118,13 +118,14 @@ export interface AppPiece {
 
 /**
  * The Components of the System, read with the caller's credentials. A piece's
- * name is its Component's name without the app's `<app>-` prefix.
+ * name is its Component's name without the app's `<app>-` prefix. A Component
+ * whose name is not a piece name is left out, and the log names it.
  */
 export async function appPieces(
-  deps: Pick<PublicationDependencies, 'catalog' | 'settings'>,
+  deps: Pick<PublicationDependencies, 'catalog' | 'settings' | 'logger'>,
   system: Entity,
   credentials: BackstageCredentials,
-): Promise<AppPiece[]> {
+): Promise<{ pieces: AppPiece[]; leftOut: number }> {
   const systemRef = stringifyEntityRef({
     kind: 'system',
     namespace: system.metadata.namespace ?? DEFAULT_NAMESPACE,
@@ -135,26 +136,35 @@ export async function appPieces(
     { credentials },
   );
   const prefix = `${system.metadata.name}-`;
-  return items
-    .map(component => {
-      const annotations = component.metadata.annotations ?? {};
-      const dashboard = annotations[deps.settings.dashboardAnnotation];
-      const name = component.metadata.name.startsWith(prefix)
-        ? component.metadata.name.slice(prefix.length)
-        : component.metadata.name;
-      return {
-        entityRef: stringifyEntityRef({
-          kind: 'component',
-          namespace: component.metadata.namespace ?? DEFAULT_NAMESPACE,
-          name: component.metadata.name,
-        }),
-        name,
-        title: component.metadata.title,
-        templateVersion: annotations[TEMPLATE_VERSION_ANNOTATION],
-        dashboardUrl:
-          dashboard && /^https?:\/\//.test(dashboard) ? dashboard : undefined,
-        component,
-      };
-    })
-    .filter(piece => PIECE_PATTERN.test(piece.name));
+  const components = items.map(component => {
+    const annotations = component.metadata.annotations ?? {};
+    const dashboard = annotations[deps.settings.dashboardAnnotation];
+    const name = component.metadata.name.startsWith(prefix)
+      ? component.metadata.name.slice(prefix.length)
+      : component.metadata.name;
+    return {
+      entityRef: stringifyEntityRef({
+        kind: 'component',
+        namespace: component.metadata.namespace ?? DEFAULT_NAMESPACE,
+        name: component.metadata.name,
+      }),
+      name,
+      title: component.metadata.title,
+      templateVersion: annotations[TEMPLATE_VERSION_ANNOTATION],
+      dashboardUrl:
+        dashboard && /^https?:\/\//.test(dashboard) ? dashboard : undefined,
+      component,
+    };
+  });
+  const leftOut = components.filter(piece => !PIECE_PATTERN.test(piece.name));
+  if (leftOut.length > 0) {
+    const refs = leftOut.map(piece => piece.entityRef).join(', ');
+    deps.logger.warn(
+      `Components of ${systemRef} left out of its publication status: ${refs}. A Component counts as a piece only if its name, without the "${prefix}" prefix, matches ${PIECE_PATTERN.source}.`,
+    );
+  }
+  return {
+    pieces: components.filter(piece => PIECE_PATTERN.test(piece.name)),
+    leftOut: leftOut.length,
+  };
 }

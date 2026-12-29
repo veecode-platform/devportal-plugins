@@ -46,6 +46,8 @@ export interface FailureContext {
   /** The project's own web address, the prefix every link the module shows must start with. */
   projectWebUrl: string;
   pieces: ReadonlySet<string>;
+  /** True when the app has Components and none of their names is a piece name. */
+  noPieceName: boolean;
 }
 
 /** The request whose pipeline failed: its number, and its GitLab diff, read once when first needed. */

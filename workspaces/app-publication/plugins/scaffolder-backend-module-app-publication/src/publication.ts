@@ -487,7 +487,9 @@ async function observeDefaultBranch(
               state: 'merged',
               pipeline: out,
               followedCommit,
-              nextStep: S.MERGED(route),
+              nextStep: ctx.noPieceName
+                ? S.MERGED_NO_PIECE_NAME(route)
+                : S.MERGED(route),
             }
           : deploying(out);
       }

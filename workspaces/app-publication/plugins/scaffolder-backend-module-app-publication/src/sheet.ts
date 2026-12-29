@@ -138,7 +138,7 @@ export async function readSheet(
   let nextStep: string;
   if (ctx.pieces.size === 0) {
     state = 'no_pieces';
-    nextStep = S.SENTENCE.noPieces;
+    nextStep = ctx.noPieceName ? S.SENTENCE.noPieceName : S.SENTENCE.noPieces;
   } else if (latest !== undefined && RUNNING_STATES.includes(latest.status)) {
     state = 'publishing';
     nextStep = S.PUBLICATION_RUNNING(latest.sha);
