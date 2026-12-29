@@ -45,6 +45,7 @@ This plugin works in conjunction with:
   - [Installation](#installation)
   - [Configuration](#configuration)
     - [LDAP Connection](#ldap-connection)
+    - [Session Cookie](#session-cookie)
     - [Backend Registration](#backend-registration)
     - [Token Storage (Optional)](#token-storage-optional)
   - [Custom LDAP Logic](#custom-ldap-logic)
@@ -113,6 +114,19 @@ export LDAP_SECRET="admin-password"
 ```
 
 > **Note:** This plugin uses [`ldap-authentication`](https://github.com/shaozi/ldap-authentication) for LDAP operations. The `ldapOpts` are passed to [`ldapjs`](https://github.com/ldapjs/node-ldapjs).
+
+### Session Cookie
+
+The session is kept in an `HttpOnly` cookie. Both settings are optional and go next to `ldapAuthenticationOptions` (under the environment, when you use one):
+
+| Setting | Description | Default |
+|---------|-------------|---------|
+| `cookies.secure` | The browser sends the cookie only over `https` | `true` when `backend.baseUrl` starts with `https`, otherwise `false` |
+| `cookies.field` | Name of the cookie | `backstage-token` |
+
+Behind a proxy that ends TLS, `backend.baseUrl` is the `https` address that the browser uses, so the default is `true`. Set `cookies.secure: false` when `backend.baseUrl` starts with `https` and users also open the portal over plain `http`: without it, the browser drops the cookie there and asks for the password on every reload.
+
+The cookie has no `SameSite` attribute, so the browser applies its own default.
 
 ### Backend Registration
 

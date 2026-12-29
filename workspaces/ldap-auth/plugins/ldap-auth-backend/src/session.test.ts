@@ -2,6 +2,7 @@ import {
   coreServices,
   createBackendModule,
   createBackendPlugin,
+  createServiceFactory,
   type AuthService,
 } from '@backstage/backend-plugin-api';
 import { authServiceFactory } from '@backstage/backend-defaults/auth';
@@ -86,8 +87,13 @@ async function startLdapServer() {
   };
 }
 
-async function startPortal(options: { url: string; withAdmin?: boolean }) {
-  const { url, withAdmin = true } = options;
+async function startPortal(options: {
+  url: string;
+  withAdmin?: boolean;
+  publicUrl?: string;
+  cookies?: { secure: boolean };
+}) {
+  const { url, withAdmin = true, publicUrl, cookies } = options;
   let reportsAuth: AuthService | undefined;
 
   const { server } = await startTestBackend({
@@ -95,6 +101,22 @@ async function startPortal(options: { url: string; withAdmin?: boolean }) {
       authBackend,
       ldapAuthModule,
       authServiceFactory,
+      // Users reach the portal at publicUrl, and the backend itself listens on
+      // plain http, as it does behind a proxy that ends TLS.
+      ...(publicUrl
+        ? [
+            createServiceFactory({
+              service: coreServices.discovery,
+              deps: {},
+              factory: () => ({
+                getBaseUrl: async (id: string): Promise<string> =>
+                  `http://localhost:${server.port()}/api/${id}`,
+                getExternalBaseUrl: async (id: string) =>
+                  `${publicUrl}/api/${id}`,
+              }),
+            }),
+          ]
+        : []),
       catalogServiceMock.factory({
         entities: [user(ANN.username), user(ANN.username, 'partners')],
       }),
@@ -143,6 +165,7 @@ async function startPortal(options: { url: string; withAdmin?: boolean }) {
             providers: {
               other: {},
               ldap: {
+                ...(cookies && { cookies }),
                 ldapAuthenticationOptions: {
                   userSearchBase: BASE_DN,
                   usernameAttribute: 'uid',
@@ -217,6 +240,33 @@ describe('session of a portal user', () => {
         'user:default/ann',
       );
       expect(sessionCookie(reloaded)).toBeTruthy();
+    },
+  );
+
+  it.each([
+    { publicUrl: 'https://portal.example.org', secure: true },
+    { publicUrl: 'http://portal.example.org', secure: false },
+    {
+      publicUrl: 'https://portal.example.org',
+      cookies: { secure: false },
+      secure: false,
+    },
+    {
+      publicUrl: 'http://portal.example.org',
+      cookies: { secure: true },
+      secure: true,
+    },
+  ])(
+    'marks the cookie as Secure by the public address or the setting: %p',
+    async ({ secure, ...options }) => {
+      const portal = await startPortal({ url: ldapServer.url, ...options });
+      const signedIn = await portal.signIn(ANN);
+      const reloaded = await portal.reload(sessionCookie(signedIn)!);
+
+      for (const res of [signedIn, reloaded]) {
+        expect(res.status).toBe(200);
+        expect(/; Secure/.test(String(res.get('Set-Cookie')))).toBe(secure);
+      }
     },
   );
 

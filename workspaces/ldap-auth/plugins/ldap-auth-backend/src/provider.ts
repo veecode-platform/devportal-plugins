@@ -216,10 +216,12 @@ export const ldap = {
     create(options: ProviderCreateOptions) {
         return (factoryOptions: {
             config: ConfigLike;
+            // address of the auth plugin as the browser sees it
+            baseUrl?: string;
             logger?: { warn(message: string): void };
             resolverContext: AuthResolverContext;
         }) => {
-            const { config, logger, resolverContext } = factoryOptions;
+            const { config, baseUrl, logger, resolverContext } = factoryOptions;
             const cnf = resolveProviderConfig(config, {
                 warn: message => logger?.warn(message),
             });
@@ -232,7 +234,10 @@ export const ldap = {
 
             cnf.cookies = {
                 field: cnf?.cookies?.field || COOKIE_FIELD_KEY,
-                secure: cnf?.cookies?.secure || false,
+                secure:
+                    cnf?.cookies?.secure ??
+                    baseUrl?.startsWith('https:') ??
+                    false,
             };
 
             const authHandler =
