@@ -1,0 +1,49 @@
+diff --git a/dist/components/ContentModal.esm.js b/dist/components/ContentModal.esm.js
+index eaf3990d7854d39eeae0c59d47578f6a6251bd31..735b30de22cdb52595d44298ebf1478a849040b2 100644
+--- a/dist/components/ContentModal.esm.js
++++ b/dist/components/ContentModal.esm.js
+@@ -1,8 +1,8 @@
+ import { jsxs, jsx } from 'react/jsx-runtime';
+ import { useState } from 'react';
+ import { Link } from '@backstage/core-components';
+-import Modal from '@material-ui/core/Modal';
+-import Box from '@material-ui/core/Box';
++import { Modal } from '@material-ui/core';
++import { Box } from '@material-ui/core';
+ import { makeStyles } from '@material-ui/core/styles';
+ 
+ const useStyles = makeStyles(
+diff --git a/dist/components/SettingsModal.esm.js b/dist/components/SettingsModal.esm.js
+index 7fbf030af73c57ef43234584b06cfd5c45ccca63..3eb20366f08de94fec7117b6e9601d59a2de90ae 100644
+--- a/dist/components/SettingsModal.esm.js
++++ b/dist/components/SettingsModal.esm.js
+@@ -1,10 +1,10 @@
+ import { jsxs, jsx } from 'react/jsx-runtime';
+ import { useTranslationRef } from '@backstage/frontend-plugin-api';
+-import Button from '@material-ui/core/Button';
+-import Dialog from '@material-ui/core/Dialog';
+-import DialogActions from '@material-ui/core/DialogActions';
+-import DialogContent from '@material-ui/core/DialogContent';
+-import DialogTitle from '@material-ui/core/DialogTitle';
++import { Button } from '@material-ui/core';
++import { Dialog } from '@material-ui/core';
++import { DialogActions } from '@material-ui/core';
++import { DialogContent } from '@material-ui/core';
++import { DialogTitle } from '@material-ui/core';
+ import { homeReactTranslationRef } from '../translation.esm.js';
+ 
+ const SettingsModal = (props) => {
+diff --git a/dist/extensions.esm.js b/dist/extensions.esm.js
+index 87486967168033f37b80b6994c03753a8ab0e657..4abf7a3161a252fb7ddb113ef93053d449c8effc 100644
+--- a/dist/extensions.esm.js
++++ b/dist/extensions.esm.js
+@@ -1,7 +1,7 @@
+ import { jsx, jsxs } from 'react/jsx-runtime';
+ import { Suspense, useState } from 'react';
+-import CircularProgress from '@material-ui/core/CircularProgress';
+-import IconButton from '@material-ui/core/IconButton';
++import { CircularProgress } from '@material-ui/core';
++import { IconButton } from '@material-ui/core';
+ import SettingsIcon from '@material-ui/icons/Settings';
+ import { InfoCard } from '@backstage/core-components';
+ import { SettingsModal } from './components/SettingsModal.esm.js';

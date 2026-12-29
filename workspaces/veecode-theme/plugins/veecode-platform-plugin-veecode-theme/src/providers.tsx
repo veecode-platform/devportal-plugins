@@ -10,6 +10,7 @@ import { veecodeDark } from './themes/veecodeDark';
 // NOTE: this import breaks `backstage-cli package build` (Rollup) — but that step is not on the dynamic-plugin path
 // (export-dynamic depends only on `tsc`), so it's a non-issue for the runtime artifact.
 import './styles/bui-tokens.css';
+import './styles/empty-state.css';
 
 /**
  * VeeCode light theme provider.

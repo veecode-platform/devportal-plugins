@@ -1,5 +1,11 @@
 # @veecode-platform/plugin-veecode-homepage
 
+## 1.0.7
+
+### Patch Changes
+
+- The home cards draw their buttons, lists and texts with the Material UI v4 the portal shares, not with a copy of their own. The copy added its style sheets after the portal's and turned the "Administration" menu entry black on the dark menu. `@backstage/plugin-home` and `@backstage/plugin-home-react` are patched to import from the shared name.
+
 ## 1.0.6
 
 ### Patch Changes

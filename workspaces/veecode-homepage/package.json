@@ -53,7 +53,9 @@
     "react": "^18.0.2",
     "react-dom": "^18.0.2",
     "react-router": "^6.3.0",
-    "react-router-dom": "^6.3.0"
+    "react-router-dom": "^6.3.0",
+    "@backstage/plugin-home@npm:^0.9.9": "patch:@backstage/plugin-home@npm%3A0.9.12#~/.yarn/patches/@backstage-plugin-home-npm-0.9.12-037279a380.patch",
+    "@backstage/plugin-home-react@npm:^0.1.44": "patch:@backstage/plugin-home-react@npm%3A0.1.44#~/.yarn/patches/@backstage-plugin-home-react-npm-0.1.44-1b2dcef6d3.patch"
   },
   "prettier": "@backstage/cli/config/prettier",
   "lint-staged": {

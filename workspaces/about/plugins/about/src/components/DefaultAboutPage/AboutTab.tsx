@@ -1,7 +1,5 @@
 import { InfoCard, Progress } from '@backstage/core-components';
 import Avatar from '@mui/material/Avatar';
-import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
 import Grid from '@mui/material/Grid';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
@@ -10,19 +8,14 @@ import ListItemText from '@mui/material/ListItemText';
 import Alert from '@mui/material/Alert';
 import { VeecodeLogoIcon } from './DevportalIcon';
 import { BackstageLogoIcon } from './BackstageLogoIcon';
-import { useInfo, useSpec } from '../../hooks';
-import {
-  devportalVersionText,
-  hasUpdate,
-  versionOrNotReported,
-} from './versionText';
+import { useInfo } from '../../hooks';
+import { versionOrNotReported } from './versionText';
 import DescriptionIcon from '@mui/icons-material/Description';
 import MemoryIcon from '@mui/icons-material/Memory';
 import DeveloperBoardIcon from '@mui/icons-material/DeveloperBoard';
 
 export const AboutTab = () => {
   const { about, loading, error } = useInfo();
-  const { lastVersion } = useSpec();
 
   if (loading) {
     return <Progress />;
@@ -50,26 +43,10 @@ export const AboutTab = () => {
                   <VeecodeLogoIcon/>
                 </Avatar>
               </ListItemAvatar>
-              <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <ListItemText
-                  primary="Devportal Version"
-                  secondary={devportalVersionText(
-                    about?.devportalVersion,
-                    lastVersion,
-                  )}
-                />
-                {hasUpdate(about?.devportalVersion, lastVersion) && (
-                  <Chip label="New" sx={{
-                    height: '24px',
-                    minWidth: '24px',
-                    fontSize: '0.75rem',
-                    backgroundColor: '#B8B344',
-                    ml: 1,
-                    alignSelf: 'flex-end',
-                    transform: 'translateY(3px)',
-                  }}/>
-                )}
-              </Box>
+              <ListItemText
+                primary="Devportal Version"
+                secondary={versionOrNotReported(about?.devportalVersion)}
+              />
             </ListItem>
 
             {/** Operating Sistem */}

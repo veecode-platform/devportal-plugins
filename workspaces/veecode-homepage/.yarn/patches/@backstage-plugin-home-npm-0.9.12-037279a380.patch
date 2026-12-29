@@ -1,0 +1,385 @@
+diff --git a/dist/componentRenderers/ComponentAccordion.esm.js b/dist/componentRenderers/ComponentAccordion.esm.js
+index 68cf5ca3c28bc57de3d63d4d8d8db74500b99b3e..7c8b1d541b9f8e30efb2bd83ccee811441b96580 100644
+--- a/dist/componentRenderers/ComponentAccordion.esm.js
++++ b/dist/componentRenderers/ComponentAccordion.esm.js
+@@ -1,11 +1,11 @@
+ import { jsxs, Fragment, jsx } from 'react/jsx-runtime';
+ import { useState } from 'react';
+ import { SettingsModal } from '@backstage/plugin-home-react';
+-import Accordion from '@material-ui/core/Accordion';
+-import AccordionDetails from '@material-ui/core/AccordionDetails';
+-import AccordionSummary from '@material-ui/core/AccordionSummary';
+-import Typography from '@material-ui/core/Typography';
+-import IconButton from '@material-ui/core/IconButton';
++import { Accordion } from '@material-ui/core';
++import { AccordionDetails } from '@material-ui/core';
++import { AccordionSummary } from '@material-ui/core';
++import { Typography } from '@material-ui/core';
++import { IconButton } from '@material-ui/core';
+ import { makeStyles } from '@material-ui/core/styles';
+ import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
+ import SettingsIcon from '@material-ui/icons/Settings';
+diff --git a/dist/componentRenderers/ComponentTabs/ComponentTabs.esm.js b/dist/componentRenderers/ComponentTabs/ComponentTabs.esm.js
+index d503bd8862fad2b459808e01286d5b203d55d5f1..709a00e5e0bd83dfe987516a7483bb9c616841ba 100644
+--- a/dist/componentRenderers/ComponentTabs/ComponentTabs.esm.js
++++ b/dist/componentRenderers/ComponentTabs/ComponentTabs.esm.js
+@@ -1,7 +1,7 @@
+ import { jsxs, jsx } from 'react/jsx-runtime';
+ import { useState } from 'react';
+-import Tabs from '@material-ui/core/Tabs';
+-import Tab from '@material-ui/core/Tab';
++import { Tabs } from '@material-ui/core';
++import { Tab } from '@material-ui/core';
+ import { InfoCard } from '@backstage/core-components';
+ 
+ const ComponentTabs = (props) => {
+diff --git a/dist/components/CustomHomepage/AddWidgetDialog.esm.js b/dist/components/CustomHomepage/AddWidgetDialog.esm.js
+index 9371aa8db1bce08c7264cfe0c01f5b5dd32643f3..8139f4bafafec4f6661012c4a6f8c6d6b27bea19 100644
+--- a/dist/components/CustomHomepage/AddWidgetDialog.esm.js
++++ b/dist/components/CustomHomepage/AddWidgetDialog.esm.js
+@@ -1,13 +1,13 @@
+ import { jsxs, Fragment, jsx } from 'react/jsx-runtime';
+-import Box from '@material-ui/core/Box';
+-import List from '@material-ui/core/List';
+-import ListItem from '@material-ui/core/ListItem';
+-import DialogContent from '@material-ui/core/DialogContent';
+-import DialogTitle from '@material-ui/core/DialogTitle';
+-import ListItemAvatar from '@material-ui/core/ListItemAvatar';
++import { Box } from '@material-ui/core';
++import { List } from '@material-ui/core';
++import { ListItem } from '@material-ui/core';
++import { DialogContent } from '@material-ui/core';
++import { DialogTitle } from '@material-ui/core';
++import { ListItemAvatar } from '@material-ui/core';
+ import AddIcon from '@material-ui/icons/Add';
+-import ListItemText from '@material-ui/core/ListItemText';
+-import Typography from '@material-ui/core/Typography';
++import { ListItemText } from '@material-ui/core';
++import { Typography } from '@material-ui/core';
+ import { useTranslationRef } from '@backstage/frontend-plugin-api';
+ import { homeTranslationRef } from '../../translation.esm.js';
+ 
+diff --git a/dist/components/CustomHomepage/CustomHomepageButtons.esm.js b/dist/components/CustomHomepage/CustomHomepageButtons.esm.js
+index 3662bec654e01d8d0b97b58798591c9ea67b9d66..dd2bf699f06a46dd359baace58fca1ef20b4c3e6 100644
+--- a/dist/components/CustomHomepage/CustomHomepageButtons.esm.js
++++ b/dist/components/CustomHomepage/CustomHomepageButtons.esm.js
+@@ -1,5 +1,5 @@
+ import { jsx, Fragment, jsxs } from 'react/jsx-runtime';
+-import Button from '@material-ui/core/Button';
++import { Button } from '@material-ui/core';
+ import { makeStyles, createStyles } from '@material-ui/core/styles';
+ import SaveIcon from '@material-ui/icons/Save';
+ import DeleteIcon from '@material-ui/icons/Delete';
+diff --git a/dist/components/CustomHomepage/CustomHomepageGrid.esm.js b/dist/components/CustomHomepage/CustomHomepageGrid.esm.js
+index e72c364961cd581fbd08e6e0eda40b494c3becbc..0fe17a339c540c980d3a484fcc899917e1f6d2af 100644
+--- a/dist/components/CustomHomepage/CustomHomepageGrid.esm.js
++++ b/dist/components/CustomHomepage/CustomHomepageGrid.esm.js
+@@ -4,12 +4,12 @@ import { WidthProvider, Responsive } from 'react-grid-layout';
+ import { useElementFilter, getComponentData, useApi, storageApiRef } from '@backstage/core-plugin-api';
+ import 'react-grid-layout/css/styles.css';
+ import 'react-resizable/css/styles.css';
+-import Dialog from '@material-ui/core/Dialog';
++import { Dialog } from '@material-ui/core';
+ import { useTheme, makeStyles, createStyles } from '@material-ui/core/styles';
+ import { compact } from 'lodash';
+ import useObservable from 'react-use/esm/useObservable';
+ import { Progress, ContentHeader, ErrorBoundary } from '@backstage/core-components';
+-import Typography from '@material-ui/core/Typography';
++import { Typography } from '@material-ui/core';
+ import { WidgetSettingsOverlay } from './WidgetSettingsOverlay.esm.js';
+ import { AddWidgetDialog } from './AddWidgetDialog.esm.js';
+ import { CustomHomepageButtons } from './CustomHomepageButtons.esm.js';
+diff --git a/dist/components/CustomHomepage/WidgetSettingsOverlay.esm.js b/dist/components/CustomHomepage/WidgetSettingsOverlay.esm.js
+index 3adfd563f6e70ad4f92757df7b6b97d45d011298..be23d9482a499c3cd1219a6f224bd45f96640202 100644
+--- a/dist/components/CustomHomepage/WidgetSettingsOverlay.esm.js
++++ b/dist/components/CustomHomepage/WidgetSettingsOverlay.esm.js
+@@ -1,11 +1,11 @@
+ import { jsxs, jsx } from 'react/jsx-runtime';
+-import Button from '@material-ui/core/Button';
+-import Dialog from '@material-ui/core/Dialog';
+-import DialogActions from '@material-ui/core/DialogActions';
+-import DialogContent from '@material-ui/core/DialogContent';
+-import Grid from '@material-ui/core/Grid';
+-import IconButton from '@material-ui/core/IconButton';
+-import Tooltip from '@material-ui/core/Tooltip';
++import { Button } from '@material-ui/core';
++import { Dialog } from '@material-ui/core';
++import { DialogActions } from '@material-ui/core';
++import { DialogContent } from '@material-ui/core';
++import { Grid } from '@material-ui/core';
++import { IconButton } from '@material-ui/core';
++import { Tooltip } from '@material-ui/core';
+ import { makeStyles, createStyles, alpha } from '@material-ui/core/styles';
+ import DeleteIcon from '@material-ui/icons/Delete';
+ import SettingsIcon from '@material-ui/icons/Settings';
+diff --git a/dist/components/StarredEntityListItem/StarredEntityListItem.esm.js b/dist/components/StarredEntityListItem/StarredEntityListItem.esm.js
+index be3fc89af49dfa945db27c5c99f1a3f02feecfdd..a20250610f41689b99058ca24d7e1bf875a2f4b7 100644
+--- a/dist/components/StarredEntityListItem/StarredEntityListItem.esm.js
++++ b/dist/components/StarredEntityListItem/StarredEntityListItem.esm.js
+@@ -1,8 +1,8 @@
+ import { jsxs, jsx } from 'react/jsx-runtime';
+ import { entityRouteRef, EntityDisplayName, entityRouteParams } from '@backstage/plugin-catalog-react';
+-import ListItem from '@material-ui/core/ListItem';
+-import ListItemIcon from '@material-ui/core/ListItemIcon';
+-import ListItemText from '@material-ui/core/ListItemText';
++import { ListItem } from '@material-ui/core';
++import { ListItemIcon } from '@material-ui/core';
++import { ListItemText } from '@material-ui/core';
+ import { Link } from 'react-router-dom';
+ import { useRouteRef } from '@backstage/core-plugin-api';
+ import { FavoriteToggle } from '@backstage/core-components';
+diff --git a/dist/components/VisitList/ItemCategory.esm.js b/dist/components/VisitList/ItemCategory.esm.js
+index c9ca55253431b746abc260b5f3c597187cf676de..8114cc31a40b93686850be1a7d2323b6e9265ace 100644
+--- a/dist/components/VisitList/ItemCategory.esm.js
++++ b/dist/components/VisitList/ItemCategory.esm.js
+@@ -1,5 +1,5 @@
+ import { jsx } from 'react/jsx-runtime';
+-import Chip from '@material-ui/core/Chip';
++import { Chip } from '@material-ui/core';
+ import { makeStyles } from '@material-ui/core/styles';
+ import { useVisitDisplay } from './Context.esm.js';
+ 
+diff --git a/dist/components/VisitList/ItemDetail.esm.js b/dist/components/VisitList/ItemDetail.esm.js
+index 054e7d28e6efbe592a514d30894fa2c3b474c863..6047d13f58e96172b4baf5f044f2a4cbde0b2ddc 100644
+--- a/dist/components/VisitList/ItemDetail.esm.js
++++ b/dist/components/VisitList/ItemDetail.esm.js
+@@ -1,5 +1,5 @@
+ import { jsx, jsxs } from 'react/jsx-runtime';
+-import Typography from '@material-ui/core/Typography';
++import { Typography } from '@material-ui/core';
+ import { DateTime } from 'luxon';
+ 
+ const ItemDetailHits = ({ visit }) => /* @__PURE__ */ jsxs(Typography, { component: "span", variant: "caption", color: "textSecondary", children: [
+diff --git a/dist/components/VisitList/ItemName.esm.js b/dist/components/VisitList/ItemName.esm.js
+index 20f2bf760aff1beb7f62a266809e17048493e3bb..bfc60f2066593093c919475cedfc990d92be890b 100644
+--- a/dist/components/VisitList/ItemName.esm.js
++++ b/dist/components/VisitList/ItemName.esm.js
+@@ -1,5 +1,5 @@
+ import { jsx } from 'react/jsx-runtime';
+-import Typography from '@material-ui/core/Typography';
++import { Typography } from '@material-ui/core';
+ import { makeStyles } from '@material-ui/core/styles';
+ import { Link } from '@backstage/core-components';
+ import { EntityRefLink } from '@backstage/plugin-catalog-react';
+diff --git a/dist/components/VisitList/VisitList.esm.js b/dist/components/VisitList/VisitList.esm.js
+index a0a33e3ce3feb1316cb39bbe120a929bfc1e417d..75227a93dc91751b5958818feed89fc493d53b5b 100644
+--- a/dist/components/VisitList/VisitList.esm.js
++++ b/dist/components/VisitList/VisitList.esm.js
+@@ -1,6 +1,6 @@
+ import { jsxs, Fragment, jsx } from 'react/jsx-runtime';
+-import Collapse from '@material-ui/core/Collapse';
+-import List from '@material-ui/core/List';
++import { Collapse } from '@material-ui/core';
++import { List } from '@material-ui/core';
+ import { VisitListItem } from './VisitListItem.esm.js';
+ import { VisitListEmpty } from './VisitListEmpty.esm.js';
+ import { VisitListFew } from './VisitListFew.esm.js';
+diff --git a/dist/components/VisitList/VisitListEmpty.esm.js b/dist/components/VisitList/VisitListEmpty.esm.js
+index 132b3837ccdb9f270172a3bd1617d52a8247584a..1252215124205a40ab146adbf6b9da0e03932292 100644
+--- a/dist/components/VisitList/VisitListEmpty.esm.js
++++ b/dist/components/VisitList/VisitListEmpty.esm.js
+@@ -1,6 +1,6 @@
+ import { jsxs, Fragment, jsx } from 'react/jsx-runtime';
+ import { useTranslationRef } from '@backstage/frontend-plugin-api';
+-import Typography from '@material-ui/core/Typography';
++import { Typography } from '@material-ui/core';
+ import { homeTranslationRef } from '../../translation.esm.js';
+ 
+ const VisitListEmpty = () => {
+diff --git a/dist/components/VisitList/VisitListFew.esm.js b/dist/components/VisitList/VisitListFew.esm.js
+index 3b0398f24ec5dbfa6a3698777477cec303fc42ee..2cd689b523d881c357f04b1b0f0a189b5e8f2b39 100644
+--- a/dist/components/VisitList/VisitListFew.esm.js
++++ b/dist/components/VisitList/VisitListFew.esm.js
+@@ -1,6 +1,6 @@
+ import { jsx, Fragment } from 'react/jsx-runtime';
+ import { useTranslationRef } from '@backstage/frontend-plugin-api';
+-import Typography from '@material-ui/core/Typography';
++import { Typography } from '@material-ui/core';
+ import { homeTranslationRef } from '../../translation.esm.js';
+ 
+ const VisitListFew = () => {
+diff --git a/dist/components/VisitList/VisitListItem.esm.js b/dist/components/VisitList/VisitListItem.esm.js
+index 273243b68c126235e85065d5135bb43b8b01b26d..671b4ce4b97cff00b82b4a7bf8c4fbe06eec9d98 100644
+--- a/dist/components/VisitList/VisitListItem.esm.js
++++ b/dist/components/VisitList/VisitListItem.esm.js
+@@ -1,7 +1,7 @@
+ import { jsxs, jsx } from 'react/jsx-runtime';
+-import ListItem from '@material-ui/core/ListItem';
+-import ListItemAvatar from '@material-ui/core/ListItemAvatar';
+-import ListItemText from '@material-ui/core/ListItemText';
++import { ListItem } from '@material-ui/core';
++import { ListItemAvatar } from '@material-ui/core';
++import { ListItemText } from '@material-ui/core';
+ import { makeStyles } from '@material-ui/core/styles';
+ import { ItemName } from './ItemName.esm.js';
+ import { ItemDetail } from './ItemDetail.esm.js';
+diff --git a/dist/components/VisitList/VisitListSkeleton.esm.js b/dist/components/VisitList/VisitListSkeleton.esm.js
+index 8892956abad92787eedc4f8e5e1ff6bbe4414a08..2329c76fcc90dfdb1cda088dff057b0221db1809 100644
+--- a/dist/components/VisitList/VisitListSkeleton.esm.js
++++ b/dist/components/VisitList/VisitListSkeleton.esm.js
+@@ -1,8 +1,8 @@
+ import { jsxs, Fragment, jsx } from 'react/jsx-runtime';
+-import Collapse from '@material-ui/core/Collapse';
+-import ListItem from '@material-ui/core/ListItem';
+-import ListItemAvatar from '@material-ui/core/ListItemAvatar';
+-import ListItemText from '@material-ui/core/ListItemText';
++import { Collapse } from '@material-ui/core';
++import { ListItem } from '@material-ui/core';
++import { ListItemAvatar } from '@material-ui/core';
++import { ListItemText } from '@material-ui/core';
+ import { makeStyles } from '@material-ui/core/styles';
+ import Skeleton from '@material-ui/lab/Skeleton';
+ 
+diff --git a/dist/homePageComponents/CompanyLogo/CompanyLogo.esm.js b/dist/homePageComponents/CompanyLogo/CompanyLogo.esm.js
+index 3992569364338af5c799aa807208c7e1335a9fd5..4e0e4217f1a18dfca29c3201afcd3fdc3a85773c 100644
+--- a/dist/homePageComponents/CompanyLogo/CompanyLogo.esm.js
++++ b/dist/homePageComponents/CompanyLogo/CompanyLogo.esm.js
+@@ -1,5 +1,5 @@
+ import { jsx, Fragment } from 'react/jsx-runtime';
+-import Typography from '@material-ui/core/Typography';
++import { Typography } from '@material-ui/core';
+ import { useApi, configApiRef } from '@backstage/core-plugin-api';
+ 
+ const CompanyLogo = (props) => {
+diff --git a/dist/homePageComponents/FeaturedDocsCard/Content.esm.js b/dist/homePageComponents/FeaturedDocsCard/Content.esm.js
+index 5943ae97879fab85cf1e8933eb009a6ecb83cc30..d26f2cb5dac1e41a6d45dc9352b9521703340ccd 100644
+--- a/dist/homePageComponents/FeaturedDocsCard/Content.esm.js
++++ b/dist/homePageComponents/FeaturedDocsCard/Content.esm.js
+@@ -3,7 +3,7 @@ import useAsync from 'react-use/esm/useAsync';
+ import { Progress, ErrorPanel, Link, EmptyState, LinkButton } from '@backstage/core-components';
+ import { catalogApiRef, EntityDisplayName } from '@backstage/plugin-catalog-react';
+ import { useApi } from '@backstage/core-plugin-api';
+-import Typography from '@material-ui/core/Typography';
++import { Typography } from '@material-ui/core';
+ import { makeStyles } from '@material-ui/core/styles';
+ import { stringifyEntityRef } from '@backstage/catalog-model';
+ import { useTranslationRef } from '@backstage/frontend-plugin-api';
+diff --git a/dist/homePageComponents/QuickStart/Content.esm.js b/dist/homePageComponents/QuickStart/Content.esm.js
+index 1143d944eb2c6390155bb676cc9e27e28642e53c..e52ea402a5b3ad3f9ee3e2bafe68d6e4d4f42d43 100644
+--- a/dist/homePageComponents/QuickStart/Content.esm.js
++++ b/dist/homePageComponents/QuickStart/Content.esm.js
+@@ -1,7 +1,7 @@
+ import { jsxs, Fragment, jsx } from 'react/jsx-runtime';
+ import { Link } from '@backstage/core-components';
+-import Typography from '@material-ui/core/Typography';
+-import Grid from '@material-ui/core/Grid';
++import { Typography } from '@material-ui/core';
++import { Grid } from '@material-ui/core';
+ import { ContentModal } from '@backstage/plugin-home-react';
+ import { useStyles } from './styles.esm.js';
+ import { useTranslationRef } from '@backstage/frontend-plugin-api';
+diff --git a/dist/homePageComponents/RandomJoke/Actions.esm.js b/dist/homePageComponents/RandomJoke/Actions.esm.js
+index d09bd8bff13da4f6178c8913c9aba793dee6ad7c..33b2e6dab6c313a3775569f64b77e1225f5f62a1 100644
+--- a/dist/homePageComponents/RandomJoke/Actions.esm.js
++++ b/dist/homePageComponents/RandomJoke/Actions.esm.js
+@@ -1,5 +1,5 @@
+ import { jsx } from 'react/jsx-runtime';
+-import Button from '@material-ui/core/Button';
++import { Button } from '@material-ui/core';
+ import { useRandomJoke } from './Context.esm.js';
+ 
+ const Actions = () => {
+diff --git a/dist/homePageComponents/RandomJoke/Content.esm.js b/dist/homePageComponents/RandomJoke/Content.esm.js
+index b78d4baa67282f3350a15febb580a6c4799f5209..07860adc511c2d7050955aabcbbd846183d16c40 100644
+--- a/dist/homePageComponents/RandomJoke/Content.esm.js
++++ b/dist/homePageComponents/RandomJoke/Content.esm.js
+@@ -1,5 +1,5 @@
+ import { jsx, jsxs } from 'react/jsx-runtime';
+-import Typography from '@material-ui/core/Typography';
++import { Typography } from '@material-ui/core';
+ import { useRandomJoke } from './Context.esm.js';
+ 
+ const Content = () => {
+diff --git a/dist/homePageComponents/RandomJoke/Settings.esm.js b/dist/homePageComponents/RandomJoke/Settings.esm.js
+index 9d03f31780f4acb84470becbe4f675f44d8a3f1c..ea5b573860f43d12cab037f8be2a6e0f928538bc 100644
+--- a/dist/homePageComponents/RandomJoke/Settings.esm.js
++++ b/dist/homePageComponents/RandomJoke/Settings.esm.js
+@@ -1,9 +1,9 @@
+ import { jsxs, jsx } from 'react/jsx-runtime';
+-import FormControl from '@material-ui/core/FormControl';
+-import FormLabel from '@material-ui/core/FormLabel';
+-import RadioGroup from '@material-ui/core/RadioGroup';
+-import FormControlLabel from '@material-ui/core/FormControlLabel';
+-import Radio from '@material-ui/core/Radio';
++import { FormControl } from '@material-ui/core';
++import { FormLabel } from '@material-ui/core';
++import { RadioGroup } from '@material-ui/core';
++import { FormControlLabel } from '@material-ui/core';
++import { Radio } from '@material-ui/core';
+ import { useRandomJoke } from './Context.esm.js';
+ import upperFirst from 'lodash/upperFirst';
+ 
+diff --git a/dist/homePageComponents/StarredEntities/Content.esm.js b/dist/homePageComponents/StarredEntities/Content.esm.js
+index 4ccb405781874e95a01669ad159f90b1ffa75bfc..48e486ca88a3a130e95f8b236a1d238b63e8d063 100644
+--- a/dist/homePageComponents/StarredEntities/Content.esm.js
++++ b/dist/homePageComponents/StarredEntities/Content.esm.js
+@@ -3,10 +3,10 @@ import { catalogApiRef, useStarredEntities } from '@backstage/plugin-catalog-rea
+ import { stringifyEntityRef } from '@backstage/catalog-model';
+ import { useApi } from '@backstage/core-plugin-api';
+ import { Progress, ResponseErrorPanel } from '@backstage/core-components';
+-import List from '@material-ui/core/List';
+-import Typography from '@material-ui/core/Typography';
+-import Tabs from '@material-ui/core/Tabs';
+-import Tab from '@material-ui/core/Tab';
++import { List } from '@material-ui/core';
++import { Typography } from '@material-ui/core';
++import { Tabs } from '@material-ui/core';
++import { Tab } from '@material-ui/core';
+ import { useState } from 'react';
+ import useAsync from 'react-use/esm/useAsync';
+ import { StarredEntityListItem } from '../../components/StarredEntityListItem/StarredEntityListItem.esm.js';
+diff --git a/dist/homePageComponents/Toolkit/Content.esm.js b/dist/homePageComponents/Toolkit/Content.esm.js
+index a1b01d50fc702d07cc28906ae406b77a1a7f502f..1213c351e6cbf7e205894295dffce4f7d710d6c2 100644
+--- a/dist/homePageComponents/Toolkit/Content.esm.js
++++ b/dist/homePageComponents/Toolkit/Content.esm.js
+@@ -1,8 +1,8 @@
+ import { jsx, jsxs } from 'react/jsx-runtime';
+ import { Link } from '@backstage/core-components';
+-import List from '@material-ui/core/List';
+-import ListItemIcon from '@material-ui/core/ListItemIcon';
+-import ListItemText from '@material-ui/core/ListItemText';
++import { List } from '@material-ui/core';
++import { ListItemIcon } from '@material-ui/core';
++import { ListItemText } from '@material-ui/core';
+ import { makeStyles } from '@material-ui/core/styles';
+ import { useToolkit } from './Context.esm.js';
+ 
+diff --git a/dist/homePageComponents/VisitedByType/Actions.esm.js b/dist/homePageComponents/VisitedByType/Actions.esm.js
+index 78ba4bf040ace9578f4c3ffb100b48b2178e450d..786141b703816a62a4a0271b70b9830de6b5e189 100644
+--- a/dist/homePageComponents/VisitedByType/Actions.esm.js
++++ b/dist/homePageComponents/VisitedByType/Actions.esm.js
+@@ -1,6 +1,6 @@
+ import { jsx, Fragment } from 'react/jsx-runtime';
+ import { useCallback } from 'react';
+-import Button from '@material-ui/core/Button';
++import { Button } from '@material-ui/core';
+ import { useContext } from './Context.esm.js';
+ import { useTranslationRef } from '@backstage/frontend-plugin-api';
+ import { homeTranslationRef } from '../../translation.esm.js';
+diff --git a/dist/homePageComponents/VisitedByType/Content.esm.js b/dist/homePageComponents/VisitedByType/Content.esm.js
+index 1caeaf8c88e50f8b539a21ce141e4c00d98f9035..b0094a2baf873dfe555d42fff54131d9f97c2236 100644
+--- a/dist/homePageComponents/VisitedByType/Content.esm.js
++++ b/dist/homePageComponents/VisitedByType/Content.esm.js
+@@ -7,7 +7,7 @@ import { visitsApiRef } from '../../api/VisitsApi.esm.js';
+ import { useContext } from './Context.esm.js';
+ import { useApiHolder, useApi, configApiRef } from '@backstage/core-plugin-api';
+ import useAsync from 'react-use/esm/useAsync';
+-import Typography from '@material-ui/core/Typography';
++import { Typography } from '@material-ui/core';
+ import { useTranslationRef } from '@backstage/frontend-plugin-api';
+ import { homeTranslationRef } from '../../translation.esm.js';
+ 
+diff --git a/dist/homePageComponents/WelcomeTitle/WelcomeTitle.esm.js b/dist/homePageComponents/WelcomeTitle/WelcomeTitle.esm.js
+index 6bf1b73e3ce4c14fc3608b4f51db72c81296481b..15fb1179a097d0d6e8662dab8f971542cfeba5df 100644
+--- a/dist/homePageComponents/WelcomeTitle/WelcomeTitle.esm.js
++++ b/dist/homePageComponents/WelcomeTitle/WelcomeTitle.esm.js
+@@ -1,7 +1,7 @@
+ import { jsx } from 'react/jsx-runtime';
+ import { useApi, identityApiRef, alertApiRef } from '@backstage/core-plugin-api';
+-import Tooltip from '@material-ui/core/Tooltip';
+-import Typography from '@material-ui/core/Typography';
++import { Tooltip } from '@material-ui/core';
++import { Typography } from '@material-ui/core';
+ import { useMemo, useEffect } from 'react';
+ import useAsync from 'react-use/esm/useAsync';
+ import { getTimeBasedGreeting } from './timeUtil.esm.js';
