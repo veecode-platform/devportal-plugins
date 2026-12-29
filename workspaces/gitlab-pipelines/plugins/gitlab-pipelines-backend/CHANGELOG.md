@@ -8,5 +8,6 @@
 
 ### Patch Changes
 
+- A `spec.owner` without a namespace is now read as one of the entity's own namespace, as the catalog does. Before, the backend looked for it in `default`, so on an entity of another namespace a group of the same name in `default` passed as the owner, and the real owner was refused.
 - Updated dependencies [314c777]
   - @veecode-platform/gitlab-pipelines-common@1.1.0

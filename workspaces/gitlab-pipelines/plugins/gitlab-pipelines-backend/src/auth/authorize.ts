@@ -1,5 +1,5 @@
 import { BackstageCredentials, HttpAuthService, PermissionsService, UserInfoService } from '@backstage/backend-plugin-api';
-import { NotAllowedError } from '@backstage/errors';
+import { InputError, NotAllowedError } from '@backstage/errors';
 import { CatalogService } from '@backstage/plugin-catalog-node';
 import { AuthorizeResult, ResourcePermission } from '@backstage/plugin-permission-common';
 import {
@@ -39,6 +39,7 @@ export function createAuthorizer(deps: AuthorizerDeps) {
     resolved: ResolvedEntity,
     permission: ResourcePermission,
   ): Promise<string> {
+    if (!resolved.ownerRef) throw new InputError(`Entity ${resolved.entityRef} has no spec.owner`);
     const [decision] = await permissions.authorize([{ permission, resourceRef: resolved.entityRef }], { credentials });
     if (decision.result !== AuthorizeResult.ALLOW) {
       throw new NotAllowedError(`Not allowed: ${permission.name} on ${resolved.entityRef}`);

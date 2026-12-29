@@ -15,6 +15,25 @@ describe('resolveEntity', () => {
     const r = await resolveEntity(catalog, creds, { namespace: 'default', kind: 'resource', name: 'box' });
     expect(r).toEqual({ entityRef: 'resource:default/box', host: 'gitlab.example.com', projectSlug: 'group/box', ownerRef: 'group:default/team-a' });
   });
+  it('reads an owner without a namespace as one of the namespace of the entity, as the catalog does', async () => {
+    const e = entity({ owner: 'team-a' }); e.metadata.namespace = 'apps';
+    const catalog = catalogServiceMock({ entities: [e] });
+    const r = await resolveEntity(catalog, creds, { namespace: 'apps', kind: 'resource', name: 'box' });
+    expect(r.ownerRef).toBe('group:apps/team-a');
+  });
+  it('keeps the namespace that the owner names', async () => {
+    const e = entity({ owner: 'group:default/team-a' }); e.metadata.namespace = 'apps';
+    const catalog = catalogServiceMock({ entities: [e] });
+    const r = await resolveEntity(catalog, creds, { namespace: 'apps', kind: 'resource', name: 'box' });
+    expect(r.ownerRef).toBe('group:default/team-a');
+  });
+  it('resolves an entity without an owner, and says that it has none', async () => {
+    const e = entity({}); delete (e.spec as any).owner;
+    const catalog = catalogServiceMock({ entities: [e] });
+    const r = await resolveEntity(catalog, creds, { namespace: 'default', kind: 'resource', name: 'box' });
+    expect(r).toMatchObject({ projectSlug: 'group/box' });
+    expect(r.ownerRef).toBeUndefined();
+  });
   it('404s when the entity does not exist', async () => {
     const catalog = catalogServiceMock({ entities: [] });
     await expect(resolveEntity(catalog, creds, { namespace: 'default', kind: 'resource', name: 'nope' })).rejects.toThrow(/not found/i);

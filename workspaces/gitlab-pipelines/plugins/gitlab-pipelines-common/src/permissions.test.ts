@@ -6,7 +6,7 @@ import {
 } from './permissions';
 
 describe('permissions', () => {
-  it('declares the four resource permissions from ADR-009 and the read-all basic permission', () => {
+  it('declares the four resource permissions and the read-all basic permission', () => {
     expect(gitlabPipelinesPermissions.map(p => p.name).sort()).toEqual([
       'gitlab.pipeline.cancel',
       'gitlab.pipeline.play',

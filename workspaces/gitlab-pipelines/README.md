@@ -18,7 +18,8 @@ permissions are:
 - `gitlab.pipeline.read` — list branches, pipelines, jobs, and teardown
   operations of an entity the caller owns.
 - `gitlab.pipeline.read.all` — the same reads for any entity, owned or not. It
-  is a basic permission (no resource type) and grants read only.
+  is a basic permission (no resource type) and grants read only. A policy
+  answers it with allow or deny: a conditional decision makes every read fail.
 - `gitlab.pipeline.trigger` — create a pipeline and retry a pipeline.
 - `gitlab.pipeline.play` — play a manual job with variables, and retry a job.
 - `gitlab.pipeline.cancel` — cancel a pipeline or job.
@@ -37,6 +38,10 @@ before it reads any policy.
 
 The entity is still resolved with the caller's own credentials, so an entity
 the catalog hides from the caller is not found, whatever the grant.
+
+The owner is `spec.owner`. An owner without a namespace is one of the entity's
+own namespace, as in the catalog. An entity without an owner is readable only
+with `gitlab.pipeline.read.all`, and no write route accepts it.
 
 What `gitlab.pipeline.read.all` exposes: pipeline and job metadata (ids, ref,
 commit sha, status, source, timestamps, web links), branch names and their
