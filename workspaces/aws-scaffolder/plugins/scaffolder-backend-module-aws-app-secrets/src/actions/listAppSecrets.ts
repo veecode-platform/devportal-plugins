@@ -95,6 +95,7 @@ export function registerListAppSecretsAction(
         roleSessionName: awsName(LIST_SESSION_NAME, AWS_NAME_MAX_LENGTH),
         sourceIdentity: awsName(user.name, AWS_NAME_MAX_LENGTH),
         policy: describeSessionPolicy({
+          roleArn: settings.writerRoleArn,
           region: settings.region,
           globs: settings.environments.map(environment =>
             secretPathGlob(settings.pathPattern, {

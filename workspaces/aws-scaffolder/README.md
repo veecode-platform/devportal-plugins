@@ -216,6 +216,9 @@ identity, and narrows the session to the pool's client actions and to the three 
 }
 ```
 
+The session policy of each action names its resources in the partition of `writerRoleArn`: with a
+role in `aws-us-gov`, the ARNs start with `arn:aws-us-gov:`.
+
 ### Template contract
 
 ```yaml

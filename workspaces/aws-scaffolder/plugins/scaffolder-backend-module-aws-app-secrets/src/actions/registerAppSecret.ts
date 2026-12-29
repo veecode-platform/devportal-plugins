@@ -105,7 +105,11 @@ export function createRegisterAppSecretAction(deps: AppSecretsDependencies) {
         roleArn: settings.writerRoleArn,
         roleSessionName: awsName(`task-${ctx.task.id}`, AWS_NAME_MAX_LENGTH),
         sourceIdentity: awsName(user.name, AWS_NAME_MAX_LENGTH),
-        policy: writeSessionPolicy({ region: settings.region, path }),
+        policy: writeSessionPolicy({
+          roleArn: settings.writerRoleArn,
+          region: settings.region,
+          path,
+        }),
       });
       const result = await writeSecret(client, {
         path,

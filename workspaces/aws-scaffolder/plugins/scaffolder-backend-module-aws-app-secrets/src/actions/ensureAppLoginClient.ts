@@ -147,6 +147,7 @@ export function createEnsureAppLoginClientAction(deps: AppSecretsDependencies) {
         roleSessionName: awsName(`task-${ctx.task.id}`, AWS_NAME_MAX_LENGTH),
         sourceIdentity: awsName(user.name, AWS_NAME_MAX_LENGTH),
         policy: loginSessionPolicy({
+          roleArn: settings.writerRoleArn,
           secretsRegion: settings.region,
           secretPaths: Object.values(secretPaths),
           userPoolRegion: login.region,
