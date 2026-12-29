@@ -70,8 +70,9 @@ the UI rule only avoids offering actions that the backend would refuse.
 rule stays the one place that decides writes. Rejected alternatives: a resource
 permission for read-all (it would be checked per entity to answer a question
 about all of them); adding read-all to the write permissions (it would open
-writes); exposing job logs or variables through the read routes (the request
-does not need them, and they carry the most sensitive data a pipeline holds).
+writes); exposing job logs or variables through the read routes (a read-only
+view of pipeline state does not need them, and they carry the most sensitive
+data a pipeline holds).
 
 **Consequence:** a holder of the grant sees what the integration token can read
 on every project whose entity the catalog shows the caller. The read routes
