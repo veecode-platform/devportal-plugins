@@ -17,24 +17,35 @@ for a read by someone who holds `gitlab.pipeline.read.all`. The permissions are:
 
 - `gitlab.pipeline.read` — list branches, pipelines, jobs, and teardown
   operations of an entity the caller owns.
-- `gitlab.pipeline.read.all` — the same reads for any entity, owned or not. It
-  is a basic permission (no resource type) and grants read only. A policy
-  answers it with allow or deny: a conditional decision makes every read fail.
+- `gitlab.pipeline.read.all` — the same reads for any entity, owned or not, when
+  `gitlabPipelines.readAll` is true. It is a basic permission (no resource type)
+  and grants read only. A policy answers it with allow or deny: a conditional
+  decision makes every read fail.
 - `gitlab.pipeline.trigger` — create a pipeline and retry a pipeline.
 - `gitlab.pipeline.play` — play a manual job with variables, and retry a job.
 - `gitlab.pipeline.cancel` — cancel a pipeline or job.
 
 Read routes accept `gitlab.pipeline.read` on an owned entity, or
 `gitlab.pipeline.read.all`. Write routes accept only their own permission on an
-owned entity; `gitlab.pipeline.read.all` never opens a write. When the portal's
-permission framework is off (`permission.enabled` is false), the read-all grant
-is not evaluated and only the owner reads. See
-[PDR-002](DECISIONS.md#pdr-002-read-all-permission-for-pipelines).
+owned entity; `gitlab.pipeline.read.all` never opens a write.
 
-With the permission framework on, a policy that allows everything also grants
-`gitlab.pipeline.read.all`. If reads must stay with owners only, deny it
-explicitly in that policy. RBAC `superUsers` always hold it: RBAC allows them
-before it reads any policy.
+The backend evaluates `gitlab.pipeline.read.all` only with both of these in the
+app configuration. Without either of them only the owner reads, and when one is
+missing the backend log names it at startup:
+
+```yaml
+permission:
+  enabled: true
+gitlabPipelines:
+  readAll: true # default false
+```
+
+`readAll` is false by default because a policy that allows everything also
+grants `gitlab.pipeline.read.all`. With `readAll: true` and such a policy,
+every signed-in user reads the pipelines of every entity that the catalog shows
+them, unless the policy denies the permission explicitly. RBAC `superUsers`
+always hold it: RBAC allows them before it reads any policy. See
+[PDR-002](DECISIONS.md#pdr-002-read-all-permission-for-pipelines).
 
 The entity is still resolved with the caller's own credentials, so an entity
 the catalog hides from the caller is not found, whatever the grant. The project
@@ -69,8 +80,8 @@ p, role:default/developer, catalog.entity.read, read, allow
 ```
 
 To let a platform role read the pipelines of every entity without owning them,
-grant the read-all permission. The role also needs `catalog.entity.read`, for
-the same reason as above:
+set `gitlabPipelines.readAll: true` and grant the read-all permission. The role
+also needs `catalog.entity.read`, for the same reason as above:
 
 ```csv
 p, role:default/platform-reader, gitlab.pipeline.read.all, read, allow

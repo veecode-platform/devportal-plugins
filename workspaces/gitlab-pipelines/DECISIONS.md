@@ -62,6 +62,11 @@ root config flag and skips the grant in that case, leaving only the owner to
 read. The entity is still resolved with the caller's credentials, so the
 catalog's own visibility rules still apply.
 
+The grant is not evaluated either unless `gitlabPipelines.readAll` is true, and
+it is false by default. Many portals start with a policy that allows everything,
+and the plugin cannot tell such an ALLOW from a grant given on purpose. The
+setting is where an administrator says that the permission counts.
+
 The UI offers action buttons only to the entity's owner, using the same
 ownership relation the catalog uses. The backend stays the enforcement point;
 the UI rule only avoids offering actions that the backend would refuse.
@@ -80,7 +85,7 @@ expose pipeline and job metadata, branch names, and teardown operations with
 their requester references. Grant it to roles that need that view, not to
 every engineer by default.
 
-With the permission framework on, a policy that allows everything also grants
-this permission. If reads must stay with owners only, deny
+With `gitlabPipelines.readAll` on, a policy that allows everything also grants
+this permission. If some users must read only what they own, deny
 `gitlab.pipeline.read.all` explicitly in that policy. RBAC `superUsers` always
 hold it: RBAC allows them before it reads any policy.

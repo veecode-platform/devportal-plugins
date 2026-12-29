@@ -1,5 +1,14 @@
 export interface Config {
   gitlabPipelines?: {
+    /**
+     * Set to true to let whoever holds the permission gitlab.pipeline.read.all
+     * read the pipelines of every entity, and not only of the ones they own.
+     * The permission has no effect without this key, because a policy that
+     * allows everything also allows it. Needs permission.enabled: true.
+     * Default: false.
+     * @visibility backend
+     */
+    readAll?: boolean;
     lifecycle?: {
       /**
        * Enables the lifecycle reconciler. Fully off by default: no operation

@@ -38,6 +38,16 @@ export const gitlabPipelinesPlugin = createBackendPlugin({
       }) {
         const permissionsEnabled =
           config.getOptionalBoolean('permission.enabled') ?? false;
+        const readAll = config.getOptionalBoolean('gitlabPipelines.readAll');
+        if (readAll && !permissionsEnabled) {
+          logger.warn(
+            'gitlabPipelines.readAll is true but has no effect, because permission.enabled is not: only the owner of an entity reads its pipelines',
+          );
+        } else if (readAll === undefined && permissionsEnabled) {
+          logger.info(
+            'gitlabPipelines.readAll is not set, so the permission gitlab.pipeline.read.all has no effect: only the owner of an entity reads its pipelines',
+          );
+        }
         const { authorize, authorizeRead } = createAuthorizer({
           httpAuth,
           userInfo,
@@ -45,6 +55,7 @@ export const gitlabPipelinesPlugin = createBackendPlugin({
           catalog,
           integrations: ScmIntegrations.fromConfig(config),
           permissionsEnabled,
+          readAll: readAll ?? false,
         });
         const gitlab = GitlabApi.fromConfig(config);
 

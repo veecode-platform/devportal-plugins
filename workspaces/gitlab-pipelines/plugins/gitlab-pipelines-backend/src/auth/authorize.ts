@@ -32,10 +32,21 @@ export interface AuthorizerDeps {
   // permissions service answers ALLOW to everything, so the read-all grant is
   // not evaluated and only the owner reads.
   permissionsEnabled: boolean;
+  // gitlabPipelines.readAll. A policy that allows everything answers ALLOW for
+  // the read-all grant too, and nothing in that answer tells the two apart, so
+  // the grant is evaluated only when this is on.
+  readAll: boolean;
 }
 
 export function createAuthorizer(deps: AuthorizerDeps) {
-  const { httpAuth, userInfo, permissions, catalog, permissionsEnabled } = deps;
+  const {
+    httpAuth,
+    userInfo,
+    permissions,
+    catalog,
+    permissionsEnabled,
+    readAll,
+  } = deps;
 
   // (a) user credentials only; (b) the entity, resolved with those same
   // credentials. Both run before any authorization.
@@ -93,12 +104,12 @@ export function createAuthorizer(deps: AuthorizerDeps) {
 
   // Every read route: (gitlab.pipeline.read AND owner) OR gitlab.pipeline.read.all.
   // The read-all check is a basic permission, so it takes no entity; it is only
-  // evaluated when the permission framework is on.
+  // evaluated when the permission framework and gitlabPipelines.readAll are on.
   async function authorizeRead(
     req: express.Request,
   ): Promise<AuthorizedContext> {
     const { credentials, resolved } = await resolveCaller(req);
-    if (permissionsEnabled) {
+    if (permissionsEnabled && readAll) {
       const [decision] = await permissions.authorize(
         [{ permission: gitlabPipelineReadAllPermission }],
         { credentials },

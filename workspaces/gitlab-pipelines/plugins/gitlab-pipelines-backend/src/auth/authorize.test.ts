@@ -52,6 +52,7 @@ function build(
     grants?: string[] | 'all';
     groups?: string[];
     permissionsEnabled?: boolean;
+    readAll?: boolean;
     catalogEntity?: any;
   } = {},
 ) {
@@ -81,6 +82,7 @@ function build(
     catalog: catalogServiceMock({ entities: [opts.catalogEntity ?? entity] }),
     integrations,
     permissionsEnabled: opts.permissionsEnabled ?? true,
+    readAll: opts.readAll ?? true,
   });
   return { authorize, authorizeRead, permissions };
 }
@@ -251,6 +253,18 @@ describe('authorize funnel (reads)', () => {
     const { authorizeRead, permissions } = build({
       grants: 'all',
       permissionsEnabled: false,
+      groups: ['group:default/team-b'],
+    });
+    await expect(authorizeRead(req())).rejects.toThrow(/owner/i);
+    expect(permissions.authorize).not.toHaveBeenCalledWith(
+      [{ permission: gitlabPipelineReadAllPermission }],
+      expect.anything(),
+    );
+  });
+  it('refuses a non-owner with read-all, and does not check it, when gitlabPipelines.readAll is off', async () => {
+    const { authorizeRead, permissions } = build({
+      grants: 'all',
+      readAll: false,
       groups: ['group:default/team-b'],
     });
     await expect(authorizeRead(req())).rejects.toThrow(/owner/i);
