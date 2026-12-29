@@ -31,9 +31,9 @@ is not evaluated and only the owner reads. See
 [PDR-002](DECISIONS.md#pdr-002-read-all-permission-for-pipelines).
 
 With the permission framework on, a policy that allows everything also grants
-`gitlab.pipeline.read.all`. That covers an allow-all policy and RBAC
-`superUsers`. If reads must stay with owners only, deny
-`gitlab.pipeline.read.all` explicitly in that policy.
+`gitlab.pipeline.read.all`. If reads must stay with owners only, deny it
+explicitly in that policy. RBAC `superUsers` always hold it: RBAC allows them
+before it reads any policy.
 
 The entity is still resolved with the caller's own credentials, so an entity
 the catalog hides from the caller is not found, whatever the grant.

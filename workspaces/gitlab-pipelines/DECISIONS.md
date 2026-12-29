@@ -80,5 +80,6 @@ their requester references. Grant it to roles that need that view, not to
 every engineer by default.
 
 With the permission framework on, a policy that allows everything also grants
-this permission: an allow-all policy, and RBAC `superUsers`. If reads must stay
-with owners only, deny `gitlab.pipeline.read.all` explicitly in that policy.
+this permission. If reads must stay with owners only, deny
+`gitlab.pipeline.read.all` explicitly in that policy. RBAC `superUsers` always
+hold it: RBAC allows them before it reads any policy.
