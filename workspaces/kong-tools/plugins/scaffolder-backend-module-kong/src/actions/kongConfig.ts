@@ -63,3 +63,56 @@ export function assertFlagsKeepInstance(deckFlags: string): void {
     );
   }
 }
+
+/** The values of a deck headers list ("Key1:Value1,Key2:Value2"), a comma being also valid inside a value. */
+function headerValues(headers: string): string[] {
+  return [headers, ...headers.split(',')].map(header =>
+    header.slice(header.indexOf(':') + 1),
+  );
+}
+
+/** The credentials written in a deck command line, without the shell quoting. */
+function flagCredentials(commandLine: string): string[] {
+  const words = (
+    commandLine.match(/(?:"[^"]*"|'[^']*'|\\.|[^\s"'\\])+/g) ?? []
+  ).map(word => word.replace(/["'\\]/g, ''));
+  return words.flatMap((word, index) => {
+    const [, flag, inlineValue] =
+      word.match(/^--(headers|kong-admin-token|konnect-token)(?:=(.*))?$/) ??
+      [];
+    if (!flag) return [];
+    const value = inlineValue ?? words[index + 1] ?? '';
+    return flag === 'headers' ? headerValues(value) : [value];
+  });
+}
+
+/**
+ * Replaces the credentials deck can receive with `[redacted]`: the headers of
+ * the registered instance, the ones written in the command line, the `DECK_*`
+ * variables, and the user and password of an address.
+ *
+ * Every text that comes from the command or from deck goes through it, because
+ * deck and `exec` repeat the command line in their messages.
+ */
+export function redactCredentials(
+  text: string,
+  headers: string,
+  commandLine: string,
+): string {
+  const credentials = [
+    ...headerValues(headers),
+    ...flagCredentials(commandLine),
+    ...(process.env.DECK_HEADERS ?? '').split(/\s+/).flatMap(headerValues),
+    process.env.DECK_KONG_ADMIN_TOKEN ?? '',
+    process.env.DECK_KONNECT_TOKEN ?? '',
+  ]
+    .map(credential => credential.trim())
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  return credentials
+    .reduce(
+      (redacted, credential) => redacted.split(credential).join('[redacted]'),
+      text,
+    )
+    .replace(/\/\/[^/\s]+@/g, '//[redacted]@');
+}

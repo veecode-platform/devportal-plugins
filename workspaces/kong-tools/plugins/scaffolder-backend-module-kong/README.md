@@ -412,6 +412,17 @@ Rules for the values that reach the command line:
 
 The step stops with an error that names the refused value.
 
+### Credentials in Task Logs
+
+The actions replace credentials with `[redacted]` in the task log, in the error, and in the `syncResult` and
+`pingResult` outputs. This covers the headers of the registered instance, `--headers`, `--kong-admin-token` and
+`--konnect-token` in `deckFlags`, the `DECK_HEADERS`, `DECK_KONG_ADMIN_TOKEN` and `DECK_KONNECT_TOKEN` variables, and
+the user and password in an address.
+
+deck receives the headers on its command line, so they are visible in the process list of the backend host while it runs.
+deck also reads the `DECK_*` variables when a template gives `kongAddr`, and sends their headers to that address.
+Do not take `kongAddr` from a form field when these variables are set.
+
 ### Tag-based Entity Management
 
 Use tags to organize and manage Kong entities by service or team:

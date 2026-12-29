@@ -158,3 +158,111 @@ describe.each([sync, ping])(
     });
   },
 );
+
+describe('credentials', () => {
+  const env = { ...process.env };
+  afterEach(() => {
+    process.env = { ...env };
+  });
+
+  /** deck repeats the command and, with --verbose, the headers it sends. */
+  const echo = (command: string, headers: string) =>
+    `${command}\nGET http://kong:8001/ ${headers}`;
+
+  const instance = (auth: object, apiBaseUrl = 'http://kong:8001') => ({
+    kong: { instances: [{ id: 'dev', apiBaseUrl, auth }] },
+  });
+
+  const cases: Array<[string, string[], object, object, string]> = [
+    [
+      'the admin token of the instance',
+      ['sample-value'],
+      { kongInstance: 'dev' },
+      instance({ kongAdmin: 'sample-value' }),
+      'Kong-Admin-Token: sample-value',
+    ],
+    [
+      'the custom header value of the instance',
+      ['sample-value'],
+      { kongInstance: 'dev' },
+      instance({ custom: { header: 'X-Key', value: 'Bearer sample-value' } }),
+      'X-Key: Bearer sample-value',
+    ],
+    [
+      'the password in the address of the instance',
+      ['sample-value'],
+      { kongInstance: 'dev' },
+      instance({}, 'http://portal:sample-value@kong:8001'),
+      '',
+    ],
+    [
+      'the header values in deckFlags',
+      ['sample-one', 'sample-two', 'sample-three'],
+      {
+        deckFlags: `--headers "X-Key:Bearer sample-one,X-Other:sample-two" --kong-admin-token='sample-three'`,
+      },
+      {},
+      'X-Key: Bearer sample-one X-Other: sample-two Kong-Admin-Token: sample-three',
+    ],
+  ];
+
+  describe.each([sync, ping])('%s', (_name, createAction) => {
+    it.each(cases)(
+      'keeps %s out of the logs, the output and the error',
+      async (_case, credentials, input, config, headers) => {
+        execMock.mockImplementationOnce((command: string, cb: ExecCallback) =>
+          cb(null, {
+            stdout: echo(command, headers),
+            stderr: echo(command, headers),
+          }),
+        );
+        const success = await run(createAction, { ...input }, config);
+        execMock.mockImplementationOnce((command: string, cb: ExecCallback) =>
+          cb(new Error(`Command failed: ${echo(command, headers)}`)),
+        );
+        const failure = await run(createAction, { ...input }, config);
+
+        expect(success.error).toBeUndefined();
+        expect(success.outputs).toContain('[redacted]');
+        expect(failure.error?.message).toContain('[redacted]');
+        for (const credential of credentials) {
+          expect(success.command).toContain(credential);
+          for (const { logged, outputs, error } of [success, failure]) {
+            expect(logged).not.toContain(credential);
+            expect(outputs).not.toContain(credential);
+            expect(String(error)).not.toContain(credential);
+          }
+        }
+      },
+    );
+
+    it('keeps the values of the DECK_* variables out of the output', async () => {
+      process.env.DECK_HEADERS = 'X-Key:sample-one X-Other:sample-two';
+      process.env.DECK_KONG_ADMIN_TOKEN = 'sample-three';
+      process.env.DECK_KONNECT_TOKEN = 'sample-four';
+      execMock.mockImplementationOnce((_command: string, cb: ExecCallback) =>
+        cb(null, {
+          stdout: 'sample-one sample-two sample-three sample-four',
+          stderr: '',
+        }),
+      );
+      const { logged, outputs } = await run(createAction, {});
+      expect(logged).not.toContain('sample-');
+      expect(outputs).toContain('[redacted] [redacted] [redacted] [redacted]');
+    });
+  });
+
+  it('keeps the header values in deckFlags of generate out of the logs and the error', async () => {
+    execMock.mockImplementationOnce((command: string, cb: ExecCallback) =>
+      cb(new Error(`Command failed: ${command}`)),
+    );
+    const { command, logged, error } = await run(createDeckGenerateAction, {
+      openapiSpec: 'openapi: 3.0.0',
+      deckFlags: '--headers X-Key:sample-value',
+    });
+    expect(command).toContain('--headers X-Key:sample-value');
+    expect(logged).toContain('--headers X-Key:[redacted]');
+    expect(logged).not.toContain('sample-value');
+    expect(error?.message).toContain('--headers X-Key:[redacted]');
+  });
+});

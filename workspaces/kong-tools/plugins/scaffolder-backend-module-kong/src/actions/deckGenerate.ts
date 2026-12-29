@@ -6,6 +6,7 @@ import { promisify } from 'util';
 import { join, resolve, relative, normalize, dirname } from 'path';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
+import { redactCredentials } from './kongConfig';
 
 const execAsync = promisify(exec);
 
@@ -66,6 +67,8 @@ export function createDeckGenerateAction(options: { config: Config }) {
         deckTag,
         removePathEOLAnchor = false
       } = ctx.input;
+      const redact = (text: string) =>
+        redactCredentials(text, '', `${deckCommand} ${rawDeckFlags}`);
       
       // Validate deckCommand to prevent command injection
       // Read allowed commands from config or use default
@@ -125,21 +128,22 @@ export function createDeckGenerateAction(options: { config: Config }) {
         const tagFlag = deckTag ? `--select-tag ${deckTag}` : '';
         const fullCommand = `${deckCommand} -s ${tempInputPath} -o ${tempOutputPath} ${tagFlag} ${deckFlags}`.trim();
         
-        ctx.logger.info(`Executing deck command: ${fullCommand}`);
+        ctx.logger.info(redact(`Executing deck command: ${fullCommand}`));
         
         // Execute deck command
         try {
           const { stdout, stderr } = await execAsync(fullCommand);
           
           if (stdout) {
-            ctx.logger.info(`deck stdout: ${stdout}`);
+            ctx.logger.info(redact(`deck stdout: ${stdout}`));
           }
           if (stderr) {
-            ctx.logger.warn(`deck stderr: ${stderr}`);
+            ctx.logger.warn(redact(`deck stderr: ${stderr}`));
           }
         } catch (error: any) {
-          ctx.logger.error(`deck command failed: ${error.message}`);
-          throw new Error(`Failed to execute deck command: ${error.message}`);
+          const message = redact(error.message);
+          ctx.logger.error(`deck command failed: ${message}`);
+          throw new Error(`Failed to execute deck command: ${message}`);
         }
 
         // Ensure the output directory exists
@@ -164,7 +168,7 @@ export function createDeckGenerateAction(options: { config: Config }) {
 
         ctx.logger.info('Kong YAML configuration generated successfully');
         ctx.logger.info('Generated Kong configuration:');
-        ctx.logger.info(kongConfig);
+        ctx.logger.info(redact(kongConfig));
 
         // Set output
         ctx.output('kongConfigPath', normalizedOutputPath);

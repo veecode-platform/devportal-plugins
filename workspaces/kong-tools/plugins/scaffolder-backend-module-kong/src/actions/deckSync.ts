@@ -3,7 +3,7 @@ import { Config } from '@backstage/config';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { join } from 'path';
-import { assertFlagsKeepInstance, resolveKongInstance } from './kongConfig';
+import { assertFlagsKeepInstance, redactCredentials, resolveKongInstance } from './kongConfig';
 
 const execAsync = promisify(exec);
 
@@ -70,14 +70,16 @@ export function createDeckSyncAction(options: { config: Config }) {
       // Resolve Kong connection: kongInstance > kongAddr > env vars
       let resolvedAddr = kongAddr?.trim();
       let resolvedHeaders = '';
+      const redact = (text: string) =>
+        redactCredentials(text, resolvedHeaders, `${deckCommand} ${rawDeckFlags}`);
 
       if (kongInstance) {
         const resolved = resolveKongInstance(options.config, kongInstance);
         resolvedAddr = resolved.kongAddr;
         resolvedHeaders = resolved.headers;
-        ctx.logger.info(`Resolved Kong instance '${kongInstance}' → ${resolvedAddr}`);
+        ctx.logger.info(redact(`Resolved Kong instance '${kongInstance}' → ${resolvedAddr}`));
       } else if (resolvedAddr) {
-        ctx.logger.info(`Using Kong Admin API at: ${resolvedAddr}`);
+        ctx.logger.info(redact(`Using Kong Admin API at: ${resolvedAddr}`));
       } else {
         ctx.logger.info('Using deck default Kong Admin API address (from env vars like DECK_KONG_ADDR or defaults)');
       }
@@ -112,26 +114,27 @@ export function createDeckSyncAction(options: { config: Config }) {
         const headersFlag = resolvedHeaders ? `--headers "${resolvedHeaders}"` : '';
         const fullCommand = `${deckCommand} ${configPath} ${addrFlag} ${headersFlag} ${tagFlag} ${deckFlags}`.trim();
         
-        ctx.logger.info(`Executing deck command: ${fullCommand}`);
+        ctx.logger.info(redact(`Executing deck command: ${fullCommand}`));
         
         // Execute deck command
         try {
           const { stdout, stderr } = await execAsync(fullCommand);
           
           if (stdout) {
-            ctx.logger.info(`deck stdout: ${stdout}`);
+            ctx.logger.info(redact(`deck stdout: ${stdout}`));
           }
           if (stderr) {
-            ctx.logger.warn(`deck stderr: ${stderr}`);
+            ctx.logger.warn(redact(`deck stderr: ${stderr}`));
           }
 
-          const resultMessage = stdout || 'Sync completed successfully';
+          const resultMessage = redact(stdout) || 'Sync completed successfully';
           ctx.output('syncResult', resultMessage);
           ctx.logger.info('Kong configuration synced successfully');
 
         } catch (error: any) {
-          ctx.logger.error(`deck sync command failed: ${error.message}`);
-          throw new Error(`Failed to execute deck sync command: ${error.message}`);
+          const message = redact(error.message);
+          ctx.logger.error(`deck sync command failed: ${message}`);
+          throw new Error(`Failed to execute deck sync command: ${message}`);
         }
 
       } catch (error: any) {
