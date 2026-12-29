@@ -108,7 +108,9 @@ const extensionsApi: Pick<
   | 'getPluginPackages'
 > = {
   getPackageByName: async (_namespace, name) => {
-    const found = catalogPackages.find(pkg => pkg.metadata.name === name);
+    const found = [...catalogPackages, editorPackage].find(
+      pkg => pkg.metadata.name === name,
+    );
     if (!found) {
       throw new Error(`no package ${name} in the test catalog`);
     }
@@ -161,6 +163,7 @@ function loadedPlugins(names: string[]): DynamicPluginProvider {
 async function bootPortal(options: {
   loaded: string[];
   storedBeforeBoot: Array<{ package: string; disabled: boolean }>;
+  configsBeforeBoot?: Record<string, string>;
 }): Promise<express.Express> {
   const installationDataService = await InstallationDataService.create({
     config: mockServices.rootConfig(),
@@ -172,6 +175,9 @@ async function bootPortal(options: {
   });
   for (const row of options.storedBeforeBoot) {
     await installationDataService.setPackageDisabled(row.package, row.disabled);
+  }
+  for (const [ref, yaml] of Object.entries(options.configsBeforeBoot ?? {})) {
+    await installationDataService.updatePackageConfig(ref, yaml);
   }
 
   const router = await createRouter({
@@ -595,6 +601,99 @@ describe('POST /package/:namespace/:name/configuration', () => {
       .send({ configYaml })
       .expect(200);
     delete process.env.W3_FRESH_HOST;
+  });
+});
+
+describe('POST /package/:namespace/:name/configuration without pluginConfig', () => {
+  const url = '/package/default/example-editor/configuration';
+  const configYaml = `package: "${EDITOR}"\ndisabled: false`;
+
+  afterEach(() => {
+    delete process.env.SONARQUBE_URL;
+  });
+
+  it('refuses when the example config reads an unset variable, and writes nothing', async () => {
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+
+    const refused = await request(app).post(url).send({ configYaml });
+
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toMatch(
+      /^Missing environment variables in the portal pod: SONARQUBE_URL\./,
+    );
+    const stored = await request(app).get(url).expect(200);
+    expect(stored.body.configYaml).toBeUndefined();
+  });
+
+  it('stores the example config once the variable exists', async () => {
+    process.env.SONARQUBE_URL = 'https://sonar.example.com';
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+
+    await request(app).post(url).send({ configYaml }).expect(200);
+
+    const stored = await request(app).get(url).expect(200);
+    expect(stored.body.configYaml).toContain('baseUrl: ${SONARQUBE_URL}');
+  });
+
+  it('keeps the pluginConfig stored under an older reference instead of the example', async () => {
+    const older = EDITOR.replace(':1.0.0', ':0.9.0');
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [],
+      configsBeforeBoot: {
+        [older]: `package: ${older}\npluginConfig:\n  sonarqube:\n    baseUrl: https://typed.example.com\n`,
+      },
+    });
+
+    await request(app).post(url).send({ configYaml }).expect(200);
+
+    const stored = await request(app).get(url).expect(200);
+    expect(stored.body.configYaml).toContain('https://typed.example.com');
+  });
+
+  it('installs a package whose catalog entity has no example', async () => {
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+
+    await request(app)
+      .post('/package/default/example-fresh/configuration')
+      .send({ configYaml: `package: ${INSTALLED_NOW}\ndisabled: false` })
+      .expect(200);
+  });
+
+  it('answers 400 to YAML with a syntax error, which would skip the variable check', async () => {
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+
+    const refused = await request(app)
+      .post(url)
+      .send({
+        configYaml: `package: ${EDITOR}\npluginConfig:\n  a: \${SONARQUBE_URL}\n  a: b`,
+      });
+
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toMatch(/^Invalid YAML at line 4/);
+  });
+});
+
+describe('PATCH /package/:namespace/:name/configuration/disable', () => {
+  const url = '/package/default/example-editor/configuration';
+
+  it('refuses to turn a package back on when its config reads an unset variable', async () => {
+    delete process.env.SONARQUBE_URL;
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [{ package: EDITOR, disabled: true }],
+    });
+
+    const refused = await request(app)
+      .patch(`${url}/disable`)
+      .send({ disabled: false });
+
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toMatch(
+      /^Missing environment variables in the portal pod: SONARQUBE_URL\./,
+    );
+    const stored = await request(app).get(url).expect(200);
+    expect(stored.body.configYaml).toContain('disabled: true');
   });
 });
 
