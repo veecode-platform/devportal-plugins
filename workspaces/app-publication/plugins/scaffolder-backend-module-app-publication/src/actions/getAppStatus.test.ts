@@ -1158,7 +1158,7 @@ describe('get-app-status: a failed contract job on the default branch', () => {
 describe('get-app-status and wait-for-app-publication: the read-all permission', () => {
   it('lets a caller who holds app-publication.read.all read the status of an app another team owns', async () => {
     const w = world({
-      permissionsEnabled: true,
+      readAllEnabled: true,
       holdsReadAll: true,
       ownershipRefs: [],
     });
@@ -1172,17 +1172,23 @@ describe('get-app-status and wait-for-app-publication: the read-all permission',
     );
   });
 
-  it('keeps the owner path when the framework is on and the caller holds no grant', async () => {
-    const w = world({ permissionsEnabled: true, holdsReadAll: false });
+  it('accepts the owner without asking the permission, even when the permission check would fail', async () => {
+    const w = world({
+      readAllEnabled: true,
+      holdsReadAll: false,
+      permissionFails: true,
+    });
 
     await expect(
       run(w, GET_APP_STATUS, { app: APP_REF }, owner()),
     ).resolves.toMatchObject({ app: APP_REF });
+    expect(w.permissions.authorize).not.toHaveBeenCalled();
+    expect(w.logger.warn).not.toHaveBeenCalled();
   });
 
-  it('does not evaluate the permission when the framework is off, and refuses a holder before any GitLab request', async () => {
+  it('does not ask the permission when the key is off, and refuses a holder before any GitLab request', async () => {
     const w = world({
-      permissionsEnabled: false,
+      readAllEnabled: false,
       holdsReadAll: true,
       ownershipRefs: [],
     });
@@ -1196,7 +1202,7 @@ describe('get-app-status and wait-for-app-publication: the read-all permission',
 
   it('refuses a stranger who does not hold the permission, before any GitLab request', async () => {
     const w = world({
-      permissionsEnabled: true,
+      readAllEnabled: true,
       holdsReadAll: false,
       ownershipRefs: [],
     });
@@ -1204,11 +1210,12 @@ describe('get-app-status and wait-for-app-publication: the read-all permission',
     await expect(
       run(w, GET_APP_STATUS, { app: APP_REF }, stranger()),
     ).rejects.toThrow(NotAllowedError);
+    expect(w.permissions.authorize).toHaveBeenCalled();
     expect(w.gitlab.calls).toEqual([]);
   });
 
   it('refuses a holder who is not a user, before the permission is asked', async () => {
-    const w = world({ permissionsEnabled: true, holdsReadAll: true });
+    const w = world({ readAllEnabled: true, holdsReadAll: true });
 
     await expect(
       run(w, GET_APP_STATUS, { app: APP_REF }, service()),
@@ -1220,7 +1227,7 @@ describe('get-app-status and wait-for-app-publication: the read-all permission',
   it('still needs the System: a holder gets not-found for an app that is not in the catalog', async () => {
     const w = world({
       system: undefined,
-      permissionsEnabled: true,
+      readAllEnabled: true,
       holdsReadAll: true,
       ownershipRefs: [],
     });
@@ -1228,12 +1235,35 @@ describe('get-app-status and wait-for-app-publication: the read-all permission',
     await expect(
       run(w, GET_APP_STATUS, { app: APP_REF }, stranger()),
     ).rejects.toThrow(NotFoundError);
+    expect(w.permissions.authorize).not.toHaveBeenCalled();
     expect(w.gitlab.calls).toEqual([]);
   });
 
-  it('refuses wait-for-app-publication to a holder when the framework is off, before any GitLab request', async () => {
+  it('refuses a non-owner with the same message as before when the permission check fails, and logs no one', async () => {
     const w = world({
-      permissionsEnabled: false,
+      readAllEnabled: true,
+      holdsReadAll: false,
+      permissionFails: true,
+      ownershipRefs: [],
+    });
+
+    await expect(
+      run(w, GET_APP_STATUS, { app: APP_REF }, stranger()),
+    ).rejects.toThrow(
+      `The user does not own "${APP_REF}". Only the app's owner can read its publication.`,
+    );
+    expect(w.gitlab.calls).toEqual([]);
+    expect(w.logger.warn).toHaveBeenCalledTimes(1);
+    const logged = w.logger.warn.mock.calls[0][0] as string;
+    expect(logged).toContain('app-publication.read.all');
+    expect(logged).not.toContain('someone.else');
+    expect(logged).not.toContain('user:default');
+    expect(logged).not.toContain('example-app');
+  });
+
+  it('refuses wait-for-app-publication to a holder when the key is off, before any GitLab request', async () => {
+    const w = world({
+      readAllEnabled: false,
       holdsReadAll: true,
       ownershipRefs: [],
     });

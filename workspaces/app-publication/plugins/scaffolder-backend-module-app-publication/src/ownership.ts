@@ -6,6 +6,7 @@ import {
 } from '@backstage/catalog-model';
 import type {
   BackstageCredentials,
+  LoggerService,
   PermissionsService,
 } from '@backstage/backend-plugin-api';
 import { InputError, NotAllowedError, NotFoundError } from '@backstage/errors';
@@ -33,16 +34,21 @@ export function parseSystemRef(app: string): CompoundEntityRef {
 
 /**
  * Requires the caller to be a user who owns the System, directly or through a
- * group, as the app-secrets module does, or a user who holds
- * app-publication.read.all (PDR-019). The permission is asked only when the
- * permission framework is on: with it off, the framework answers ALLOW to
- * everybody. It runs before any GitLab request, so a caller who is refused gets
- * no GitLab data at all.
+ * group, as the app-secrets module does. The owner is accepted by that rule
+ * alone. Only a caller who is not the owner is asked for app-publication.read.all
+ * (PDR-019), and only when appPublication.readAll and permission.enabled are both
+ * on. A failed permission check refuses the caller as a non-owner. It runs before
+ * any GitLab request, so a caller who is refused gets no GitLab data at all.
  */
 export async function requireOwnedSystem(
   options: Pick<
     PublicationDependencies,
-    'auth' | 'catalog' | 'userInfo' | 'permissions' | 'permissionsEnabled'
+    | 'auth'
+    | 'catalog'
+    | 'userInfo'
+    | 'permissions'
+    | 'readAllEnabled'
+    | 'logger'
   > & {
     app: CompoundEntityRef;
     credentials: BackstageCredentials;
@@ -53,7 +59,8 @@ export async function requireOwnedSystem(
     catalog,
     userInfo,
     permissions,
-    permissionsEnabled,
+    readAllEnabled,
+    logger,
     app,
     credentials,
   } = options;
@@ -63,8 +70,6 @@ export async function requireOwnedSystem(
     );
   }
 
-  const readAll =
-    permissionsEnabled && (await holdsReadAll(permissions, credentials));
   const info = await userInfo.getUserInfo(credentials);
   const ref = stringifyEntityRef(app);
   const system = await catalog.getEntityByRef(ref, { credentials });
@@ -73,32 +78,49 @@ export async function requireOwnedSystem(
       `System "${ref}" was not found, or the user cannot read it`,
     );
   }
-  if (readAll) {
-    return { system };
-  }
 
   const owner = system.spec?.owner;
   const ownedRefs = new Set(
     [info.userEntityRef, ...info.ownershipEntityRefs].map(normalizedRef),
   );
-  if (typeof owner !== 'string' || !ownedRefs.has(normalizedRef(owner))) {
-    throw new NotAllowedError(
-      `The user does not own "${ref}". Only the app's owner can read its publication. Check the app's name with the catalog tools, or ask its owner.`,
-    );
+  if (typeof owner === 'string' && ownedRefs.has(normalizedRef(owner))) {
+    return { system };
   }
-
-  return { system };
+  if (
+    readAllEnabled &&
+    (await holdsReadAll(permissions, credentials, logger))
+  ) {
+    return { system };
+  }
+  throw new NotAllowedError(
+    `The user does not own "${ref}". Only the app's owner can read its publication. Check the app's name with the catalog tools, or ask its owner.`,
+  );
 }
 
+/**
+ * Asks the permission for a caller who is not the owner. When the check itself
+ * fails, the caller is refused as a non-owner. The log names the error and no
+ * one: neither the caller nor the app.
+ */
 async function holdsReadAll(
   permissions: PermissionsService,
   credentials: BackstageCredentials,
+  logger: LoggerService,
 ): Promise<boolean> {
-  const [decision] = await permissions.authorize(
-    [{ permission: appPublicationReadAllPermission }],
-    { credentials },
-  );
-  return decision.result === AuthorizeResult.ALLOW;
+  try {
+    const [decision] = await permissions.authorize(
+      [{ permission: appPublicationReadAllPermission }],
+      { credentials },
+    );
+    return decision.result === AuthorizeResult.ALLOW;
+  } catch (error) {
+    logger.warn(
+      `The app-publication.read.all check failed, so a caller who does not own the app was refused. Error: ${
+        error instanceof Error ? error.name : 'not an Error'
+      }.`,
+    );
+    return false;
+  }
 }
 
 /** `group:example-team` and `group:default/example-team` name the same owner. */

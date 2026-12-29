@@ -29,7 +29,21 @@ describe('readAppPublicationConfig', () => {
       addressLinkType: 'app-address',
       dashboardAnnotation: 'grafana/overview-dashboard',
       environments: ['dev'],
+      readAll: false,
     });
+  });
+
+  it('reads readAll as off by default, and on only when it is true', () => {
+    expect(read({ projectPathPrefix: 'example-org' }).readAll).toBe(false);
+    expect(
+      read({ projectPathPrefix: 'example-org', readAll: true }).readAll,
+    ).toBe(true);
+  });
+
+  it('refuses a readAll that is not a boolean', () => {
+    expect(() =>
+      read({ projectPathPrefix: 'example-org', readAll: 'yes' }),
+    ).toThrow(/readAll/);
   });
 
   it('refuses a missing block, which has no project path prefix', () => {

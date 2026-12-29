@@ -3,6 +3,7 @@ import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha
 import type {
   AuthService,
   BackstageCredentials,
+  LoggerService,
   PermissionsService,
   UserInfoService,
 } from '@backstage/backend-plugin-api';
@@ -380,10 +381,12 @@ export interface WorldOptions {
   settings?: Record<string, unknown>;
   gitlab?: FakeGitlab;
   clock?: Clock;
-  /** The permission framework's root setting. Off by default, as in an app without it. */
-  permissionsEnabled?: boolean;
+  /** appPublication.readAll and permission.enabled both on. Off by default, as in an app without them. */
+  readAllEnabled?: boolean;
   /** Whether the permission framework answers ALLOW for app-publication.read.all. */
   holdsReadAll?: boolean;
+  /** What the permission framework does when it is asked: an answer, or a failure. */
+  permissionFails?: boolean;
 }
 
 export interface World {
@@ -392,6 +395,27 @@ export interface World {
   clock: Clock & { elapsed(): number };
   actions: Map<string, RegisteredAction>;
   permissions: { authorize: jest.Mock };
+  logger: FakeLogger;
+}
+
+export interface FakeLogger {
+  debug: jest.Mock;
+  info: jest.Mock;
+  warn: jest.Mock;
+  error: jest.Mock;
+  child: jest.Mock;
+}
+
+/** A logger whose calls can be read. */
+export function fakeLogger(): FakeLogger {
+  const logger: FakeLogger = {
+    debug: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    child: jest.fn(() => logger),
+  };
+  return logger;
 }
 
 export interface RegisteredAction {
@@ -436,21 +460,28 @@ export function world(options: WorldOptions = {}): World {
       (credentials.principal as { type: string }).type === type,
   };
   const permissions = {
-    authorize: jest.fn(async (requests: unknown[]) =>
-      requests.map(() => ({
+    authorize: jest.fn(async (requests: unknown[]) => {
+      if (options.permissionFails) {
+        throw new Error(
+          'example permission failure for user:default/someone.else',
+        );
+      }
+      return requests.map(() => ({
         result: options.holdsReadAll
           ? AuthorizeResult.ALLOW
           : AuthorizeResult.DENY,
-      })),
-    ),
+      }));
+    }),
   };
+  const logger = fakeLogger();
 
   const deps: PublicationDependencies = {
     auth: auth as unknown as AuthService,
     catalog: catalog as unknown as CatalogService,
     userInfo: userInfo as unknown as UserInfoService,
     permissions: permissions as unknown as PermissionsService,
-    permissionsEnabled: options.permissionsEnabled ?? false,
+    readAllEnabled: options.readAllEnabled ?? false,
+    logger: logger as unknown as LoggerService,
     settings: exampleSettings(options.settings),
     gitlabIntegrations: {
       byHost: (host: string) =>
@@ -477,7 +508,7 @@ export function world(options: WorldOptions = {}): World {
       json({ default_branch: DEFAULT_BRANCH, web_url: PROJECT_WEB_URL }),
     );
   }
-  return { deps, gitlab, clock, actions, permissions };
+  return { deps, gitlab, clock, actions, permissions, logger };
 }
 
 function userCredentials(userEntityRef: string): BackstageCredentials {

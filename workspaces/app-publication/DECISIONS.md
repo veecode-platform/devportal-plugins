@@ -13,7 +13,7 @@ the owner gets no GitLab data at all.
 
 **Consequences:** Platform staff who want an app's status read the pipeline in GitLab instead of calling the tools.
 
-**Amended by PDR-019 (2026-12-29):** a holder of `app-publication.read.all` may also call both tools. The rest of this decision stands.
+**Amended by PDR-019 (2026-12-29):** a holder of `app-publication.read.all` who is not the owner may also call both tools, when `appPublication.readAll` and `permission.enabled` are both true. The rest of this decision stands.
 
 ## PDR-002: A failed job with no fixed explanation returns the end of its log
 
@@ -402,12 +402,18 @@ support a business app sometimes need its publication without owning it. Both to
 portal's token, as PDR-001 describes, so the grant must not depend on the catalog relation of the caller.
 
 **Decision:** The permission `app-publication.read.all` is a basic permission, checked without an app, as the GitLab pipelines
-module checks its read-all grant. It amends PDR-001: a holder of the permission passes the owner check of `requireOwnedSystem`.
-Everything else stays. The caller must be a user, the System is read with the caller's credentials and must exist, and the
-refusal happens before any GitLab request. The permission is asked only when the permission framework is on (`permission.enabled`
-is true); with it off, only the owner reads, as in PDR-001. Wherever another decision says "the owner check", a holder passes it too
-(PDR-002, PDR-008, PDR-012, PDR-013). The permission opens no write: the template actions and `get-commit-checks` keep their own rules.
+module checks its read-all grant. The grant is opt-in: the key `appPublication.readAll` (default false) must be true, and
+`permission.enabled` must be true. Only then the permission is asked, and only for a caller who is not the owner. The owner is
+accepted by the rule of PDR-001 before the permission is asked, so the owner does not depend on the permission service. A failed
+check refuses the caller as a non-owner, with the same message as today. The log names the error and no one: neither the caller
+nor the app. With the key off or absent, or `permission.enabled` not true, the permission is not asked. A key of true with
+`permission.enabled` not true logs one warning at startup that names both keys. The caller must be a user: a static token of the
+MCP server is a service, and the tools refuse it. The permission amends PDR-001 as follows: a holder who is not the owner passes
+the owner check. Everything else stays. The System is read with the caller's credentials and must exist, and the refusal happens
+before any GitLab request. Wherever another decision says "the owner check", a holder who is not the owner passes it too (PDR-002,
+PDR-008, PDR-012, PDR-013). The permission opens no write: the template actions and `get-commit-checks` keep their own rules.
 
-**Consequences:** A holder reads the pipeline, the job output and the addresses of any app that the portal's token reaches, which is
-wider than what an owner reads of its own app. Grant it only to people who support apps. Whether the grant should be narrowed to
-groups or to environments is not decided here. The policy that grants the permission lives outside this workspace.
+**Consequences:** A holder reads the pipeline, the addresses, and the end of the output of a failed job (PDR-002), for any app that
+the portal's token reaches. That output can show what the job printed, so the permission goes to people who could read that job's
+log in GitLab, and to people who support apps. Whether the grant should be narrowed to groups or to environments is not decided
+here. The policy that grants the permission lives outside this workspace, and the key does not replace it.

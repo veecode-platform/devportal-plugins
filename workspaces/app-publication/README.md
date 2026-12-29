@@ -20,9 +20,21 @@ log come back in `untrustedJobOutput`, cleaned of the runner's prefix and escape
 replaced by `[email]`. When GitLab cannot give the log, the entry comes back without it and its sentence says so. A job
 name that holds `:` or `/` is shown only when it is one of the configured job names or is in `knownJobNames`.
 
-The app's owner may call either one. A caller who holds the permission `app-publication.read.all` may call either one too, when the
-permission framework is on (`permission.enabled: true`). With the framework off, only the owner may call them. The decisions behind the
-choices are in [DECISIONS.md](DECISIONS.md) (PDR-001 and PDR-019).
+The app's owner may call either one. A caller who is not the owner may call either one too, when `appPublication.readAll` and
+`permission.enabled` are both `true` (see [Configuration](#configuration)) and the policy grants the caller `app-publication.read.all`.
+The owner is accepted without asking the policy. A failed check refuses the caller as a non-owner. The decisions behind the choices are
+in [DECISIONS.md](DECISIONS.md) (PDR-001 and PDR-019).
+
+A holder also receives the end of the output of a failed job, which can show what the job printed. Grant the permission only to people
+who could read that job's log in GitLab. The tools need a user identity: a static token of the MCP server is a service, and the tools
+refuse it.
+
+To let a role read the publication of every app, grant the permission in your policy. The plugin `scaffolder` registers it, so with
+RBAC `scaffolder` must be in `permission.rbac.pluginsWithPermission`. RBAC `superUsers` always hold it.
+
+```csv
+p, role:default/app-support, app-publication.read.all, read, allow
+```
 
 ## Auto-merge template action
 
@@ -179,6 +191,17 @@ appPublication:
   commitChecks:
     allowedGroups:
       - example-org/skills
+```
+
+`appPublication.readAll` is off by default. With `true` and `permission.enabled: true`, a holder of `app-publication.read.all` reads
+the publication of any app. With `readAll` on and `permission.enabled` not `true`, the module logs one warning at startup that names both
+keys, and only the owner reads:
+
+```yaml
+permission:
+  enabled: true
+appPublication:
+  readAll: true
 ```
 
 ## Development

@@ -113,12 +113,18 @@ export const scaffolderModuleAppPublication = createBackendModule({
           );
         }
         if (settings !== undefined) {
+          if (settings.readAll && !permissionsEnabled) {
+            logger.warn(
+              'appPublication.readAll is true, but permission.enabled is not true, so app-publication.read.all is not checked and only the app owner can read a publication. Set permission.enabled to true to use the key.',
+            );
+          }
           registerAppPublicationActions(actionsRegistry, {
             auth,
             catalog,
             userInfo,
             permissions,
-            permissionsEnabled,
+            readAllEnabled: settings.readAll && permissionsEnabled,
+            logger,
             settings,
             gitlabIntegrations,
             fetch: globalThis.fetch,

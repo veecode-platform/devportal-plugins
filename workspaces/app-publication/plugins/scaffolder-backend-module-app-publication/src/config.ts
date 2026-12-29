@@ -110,6 +110,8 @@ const settingsSchema = z
       .string()
       .regex(KEY_PATTERN, 'may contain only letters, digits and . _ / -')
       .default(DEFAULT_DASHBOARD_ANNOTATION),
+    /** Lets a holder of app-publication.read.all read any app. It has no effect unless permission.enabled is true. */
+    readAll: z.boolean().default(false),
     // Read by readAutoMergeConfig, readInitiatorMaintainerConfig and
     // readCommitChecksConfig, so a wrong block stops only its own action.
     autoMerge: z.unknown().optional(),
