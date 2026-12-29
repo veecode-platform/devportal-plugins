@@ -311,7 +311,7 @@ export const ExtensionsPluginContent = ({
   );
   const pluginConfigPerm = usePluginConfigurationPermissions(
     params.namespace,
-    isPackage ? (plugin.spec?.partOf?.[0] ?? '') : params.name,
+    isPackage ? plugin.spec?.partOf?.[0] ?? '' : params.name,
   );
 
   const { mutateAsync: enablePlugin } = useEnablePlugin(isPackage);
@@ -384,9 +384,9 @@ export const ExtensionsPluginContent = ({
   const displayName = plugin.metadata.title ?? plugin.metadata.name;
   const about = isPackage
     ? ''
-    : (plugin.spec?.description ?? plugin.metadata.description ?? '');
+    : plugin.spec?.description ?? plugin.metadata.description ?? '';
 
-  const highlights = isPackage ? [] : (plugin.spec?.highlights ?? []);
+  const highlights = isPackage ? [] : plugin.spec?.highlights ?? [];
 
   const missingDynamicArtifact = isExtensionsPackage(plugin)
     ? !plugin.spec?.dynamicArtifact

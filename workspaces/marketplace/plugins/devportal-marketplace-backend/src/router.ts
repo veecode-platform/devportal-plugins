@@ -508,12 +508,18 @@ export async function createRouter(
               pkg,
               existingConfig,
             );
-            await installationDataService.updatePackageConfig(artifact, yamlStr);
+            await installationDataService.updatePackageConfig(
+              artifact,
+              yamlStr,
+            );
           } catch (e) {
             logger.warn(
               `Auto-config failed for ${artifact}, falling back to simple install: ${e}`,
             );
-            await installationDataService.setPackageDisabled(artifact, disabled);
+            await installationDataService.setPackageDisabled(
+              artifact,
+              disabled,
+            );
           }
           changedThisSession.add(artifact);
         }
@@ -671,7 +677,11 @@ export async function createRouter(
   const buildPackageYaml = (
     dynamicArtifact: string,
     disabled: boolean,
-    extensionsPackage: { spec?: { appConfigExamples?: Array<{ title?: string; content?: unknown }> } },
+    extensionsPackage: {
+      spec?: {
+        appConfigExamples?: Array<{ title?: string; content?: unknown }>;
+      };
+    },
     existingConfig: string | undefined,
   ): string => {
     // Extract existing pluginConfig if present.

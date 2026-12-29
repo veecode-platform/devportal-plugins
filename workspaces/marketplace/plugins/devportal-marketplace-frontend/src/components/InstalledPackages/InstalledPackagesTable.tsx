@@ -317,7 +317,9 @@ export const InstalledPackagesTable = () => {
         <SearchTextField variant="search" />
       </div>
       <Table
-        key={`${installedQuery.data?.length ?? 0}-${packagesQuery.data?.items?.length ?? 0}-${fullTextSearch.current || ''}`}
+        key={`${installedQuery.data?.length ?? 0}-${
+          packagesQuery.data?.items?.length ?? 0
+        }-${fullTextSearch.current || ''}`}
         title={t('installedPackages.table.title' as any, {
           count: filteredCount.toString(),
         })}

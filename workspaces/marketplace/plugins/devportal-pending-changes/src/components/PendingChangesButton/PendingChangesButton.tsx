@@ -75,7 +75,9 @@ const extractPluginName = (pkg: string): string => {
 };
 
 const pendingMessage = (count: number) =>
-  `${count} pending change${count !== 1 ? 's' : ''} will take effect after restart`;
+  `${count} pending change${
+    count !== 1 ? 's' : ''
+  } will take effect after restart`;
 
 export const PendingChangesButton = ({
   color = 'inherit',

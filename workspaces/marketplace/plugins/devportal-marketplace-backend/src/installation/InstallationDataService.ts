@@ -147,9 +147,7 @@ export class InstallationDataService {
     return this.installationStorage.getPackage(packageDynamicArtifact);
   }
 
-  async getPluginConfig(
-    plugin: ExtensionsPlugin,
-  ): Promise<string | undefined> {
+  async getPluginConfig(plugin: ExtensionsPlugin): Promise<string | undefined> {
     const dynamicArtifacts = await this.getPluginDynamicArtifacts(plugin);
     return this.installationStorage.getPackages(dynamicArtifacts);
   }
