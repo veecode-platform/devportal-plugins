@@ -7,6 +7,9 @@ plugins:
       dynamicPlugins:
         frontend:
           devportal.pending-changes:
+            translationResources:
+              - importName: pendingChangesTranslations
+                ref: pendingChangesTranslationRef
             mountPoints:
               - mountPoint: global.header/component
                 importName: PendingChangesButton

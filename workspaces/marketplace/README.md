@@ -63,3 +63,21 @@ packages of the plugins that match.
 Without the read permission, the catalog stays open, the "Installed packages" tab shows the refusal,
 a plugin card shows only the status that the software catalog has, and the pending-changes button
 stays hidden.
+
+## Languages
+
+The pending-changes button has its texts in English, German, Spanish, French, Italian and Japanese.
+The portal loads them from the `translationResources` entry of the package:
+
+```yaml
+dynamicPlugins:
+  frontend:
+    devportal.pending-changes:
+      translationResources:
+        - importName: pendingChangesTranslations
+          ref: pendingChangesTranslationRef
+```
+
+Without the entry, the button is in English.
+
+The Marketplace pages are in English in a portal that loads them as a dynamic plugin.

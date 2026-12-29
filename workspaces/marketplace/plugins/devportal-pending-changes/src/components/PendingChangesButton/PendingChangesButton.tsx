@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { Link as BackstageLink } from '@backstage/core-components';
 import { useApi } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 
 import Badge from '@mui/material/Badge';
 import Box from '@mui/material/Box';
@@ -22,6 +23,7 @@ import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 
 import { pendingChangesApiRef, PendingChangesResponse } from '../../api';
+import { pendingChangesTranslationRef } from '../../translations';
 
 export interface PendingChangesButtonProps {
   color?:
@@ -74,11 +76,6 @@ const extractPluginName = (pkg: string): string => {
   return name;
 };
 
-const pendingMessage = (count: number) =>
-  `${count} pending change${
-    count !== 1 ? 's' : ''
-  } will take effect after restart`;
-
 export const PendingChangesButton = ({
   color = 'inherit',
   size = 'small',
@@ -88,6 +85,7 @@ export const PendingChangesButton = ({
   pollingIntervalMs = 30000,
 }: PendingChangesButtonProps) => {
   const api = useApi(pendingChangesApiRef);
+  const { t } = useTranslationRef(pendingChangesTranslationRef);
   const [data, setData] = useState<PendingChangesResponse | null>(null);
   const [snackbarOpen, setSnackbarOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
@@ -121,7 +119,7 @@ export const PendingChangesButton = ({
   }, [fetchData, pollingIntervalMs]);
 
   const count = data?.count ?? 0;
-  const tooltipText = pendingMessage(count);
+  const tooltipText = t('summary', { count });
   const popoverOpen = Boolean(anchorEl);
 
   return (
@@ -168,7 +166,7 @@ export const PendingChangesButton = ({
                       variant: 'body2',
                       noWrap: true,
                     }}
-                    secondary="Pending install"
+                    secondary={t('pendingInstall')}
                     secondaryTypographyProps={{ variant: 'caption' }}
                   />
                 </ListItem>
@@ -184,7 +182,7 @@ export const PendingChangesButton = ({
                       variant: 'body2',
                       noWrap: true,
                     }}
-                    secondary="Pending removal"
+                    secondary={t('pendingRemoval')}
                     secondaryTypographyProps={{ variant: 'caption' }}
                   />
                 </ListItem>
@@ -198,7 +196,7 @@ export const PendingChangesButton = ({
                 to={to}
                 onClick={() => setAnchorEl(null)}
               >
-                Go to Marketplace
+                {t('goToMarketplace')}
               </Button>
             </Box>
           </Popover>

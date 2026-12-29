@@ -15845,11 +15845,17 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "devportal-pending-changes@workspace:plugins/devportal-pending-changes"
   dependencies:
+    "@backstage/app-defaults": "npm:^1.7.9"
     "@backstage/cli": "npm:^0.36.3"
+    "@backstage/core-app-api": "npm:^1.20.2"
     "@backstage/core-components": "npm:^0.18.11"
     "@backstage/core-plugin-api": "npm:^1.12.7"
+    "@backstage/test-utils": "npm:^1.7.19"
     "@mui/icons-material": "npm:^5.18.0"
     "@mui/material": "npm:^5.18.0"
+    "@testing-library/dom": "npm:^10.0.0"
+    "@testing-library/jest-dom": "npm:^6.0.0"
+    "@testing-library/react": "npm:^16.0.0"
     react-use: "npm:^17.5.1"
     typescript: "npm:~5.8.0"
   peerDependencies:
