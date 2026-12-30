@@ -1,5 +1,33 @@
 # @veecode-platform/backstage-plugin-gitlab-pipelines
 
+## 1.2.1
+
+### Patch Changes
+
+- fa4765f: An action button appears only when the person owns the entity and holds the permission of that action:
+
+  - Run Pipeline, and Run in the Jobs card: `gitlab.pipeline.trigger`.
+  - Play and retry of a job: `gitlab.pipeline.play`.
+  - Cancel of a pipeline or a job, and Stop in the Jobs card: `gitlab.pipeline.cancel`.
+
+  The backend checks the same permissions, as before. If an owner misses a button after the upgrade, grant the permission to their role. With `permission.enabled` false every owner sees all the buttons.
+
+- 9fbb808: The Jobs card (`GitlabJobs`) shows the status of the pipeline that each entry started. It reads the status from GitLab every 10 seconds, until the pipeline ends or waits for a manual job.
+
+  - An entry that started no pipeline since the page was opened has a neutral icon.
+  - Stop cancels the pipeline that the entry started, also when the project has a newer one.
+  - An entry of `gitlab.com/jobs` without a variable, such as `Deploy` instead of `Deploy:DEPLOY`, has a disabled button that says what is missing.
+
+  Run creates a pipeline with the variable set to `true`, as before. While that pipeline is in progress the entry offers Stop, and Run comes back when the pipeline ends or waits for a manual job. There is nothing to configure.
+
+- 05b3188: The pipelines table and the Jobs card show the error that they had:
+
+  - An error in another part of the page leaves the pipelines table as it is.
+  - When GitLab or the backend refuses the pipelines or the branches, the card shows the reason, and does not keep loading or say that there is no data.
+  - A project without pipelines shows "No pipelines found".
+
+  The table and the card start again when the page moves from one entity to another, so they show only the errors, the pipelines and the entries of the entity on the screen. In earlier versions the entries of the previous entity stayed in the Jobs card.
+
 ## 1.2.0
 
 ### Minor Changes
