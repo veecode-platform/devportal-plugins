@@ -75,6 +75,14 @@ The cost page and the cost cards need the `cost-insights-aws.cost.read`
 permission. The backend checks it on every route under `/v1`, except the owner
 route of one app: the owner of that app's entity can still read the app's month.
 
+- `costInsights.engineerCost`: a required key of the frontend configuration, a
+  number. Without it, the portal does not start. The `app-config.dynamic.yaml` of
+  this package sets it to `0`. When you write your own configuration, add it:
+
+  ```yaml
+  costInsights: { engineerCost: 0 }
+  ```
+
 - Cluster cards: backend 0.16.0 or later, with `aws.costInsights.opencost.baseUrl`
   set in the backend. Without that address, the cards say the cost is off.
 - Daily chart, cluster cost of the apps, and the AWS bill of the configured
