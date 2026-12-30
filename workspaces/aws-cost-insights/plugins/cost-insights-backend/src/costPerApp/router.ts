@@ -33,6 +33,7 @@ import {
   PlatformCost,
   sortRows,
 } from './costPerApp';
+import { MissingSetting } from './missingSettings';
 
 export type CostSourceName = 'opencost' | 'aws-bill' | 'thanos';
 
@@ -258,11 +259,13 @@ export function tableJson(
   report: CostPerAppReport,
   month: string,
   rows: readonly AppCost[],
+  missingSettings: readonly MissingSetting[],
 ) {
   return {
     month,
     currency: 'USD',
     coverage: report.coverage,
+    missingSettings,
     bill: fromMicros(report.bill),
     columns: COST_LINE_KEYS.map(lineMeta),
     rows: rows.map(row => ({
@@ -305,8 +308,10 @@ export function createCostPerAppRouter(options: {
   source: CostPerAppSource;
   catalog: CatalogService;
   httpAuth: HttpAuthService;
+  /** The settings with no value, which the table names next to its figures. */
+  missingSettings: readonly MissingSetting[];
 }): express.Router {
-  const { source, catalog, httpAuth } = options;
+  const { source, catalog, httpAuth, missingSettings } = options;
   const router = Router();
 
   router.get('/v1/cost-per-app', async (request, response) => {
@@ -329,7 +334,12 @@ export function createCostPerAppRouter(options: {
     }
 
     response.json(
-      tableJson(report, month, sortRows(report.rows, sort as CostPerAppSort)),
+      tableJson(
+        report,
+        month,
+        sortRows(report.rows, sort as CostPerAppSort),
+        missingSettings,
+      ),
     );
   });
 

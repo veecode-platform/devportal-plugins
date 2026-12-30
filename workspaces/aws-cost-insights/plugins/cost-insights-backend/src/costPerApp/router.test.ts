@@ -59,6 +59,7 @@ function appWith(
       httpAuth: mockServices.httpAuth.mock({
         credentials: jest.fn().mockResolvedValue(mockCredentials.user()),
       }),
+      missingSettings: [],
     }),
   );
   return app;

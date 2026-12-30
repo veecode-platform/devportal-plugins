@@ -25,11 +25,14 @@ export function costPerAppConfig(
   overrides: Partial<CostInsightsAwsConfigCostPerApp> = {},
 ): CostInsightsAwsConfigCostPerApp {
   return {
+    appEntity: { kind: 'System', namespace: 'default' },
     opencostBaseUrl: 'http://opencost.example',
     opencostLabelKey: 'app.kubernetes.io/part-of',
     platformNamespaces: ['kong', 'keda', 'observability', 'kube-system'],
     thanosBaseUrl: 'http://thanos.example',
     environments: ['dev'],
+    namespaceTemplate: '{app}-{environment}',
+    databaseTemplate: '{app}_{environment}',
     volumeStorageClass: 'efs-apps',
     databaseVcpus: 2,
     databaseIdle: 'platform',

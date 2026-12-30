@@ -40,25 +40,52 @@ function withoutIdleBucket(costs: Readonly<Record<string, number>>): number {
   );
 }
 
+type ClusterCosts = {
+  /** Cost per namespace/app key, without idle. */
+  direct: Readonly<Record<string, number>>;
+  /** The same keys with idle capacity shared among them. */
+  withIdle: Readonly<Record<string, number>>;
+};
+
+/** The cost of the whole cluster in OpenCost's dollars, idle capacity included once. */
+function clusterCapacity({ direct, withIdle }: ClusterCosts): number {
+  // Rounding in OpenCost can put the shared answer just under the direct one.
+  return Math.max(withoutIdleBucket(direct), withoutIdleBucket(withIdle));
+}
+
+/**
+ * What an OpenCost dollar is worth on the bill: the EC2 machines the bill
+ * charged over the same days, for each dollar of the cluster in OpenCost. It is
+ * never above 1, because the account may also run machines outside the cluster.
+ * It is 1 when there is nothing to compare: no machine cost on the bill, as
+ * with Fargate or machines billed in another account, or no cluster cost.
+ */
+export function clusterPriceFactor(
+  options: ClusterCosts & { machinesUsd: number },
+): number {
+  const { machinesUsd } = options;
+  const capacity = clusterCapacity(options);
+  return machinesUsd > 0 && capacity > 0
+    ? Math.min(1, machinesUsd / capacity)
+    : 1;
+}
+
 /**
  * OpenCost prices the cluster at list price, so its dollars do not add up to
  * the bill. Only the proportions are used: what each group requested or used,
  * over the same cost with idle capacity shared in, which is the whole cluster.
  */
-export function clusterUsage(options: {
-  /** Cost per namespace/app key, without idle. */
-  direct: Readonly<Record<string, number>>;
-  /** The same keys with idle capacity shared among them. */
-  withIdle: Readonly<Record<string, number>>;
-  /** The part of `direct` that belongs to an app. */
-  apps: number;
-  /** The part of `direct` in each platform namespace. */
-  platformByNamespace: Readonly<Record<string, number>>;
-}): ClusterUsage | null {
-  const { direct, withIdle, apps, platformByNamespace } = options;
+export function clusterUsage(
+  options: ClusterCosts & {
+    /** The part of `direct` that belongs to an app. */
+    apps: number;
+    /** The part of `direct` in each platform namespace. */
+    platformByNamespace: Readonly<Record<string, number>>;
+  },
+): ClusterUsage | null {
+  const { direct, apps, platformByNamespace } = options;
   const used = withoutIdleBucket(direct);
-  // Rounding in OpenCost can put the shared answer just under the direct one.
-  const capacity = Math.max(used, withoutIdleBucket(withIdle));
+  const capacity = clusterCapacity(options);
   if (!(capacity > 0)) {
     return null;
   }

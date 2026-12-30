@@ -40,7 +40,7 @@ import {
   topRows,
 } from './appCostModel';
 
-const COLUMN_LABEL_KEYS = {
+export const COLUMN_LABEL_KEYS = {
   cluster: 'adminCost.columns.cluster',
   database: 'costShared.line.database',
   files: 'costShared.line.files',

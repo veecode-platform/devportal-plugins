@@ -33,7 +33,8 @@ export const ownerMessages = {
   },
   clusterCard: {
     title: 'In-cluster spend · last 7 days',
-    subtitle: 'Cluster cost allocated to this app',
+    subtitle:
+      'Cluster cost that OpenCost allocates to this app, at OpenCost’s prices',
     workloadHeader: 'Workload / Namespace',
     efficiencyHeader: 'Efficiency',
     efficiencyUnmeasured:

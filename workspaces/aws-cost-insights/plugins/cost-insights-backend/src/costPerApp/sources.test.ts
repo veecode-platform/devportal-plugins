@@ -50,7 +50,10 @@ const dayOf = (index: number) => utcDay(Date.UTC(2026, 10, 1 + index));
 function billGroup(service: string, usageType: string, amount: string) {
   return {
     Keys: [service, usageType],
-    Metrics: { UnblendedCost: { Amount: amount } },
+    Metrics: {
+      UnblendedCost: { Amount: amount },
+      AmortizedCost: { Amount: amount },
+    },
   };
 }
 
@@ -149,20 +152,40 @@ describe('monthWindow', () => {
   });
 });
 
+const NAMESPACE = '{app}-{environment}';
+const DATABASE = '{app}_{environment}';
+
 describe('app names from measured resources', () => {
   it('reads the app from a database name ending in the environment', () => {
-    expect(appFromDatabase('app-c_dev', ['dev'])).toBe('app-c');
+    expect(appFromDatabase('app-c_dev', ['dev'], DATABASE)).toBe('app-c');
   });
 
   it('ignores system databases and other environments', () => {
-    expect(appFromDatabase('postgres', ['dev'])).toBeUndefined();
-    expect(appFromDatabase('app-c_prod', ['dev'])).toBeUndefined();
+    expect(appFromDatabase('postgres', ['dev'], DATABASE)).toBeUndefined();
+    expect(appFromDatabase('app-c_prod', ['dev'], DATABASE)).toBeUndefined();
   });
 
   it('reads the app from a namespace, and never reads the shared apps namespace as an app', () => {
-    expect(appFromNamespace('app-d-dev', ['dev'])).toBe('app-d');
-    expect(appFromNamespace('apps-dev', ['dev'])).toBeUndefined();
-    expect(appFromNamespace('kube-system', ['dev'])).toBeUndefined();
+    expect(appFromNamespace('app-d-dev', ['dev'], NAMESPACE)).toBe('app-d');
+    expect(appFromNamespace('apps-dev', ['dev'], NAMESPACE)).toBeUndefined();
+    expect(appFromNamespace('kube-system', ['dev'], NAMESPACE)).toBeUndefined();
+  });
+
+  it('reads the app from the place that a template gives it', () => {
+    const environments = ['dev', 'prod'];
+
+    expect(
+      appFromNamespace('prod-shop-ns', environments, '{environment}-{app}-ns'),
+    ).toBe('shop');
+    expect(
+      appFromNamespace('shop-prod', environments, '{environment}-{app}-ns'),
+    ).toBeUndefined();
+    expect(
+      appFromDatabase('app_shop_prod', environments, 'app_{app}_{environment}'),
+    ).toBe('shop');
+    expect(
+      appFromDatabase('shop_prod', environments, 'app_{app}_{environment}'),
+    ).toBeUndefined();
   });
 });
 
@@ -323,6 +346,34 @@ describe('fetchCostInputs', () => {
     });
     expect(inputs.database.sizeBytes).toEqual({ 'app-a': 1e9 });
     expect(inputs.files.available).toBe(true);
+  });
+
+  it('splits the stored database and volume usage by the names the templates give', async () => {
+    const days = fullMonth(() => ({
+      databaseByteHours: { 'prod_app-a': 24e9 },
+      databaseLoad: Array.from({ length: 24 }, (_, hour) => ({
+        datname: 'prod_app-a',
+        hour,
+        sessions: 1,
+      })),
+      volumeByteHours: { 'prod-app-a': 24 },
+    }));
+
+    const inputs = await fetchCostInputs(
+      depsWith(jest.fn().mockResolvedValue(bill), {
+        environments: ['prod'],
+        namespaceTemplate: '{environment}-{app}',
+        databaseTemplate: '{environment}_{app}',
+      }),
+      MONTH,
+      memoryUsageStore(days),
+    );
+
+    expect(inputs.database.sizeBytes).toEqual({ 'app-a': 1e9 });
+    expect(Object.keys(inputs.database.server?.usedByApp ?? {})).toEqual([
+      'app-a',
+    ]);
+    expect(Object.keys(inputs.files.weights)).toEqual(['app-a']);
   });
 
   it('reads an open month only up to yesterday, and counts only those days as its period', async () => {
@@ -769,6 +820,216 @@ describe('the cluster in the report', () => {
   });
 });
 
+describe('the price of the cluster lines', () => {
+  /**
+   * A day of 7 dollars at OpenCost's price: app-a 1 used and 1 idle, app-b 2
+   * and 2, the platform 0.75, unlabelled 0.25. The __idle__ bucket repeats
+   * idle that is already shared in. A 30-day month is 210 dollars.
+   */
+  const idleDay = {
+    openCostDirect: DAY_COST,
+    openCostWithIdle: {
+      ...DAY_COST,
+      'app-a-dev/app-a': 2,
+      'app-b-dev/app-b': 4,
+    },
+  };
+
+  /** 50 dollars of other services, 6 of them shared, plus the EC2 machines when the bill has them. */
+  function reportWith(
+    machines: string | null,
+    days: DayUsage[],
+    costMetric = 'AmortizedCost',
+  ) {
+    const groups = [
+      billGroup('Amazon Elastic Load Balancing', 'LoadBalancerUsage', '6'),
+      billGroup('EC2 - Other', 'EBS:VolumeUsage', '44'),
+    ];
+    if (machines !== null) {
+      groups.push(
+        billGroup(
+          'Amazon Elastic Compute Cloud - Compute',
+          'BoxUsage',
+          machines,
+        ),
+      );
+    }
+    return createCostPerAppSource(
+      {
+        ...depsWith(
+          jest.fn().mockResolvedValue({ ResultsByTime: [{ Groups: groups }] }),
+        ),
+        costMetric,
+      },
+      memoryUsageStore(days),
+    ).getReport(MONTH);
+  }
+
+  type Report = Awaited<ReturnType<typeof reportWith>>;
+
+  /** The cluster lines in dollars; a line with no measurement is null. */
+  function clusterLines(report: Report) {
+    const dollars = (line: Report['platform']['services']) =>
+      line.status === 'ok' ? line.amount / 1e6 : null;
+    return {
+      apps: Object.fromEntries(
+        report.rows.map(({ app, amounts }) => [
+          app,
+          [dollars(amounts.clusterDirect), dollars(amounts.idle)],
+        ]),
+      ),
+      platform: dollars(report.platform.services),
+    };
+  }
+
+  function sumOfParts(report: Report) {
+    return [...report.rows, report.platform, report.unassigned].reduce(
+      (sum, part) => sum + (part.total ?? NaN),
+      0,
+    );
+  }
+
+  const atOpenCostPrice = {
+    apps: { 'app-a': [30, 30], 'app-b': [60, 60] },
+    platform: 22.5,
+  };
+
+  it('follows the bill when its machines cost less than OpenCost says, and leaves the difference in not assigned', async () => {
+    const report = await reportWith(
+      '105',
+      fullMonth(() => idleDay),
+    );
+
+    expect(clusterLines(report)).toEqual({
+      apps: { 'app-a': [15, 15], 'app-b': [30, 30] },
+      platform: 11.25,
+    });
+    expect(report.bill).toBe(toMicros(155));
+    // 155 less the apps' 90, the platform's 11.25 and the shared 6.
+    expect(report.unassigned.total).toBe(toMicros(47.75));
+  });
+
+  it('compares the measured days with their part of the machines, not with the whole month', async () => {
+    const report = await reportWith(
+      '105',
+      Array.from({ length: 10 }, (_, index) => measuredDay(index, idleDay)),
+    );
+
+    expect(clusterLines(report)).toEqual({
+      apps: { 'app-a': [5, 5], 'app-b': [10, 10] },
+      platform: 3.75,
+    });
+  });
+
+  it.each([
+    ['the bill has no EC2 machine', null],
+    ['the account also runs machines outside the cluster', '500'],
+  ])("keeps OpenCost's price when %s", async (_, machines) => {
+    const report = await reportWith(
+      machines,
+      fullMonth(() => idleDay),
+    );
+
+    expect(clusterLines(report)).toEqual(atOpenCostPrice);
+  });
+
+  it.each(['UnblendedCost', 'NetUnblendedCost', 'BlendedCost'])(
+    "keeps OpenCost's price with %s, which leaves plan fees out of the machines",
+    async costMetric => {
+      const report = await reportWith(
+        '105',
+        fullMonth(() => idleDay),
+        costMetric,
+      );
+
+      expect(clusterLines(report)).toEqual(atOpenCostPrice);
+    },
+  );
+
+  describe('in the month in progress', () => {
+    /** The month's lines, and the machines of each day of November on the bill. */
+    function openReport(machinesByDay: number[], days: DayUsage[]) {
+      const EC2 = 'Amazon Elastic Compute Cloud - Compute';
+      const total = machinesByDay.reduce((sum, day) => sum + day, 0);
+      const send = jest.fn(async command => ({
+        ResultsByTime:
+          command.input.Granularity === 'DAILY'
+            ? machinesByDay.map((amount, index) => ({
+                TimePeriod: { Start: dayOf(index) },
+                Groups: [
+                  {
+                    // A day of 0 stands for one whose machines are not billed yet.
+                    Keys: [amount > 0 ? EC2 : 'Amazon Simple Storage Service'],
+                    Metrics: { AmortizedCost: { Amount: String(amount) } },
+                  },
+                ],
+              }))
+            : [{ Groups: [billGroup(EC2, 'BoxUsage', String(total))] }],
+      }));
+      return createCostPerAppSource(
+        {
+          ...depsWith(send as unknown as jest.Mock, {}, NOVEMBER_10_MORNING),
+          costMetric: 'AmortizedCost',
+        },
+        memoryUsageStore(days),
+      ).getReport(MONTH);
+    }
+
+    const nineDays = Array.from({ length: 9 }, (_, index) =>
+      measuredDay(index, idleDay),
+    );
+
+    it('compares only the days that both have, without the last day of the bill', async () => {
+      // Two whole days at half of OpenCost's 7 dollars, and a third one that has just begun.
+      const report = await openReport([3.5, 3.5, 0.2], nineDays);
+
+      expect(clusterLines(report)).toEqual({
+        apps: { 'app-a': [4.5, 4.5], 'app-b': [9, 9] },
+        platform: 3.375,
+      });
+    });
+
+    it('leaves out the days whose machines are not on the bill yet', async () => {
+      const report = await openReport([3.5, 3.5, 3.5, 0, 0], nineDays);
+
+      expect(clusterLines(report).apps['app-a']).toEqual([4.5, 4.5]);
+    });
+
+    it("keeps OpenCost's price when a late bill has no discount", async () => {
+      const report = await openReport([7, 7, 7], nineDays);
+
+      expect(clusterLines(report).apps['app-a']).toEqual([9, 9]);
+    });
+
+    it("keeps OpenCost's price while the bill has no whole day", async () => {
+      const report = await openReport([0.2], nineDays);
+
+      expect(clusterLines(report).apps['app-a']).toEqual([9, 9]);
+    });
+  });
+
+  it('keeps a measured cluster with no cost at zero', async () => {
+    const free = { 'app-a-dev/app-a': 0 };
+    const report = await reportWith('105', [
+      measuredDay(0, { openCostDirect: free, openCostWithIdle: free }),
+    ]);
+
+    expect(clusterLines(report).apps['app-a']).toEqual([0, 0]);
+  });
+
+  it.each([null, '33.333333', '105', '500'])(
+    'adds up to the bill to the micro with machines at %s',
+    async machines => {
+      const report = await reportWith(
+        machines,
+        fullMonth(() => idleDay),
+      );
+
+      expect(sumOfParts(report)).toBe(report.bill);
+    },
+  );
+});
+
 describe('getBill', () => {
   const dailyPage = (days: Record<string, Record<string, string>>) => ({
     ResultsByTime: Object.entries(days).map(([date, services]) => ({
@@ -946,8 +1207,14 @@ describe('volumeBytesQuery', () => {
 
 describe('databaseSizeQuery', () => {
   it('adds up each series hour by hour, each hour averaging its own samples, so a database held for a day weighs a day', () => {
-    expect(databaseSizeQuery(['dev'], 'job="pg"', '2591999s')).toBe(
+    expect(databaseSizeQuery(['dev'], DATABASE, 'job="pg"', '2591999s')).toBe(
       'sum_over_time(avg_over_time(pg_database_size_bytes{datname=~"^[a-z][a-z0-9-]{1,32}[a-z0-9]_(dev)$", job="pg"}[1h])[2591999s:1h])',
     );
+  });
+
+  it('asks for the databases that the template names', () => {
+    expect(
+      databaseSizeQuery(['dev', 'prod'], '{environment}_{app}', '', '1h'),
+    ).toContain('{datname=~"^(dev|prod)_[a-z][a-z0-9-]{1,32}[a-z0-9]$"}');
   });
 });

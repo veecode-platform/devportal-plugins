@@ -8,9 +8,9 @@ export const sharedPtMessages = {
   'costShared.line.database': 'Banco de dados',
   'costShared.line.files': 'Arquivos',
   'costShared.lineHelp.clusterDirect':
-    'Custo do cluster que o OpenCost atribui aos workloads da própria app.',
+    'Custo do cluster que o OpenCost atribui aos workloads da própria app, pelo preço do OpenCost ou, quando o portal lê a fatura amortizada e ele é menor, pelo preço das máquinas EC2 na fatura.',
   'costShared.lineHelp.idle':
-    'A parte da capacidade ociosa do cluster que o OpenCost atribui à app.',
+    'A parte da capacidade ociosa do cluster que o OpenCost atribui à app, pelo preço do OpenCost ou, quando o portal lê a fatura amortizada e ele é menor, pelo preço das máquinas EC2 na fatura.',
   'costShared.lineHelp.database':
     'A parte da app no servidor de banco, pela carga das consultas dela, mais a parte nas outras cobranças do RDS, pelo tamanho do banco dela.',
   'costShared.lineHelp.files':

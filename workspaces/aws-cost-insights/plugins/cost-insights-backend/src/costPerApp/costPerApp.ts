@@ -110,9 +110,10 @@ export type CostInputs = {
   cluster: ClusterCost;
   /** False when no day of the period has cluster data; the cluster-weighted lines are then unknown, never zero. */
   clusterAvailable: boolean;
+  /** OpenCost's cost per app, times the price factor of the period, as in the two fields below. */
   clusterDirect: Readonly<Record<string, Micros>>;
   clusterWithIdle: Readonly<Record<string, Micros>>;
-  /** The platform namespaces' OpenCost cost; the platform line, not divided among apps. */
+  /** The platform namespaces' cluster cost; the platform line, not divided among apps. */
   platformServices: Micros;
   database: DatabaseInputs;
   files: {

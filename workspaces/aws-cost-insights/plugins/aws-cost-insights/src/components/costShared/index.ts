@@ -19,6 +19,8 @@ export { MonthBars } from './MonthBars';
 export type { MonthBar } from './MonthBars';
 export { PeriodSelect, usePeriodLabel } from './PeriodSelect';
 export * from './period';
+export { useAppEntity } from './useAppEntity';
+export type { AppEntity } from './useAppEntity';
 export { useLoad } from './useLoad';
 export { useMonths } from './useMonths';
 export type { Months } from './useMonths';

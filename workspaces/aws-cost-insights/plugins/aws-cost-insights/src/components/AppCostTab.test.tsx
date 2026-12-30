@@ -1,7 +1,14 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TestApiProvider, mockApis } from '@backstage/test-utils';
 import {
+  configApiRef,
   discoveryApiRef,
   errorApiRef,
   fetchApiRef,
@@ -188,13 +195,18 @@ const mockDiscoveryApi = {
   getBaseUrl: jest.fn().mockResolvedValue(COST_BASE),
 } as unknown as DiscoveryApi;
 
+type RenderOptions = {
+  search?: string;
+  route?: (url: string) => Reply;
+  /** aws.costInsights.appEntity in the portal config. */
+  appEntity?: { kind?: string; namespace?: string };
+};
+
 function renderTab({
   search = '',
   route = routeCosts(),
-}: {
-  search?: string;
-  route?: (url: string) => Reply;
-}) {
+  appEntity,
+}: RenderOptions) {
   const fetchApi = {
     fetch: jest.fn(async (url: string) => {
       const reply = route(url);
@@ -215,6 +227,12 @@ function renderTab({
     <TestApiProvider
       apis={[
         [translationApiRef, mockApis.translation()],
+        [
+          configApiRef,
+          mockApis.config({
+            data: appEntity ? { aws: { costInsights: { appEntity } } } : {},
+          }),
+        ],
         [errorApiRef, mockErrorApi],
         [discoveryApiRef, mockDiscoveryApi],
         [fetchApiRef, fetchApi as unknown as FetchApi],
@@ -252,10 +270,7 @@ beforeEach(() => {
   mockCostRead = { loading: false, allowed: true };
 });
 
-function renderFor(
-  entity: Entity,
-  options: { search?: string; route?: (url: string) => Reply } = {},
-) {
+function renderFor(entity: Entity, options: RenderOptions = {}) {
   mockEntity = entity;
   return renderTab(options);
 }
@@ -509,6 +524,26 @@ describe('EntityAppCostContent', () => {
     expect(await screen.findByText('in November 2026')).toBeInTheDocument();
     expect(screen.queryByText(AWS_TITLE)).toBeNull();
     expect(lastCostClient.getCatalogEntityDailyCost).not.toHaveBeenCalled();
+  });
+
+  it('shows the month of an entity of the configured kind and namespace, and none on a System', async () => {
+    mockCostRead = { loading: false, allowed: false };
+    const appEntity = { kind: 'Component', namespace: 'shop' };
+    const component = entityWith({ [LABEL_SELECTOR]: LABEL }, 'Component');
+    component.metadata.namespace = 'shop';
+    const fetchApi = renderFor(component, { appEntity });
+
+    expect(await screen.findByText('in November 2026')).toBeInTheDocument();
+    expect(fetchApi.fetch).toHaveBeenCalledWith(
+      `${COST_BASE}/v1/cost-per-app/entity/shop/Component/sample-app?month=2026-11`,
+    );
+
+    cleanup();
+    renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }), { appEntity });
+
+    expect(
+      await screen.findByText(/There is no cost to show for this entity/),
+    ).toBeInTheDocument();
   });
 
   it('says where the cost is on a piece of the app, and asks for none without the cost read permission', async () => {

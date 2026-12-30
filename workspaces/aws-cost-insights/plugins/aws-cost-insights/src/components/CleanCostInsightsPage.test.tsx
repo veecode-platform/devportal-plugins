@@ -6,6 +6,7 @@ import {
   mockApis,
 } from '@backstage/test-utils';
 import {
+  configApiRef,
   discoveryApiRef,
   fetchApiRef,
   identityApiRef,
@@ -131,6 +132,7 @@ async function renderPage({
   yesterday = YESTERDAY,
   client = costClient(),
   getEntitiesByRefs = jest.fn().mockResolvedValue({ items: [] }),
+  config = {},
 }: {
   path?: string;
   months?: Record<string, Reply>;
@@ -138,6 +140,7 @@ async function renderPage({
   yesterday?: Reply;
   client?: ReturnType<typeof costClient>;
   getEntitiesByRefs?: jest.Mock;
+  config?: NonNullable<Parameters<typeof mockApis.config>[0]>['data'];
 } = {}) {
   const fetch = jest.fn(async (address: string) => {
     const { status, body } = replyFor(new URL(address), {
@@ -156,6 +159,7 @@ async function renderPage({
     <TestApiProvider
       apis={[
         [translationApiRef, mockApis.translation()],
+        [configApiRef, mockApis.config({ data: config })],
         [
           discoveryApiRef,
           { getBaseUrl: async () => 'http://localhost/api/cost' },
@@ -345,6 +349,24 @@ describe('applications', () => {
     );
   });
 
+  it('links the app to the entity of the configured kind and namespace', async () => {
+    await renderPage({
+      path,
+      config: {
+        aws: {
+          costInsights: { appEntity: { kind: 'Component', namespace: 'shop' } },
+        },
+      },
+    });
+
+    expect(
+      await screen.findByRole('link', { name: 'Open the cost tab of the app' }),
+    ).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/catalog\/shop\/component\/app-\w\/costs\?/),
+    );
+  });
+
   it('has nothing to compare for an app that had no cost the month before', async () => {
     await renderPage({ path: `${path}&app=app-b` });
 
@@ -506,6 +528,29 @@ describe('applications', () => {
     expect(
       await screen.findByText(
         'Days measured out of the 30 of the period: cluster 20, database 5, files 0.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('names a setting that has no value, and the lines that need it', async () => {
+    await renderPage({
+      path,
+      months: {
+        '2026-11': reply({
+          ...NOVEMBER,
+          missingSettings: [
+            {
+              setting: 'aws.costInsights.thanos.baseUrl',
+              lines: ['cluster', 'database', 'files'],
+            },
+          ],
+        }),
+      },
+    });
+
+    expect(
+      await screen.findByText(
+        'The setting aws.costInsights.thanos.baseUrl has no value. Lines that need it: Cluster, Database, Files.',
       ),
     ).toBeInTheDocument();
   });

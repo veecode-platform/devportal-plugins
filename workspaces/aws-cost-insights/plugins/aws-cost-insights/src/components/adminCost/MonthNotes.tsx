@@ -1,5 +1,5 @@
 import { FC } from 'react';
-import { Box } from '@material-ui/core';
+import { Box, Typography } from '@material-ui/core';
 import Alert from '@material-ui/lab/Alert';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';
@@ -10,6 +10,7 @@ import {
   LINE_LABEL_KEYS,
   SectionError,
 } from '../costShared';
+import { COLUMN_LABEL_KEYS } from './AppsTable';
 import { incompleteRowCount, linesLeftOut } from './appCostModel';
 
 /** What stops the month's figures from being read as they are: a failed read, or apps with no total. */
@@ -50,7 +51,7 @@ export const MonthProblem: FC<{
   );
 };
 
-/** Under the cards: the days measured, and the lines the totals leave out. */
+/** Under the cards: the days measured, the lines the totals leave out, and the settings with no value. */
 export const MonthCoverage: FC<{ load: Load<CostPerAppTable> }> = ({
   load,
 }) => {
@@ -69,6 +70,19 @@ export const MonthCoverage: FC<{ load: Load<CostPerAppTable> }> = ({
             : null
         }
       />
+      {load.value.missingSettings?.map(({ setting, lines }) => (
+        <Typography
+          key={setting}
+          variant="body2"
+          color="textSecondary"
+          component="div"
+        >
+          {t('adminCost.missingSetting' as any, {
+            setting,
+            lines: lines.map(line => t(COLUMN_LABEL_KEYS[line])).join(', '),
+          })}
+        </Typography>
+      ))}
     </Box>
   );
 };

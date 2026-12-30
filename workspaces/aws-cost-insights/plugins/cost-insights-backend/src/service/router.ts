@@ -36,6 +36,7 @@ import {
   ownerRouteEntityRef,
   setCostPerAppAccess,
 } from '../costPerApp/router';
+import { missingSettings } from '../costPerApp/missingSettings';
 import { createClusterCostRouter } from '../clusterCost/router';
 import { ClusterCostSource } from '../clusterCost/source';
 import { CostInsightsAwsConfig } from '../config';
@@ -55,13 +56,18 @@ export interface RouterOptions {
   costPerApp?: CostPerAppSource;
 }
 
-// A business app is the System in the default namespace that carries its
+// An app is the entity of the configured kind and namespace that carries its
 // name. Cost rows are keyed by that name alone, so an owner of an entity of
 // another kind or namespace with the same name must not read them.
-function isAppSystem(entityRef: CompoundEntityRef): boolean {
+function isAppEntity(
+  entityRef: CompoundEntityRef,
+  appEntity: CostInsightsAwsConfig['costPerApp']['appEntity'],
+): boolean {
+  const same = (a: string, b: string) =>
+    a.toLocaleLowerCase('en-US') === b.toLocaleLowerCase('en-US');
   return (
-    entityRef.kind.toLocaleLowerCase('en-US') === 'system' &&
-    entityRef.namespace.toLocaleLowerCase('en-US') === 'default'
+    same(entityRef.kind, appEntity.kind) &&
+    same(entityRef.namespace, appEntity.namespace)
   );
 }
 
@@ -124,7 +130,7 @@ export async function createRouter(
   // '/v1' also structurally excludes /health, which stays unauthenticated.
   //
   // Without the permission, a user may still read the owner route of an app
-  // System they own. Every other /v1 route, including the admin table, the
+  // they own. Every other /v1 route, including the admin table, the
   // cluster cost routes and the tag-filtered /v1/entity route, stays behind
   // the permission: an owner can edit the tags and annotations in their own
   // catalog-info.
@@ -143,7 +149,7 @@ export async function createRouter(
     const entityRef = ownerRouteEntityRef(request.path);
     if (
       entityRef &&
-      isAppSystem(entityRef) &&
+      isAppEntity(entityRef, config.costPerApp.appEntity) &&
       (await callerOwnsEntity({ catalog, userInfo, credentials, entityRef }))
     ) {
       return 'owner';
@@ -210,7 +216,12 @@ export async function createRouter(
 
   if (costPerApp) {
     router.use(
-      createCostPerAppRouter({ source: costPerApp, catalog, httpAuth }),
+      createCostPerAppRouter({
+        source: costPerApp,
+        catalog,
+        httpAuth,
+        missingSettings: missingSettings(config.costPerApp),
+      }),
     );
   }
 

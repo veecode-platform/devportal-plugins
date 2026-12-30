@@ -29,7 +29,8 @@ export const ownerPtMessages = {
   'appCost.nothingHere':
     'Não há custo para mostrar nesta entidade. O custo dela exige a permissão de leitura de custos.',
   'clusterCard.title': 'Gasto no cluster · últimos 7 dias',
-  'clusterCard.subtitle': 'Custo do cluster atribuído a esta app',
+  'clusterCard.subtitle':
+    'Custo do cluster que o OpenCost atribui a esta app, pelos preços do OpenCost',
   'clusterCard.workloadHeader': 'Workload / Namespace',
   'clusterCard.efficiencyHeader': 'Eficiência',
   'clusterCard.efficiencyUnmeasured':

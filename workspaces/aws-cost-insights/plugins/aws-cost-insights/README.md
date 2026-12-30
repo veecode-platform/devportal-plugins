@@ -32,9 +32,13 @@ the entity's annotations and on the cost read permission:
 
 | Entity has                                                                            | Shows                                                                                                                                         | Needs the cost read permission                      |
 | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `backstage.io/kubernetes-label-selector` on a System in the `default` namespace       | The month cost of the app and its last six months. A link with `?month=` opens that month; picking another month does not change the address. | No for the owner of the System; yes for anyone else |
+| `backstage.io/kubernetes-label-selector` on the entity of an app                      | The month cost of the app and its last six months. A link with `?month=` opens that month; picking another month does not change the address. | No for the owner of the entity; yes for anyone else |
 | `aws.amazon.com/cost-insights-tags` or `aws.amazon.com/cost-insights-cost-categories` | The AWS card: the cost of the tags, by day and by service.                                                                                    | Yes                                                 |
 | `backstage.io/kubernetes-label-selector`                                              | The in-cluster card: the cost of the entity over the last 7 days.                                                                             | Yes                                                 |
+
+The entity of an app is a `System` in the `default` namespace. The backend keys
+`aws.costInsights.appEntity.kind` and `aws.costInsights.appEntity.namespace`
+choose another one, and the links from the cost page to the tab follow them.
 
 The AWS card and the in-cluster card come after the month, or alone when the
 entity has no month. With neither annotation, the tab says that cost tracking is
@@ -52,7 +56,10 @@ The package exports these components from `src/index.ts`:
 - `EntityClusterCostCard`: the 7-day cluster cost of one entity. It reads
   `GET /v1/cluster-cost/entity/:namespace/:kind/:name`.
 
-Both cluster cards have the same states:
+Both cluster cards show the cost at OpenCost's own prices, which can differ from
+what the bill charges for the machines.
+
+They have the same states:
 
 - Off: the backend has no OpenCost address. The card says the cost is off, with
   no retry.
@@ -66,7 +73,7 @@ Amounts and percentages use the locale of the portal.
 
 The cost page and the cost cards need the `cost-insights-aws.cost.read`
 permission. The backend checks it on every route under `/v1`, except the owner
-route of one app: the owner of that app's System can still read the app's month.
+route of one app: the owner of that app's entity can still read the app's month.
 
 - Cluster cards: backend 0.16.0 or later, with `aws.costInsights.opencost.baseUrl`
   set in the backend. Without that address, the cards say the cost is off.

@@ -98,12 +98,14 @@ async function buildApp(options: {
   userInfo?: UserInfoService;
   credentials?: BackstageCredentials;
   opencostBaseUrl?: string;
+  appEntity?: { kind?: string; namespace?: string };
 }): Promise<express.Express> {
   const config = readCostInsightsAwsConfig(
     new ConfigReader({
       aws: {
         costInsights: {
           cache: { enable: options.cacheEnable ?? false },
+          ...(options.appEntity ? { appEntity: options.appEntity } : {}),
           ...(options.opencostBaseUrl
             ? { opencost: { baseUrl: options.opencostBaseUrl } }
             : {}),
@@ -372,6 +374,38 @@ describe('createRouter', () => {
       expect(getReport).toHaveBeenCalledWith('2026-11');
     });
   });
+  describe('GET /v1/cost-per-app with a source address missing', () => {
+    it('names each setting with no value and the lines that need it', async () => {
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        costPerApp: {
+          getBill: async () => [],
+          getReport: async () => buildCostPerApp(fixtureInputs()),
+        },
+        opencostBaseUrl: 'http://opencost.example',
+      });
+
+      const response = await request(app).get('/v1/cost-per-app?month=2026-11');
+
+      expect(response.body.missingSettings).toEqual([
+        {
+          setting: 'aws.costInsights.thanos.baseUrl',
+          lines: ['cluster', 'database', 'files'],
+        },
+        {
+          setting: 'aws.costInsights.usage.databaseVcpus',
+          lines: ['database'],
+        },
+        {
+          setting: 'aws.costInsights.usage.volumeStorageClass',
+          lines: ['files'],
+        },
+      ]);
+    });
+  });
+
   describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     function fixtureSource() {
       return {
@@ -558,6 +592,36 @@ describe('createRouter', () => {
 
         expect(response.status).toEqual(403);
         expect(costPerApp.getReport).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      [
+        'of the configured kind',
+        { kind: 'api' },
+        '/v1/cost-per-app/entity/default/API/app-a',
+      ],
+      [
+        'of the configured namespace',
+        { namespace: 'other-ns' },
+        '/v1/cost-per-app/entity/other-ns/system/app-a',
+      ],
+    ])(
+      'returns 200 to the owner of an entity %s, and 403 to the owner of a System in the default namespace',
+      async (_case, appEntity, path) => {
+        const app = await buildApp({
+          permissions: denied(),
+          userInfo: OWNER,
+          costPerApp: fixtureSource(),
+          appEntity,
+        });
+
+        const configured = await request(app).get(`${path}?month=2026-11`);
+        const system = await request(app).get(`${OWNER_ROUTE}?month=2026-11`);
+
+        expect(configured.status).toEqual(200);
+        expect(configured.body.app).toBe('app-a');
+        expect(system.status).toEqual(403);
       },
     );
 
