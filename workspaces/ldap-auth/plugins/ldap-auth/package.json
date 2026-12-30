@@ -1,7 +1,7 @@
 {
   "name": "@veecode-platform/backstage-plugin-ldap-auth",
   "description": "Backstage LDAP Authentication plugin, this packages adds frontend login page and token management (fork from @immobiliarelabs original plugin)",
-  "version": "1.1.1",
+  "version": "1.4.0",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "license": "MIT",
@@ -45,7 +45,6 @@
     "@emotion/styled": "^11.11.0",
     "@mui/material": "^5.15.0",
     "@react-hookz/web": "^23.0.0",
-    "password-validator": "^5.3.0",
     "typescript": "~5.9.3",
     "zod": "^3.17.3"
   },
@@ -55,7 +54,10 @@
   "devDependencies": {
     "@backstage/cli": "^0.36.5",
     "@backstage/dev-utils": "^1.1.26",
+    "@backstage/test-utils": "^1.7.21",
     "@testing-library/jest-dom": "^5.10.1",
+    "@testing-library/react": "^14.0.0",
+    "@testing-library/user-event": "^14.0.0",
     "@types/jest": "^29.0.3",
     "@types/node": "^20.5.9",
     "cross-fetch": "^3.1.5",

@@ -145,13 +145,12 @@ export class LdapSignInIdentity implements IdentityApi {
     /** {@inheritdoc @backstage/core-plugin-api#IdentityApi.signOut} */
     async signOut(): Promise<void> {
         this.abortController.abort();
-        const token = await this.getIdToken();
         const baseUrl = await this.options.discoveryApi.getBaseUrl('auth');
+        // The backend ends the session of the cookie. The token is not read here
+        // because it may need a renewal, and the line above stops renewals.
         await fetch(`${baseUrl}/${this.options.provider}/logout`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ token: token as string }),
         });
     }
 

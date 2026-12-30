@@ -5,7 +5,6 @@ import TextField from '@mui/material/TextField';
 import Container from '@mui/material/Container';
 import Button from '@mui/material/Button';
 import Alert from '@mui/material/Alert';
-import PasswordValidator from 'password-validator';
 
 export type LoginFormProps = {
     onSubmit: (username: string, password: string) => void;
@@ -19,12 +18,9 @@ export type LoginFormProps = {
     usernameLabel?: string;
 };
 
-
-const passwordSchema = new PasswordValidator();
-const usernameSchema = new PasswordValidator();
-
-passwordSchema.is().min(4).not().spaces();
-usernameSchema.is().min(4).is().max(40).not().spaces();
+// The LDAP server decides which names and passwords are valid
+const isUsernameFilled = (username: string) => username.trim().length > 0;
+const isPasswordFilled = (password: string) => password.length > 0;
 
 // The backend answers 401 only when the credentials are missing; a refusal by
 // the LDAP server and a server out of reach both arrive as another error.
@@ -42,10 +38,8 @@ export const LoginForm = ({
     validateUsername,
     usernameLabel,
 }: LoginFormProps) => {
-    const validatePasswd =
-        validatePassword || passwordSchema.validate.bind(passwordSchema);
-    const validateUsern =
-        validateUsername || usernameSchema.validate.bind(usernameSchema);
+    const validatePasswd = validatePassword || isPasswordFilled;
+    const validateUsern = validateUsername || isUsernameFilled;
 
     const [username, setUsername] = useState(initialUsername);
     const [password, setPassword] = useState('');
@@ -53,8 +47,8 @@ export const LoginForm = ({
     const [pError, setPError] = useState(Boolean(error));
 
     function onClick() {
-        const isUsernameValid = validateUsern(username) as boolean;
-        const isPasswordValid = validatePasswd(password) as boolean;
+        const isUsernameValid = validateUsern(username);
+        const isPasswordValid = validatePasswd(password);
         setUError(!isUsernameValid);
         setPError(!isPasswordValid);
 

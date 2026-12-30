@@ -20,7 +20,8 @@ export function prepareBackstageIdentityResponse(
 
     return {
         ...result,
-        identity: {
+        // The auth backend leaves the ownership refs out of the token by default.
+        identity: result.identity ?? {
             type: 'user',
             userEntityRef: sub,
             ownershipEntityRefs: ent || [],
