@@ -1,6 +1,10 @@
 # @veecode-platform/plugin-kubernetes-backend-module-getsecret
 
-A Backstage backend module that extends the Kubernetes plugin with a more flexible authentication strategy and allows clusters to be totally defined by the catalog (i.e. no need to change `app-config` to add a new cluster).
+A Backstage backend module that extends the Kubernetes plugin with a more flexible authentication strategy, and merges the clusters of the catalog with the clusters of `app-config`.
+
+## Requirements
+
+`@backstage/plugin-kubernetes-backend` 0.21.10 or later. With that version, the token source of a cluster comes from its `app-config` entry (see [Clusters and the catalog](#clusters-and-the-catalog)).
 
 ## Features (authentication)
 
@@ -34,20 +38,11 @@ These features extend the original behavior of the standard core `kubernetes` pl
 - **Fallback Support**: Falls back to standard ServiceAccount authentication when custom auth is not configured
 - **Per-Cluster Configuration**: Configure different token sources for each Kubernetes cluster
 - **Detailed Logging**: Comprehensive debug and error logging for troubleshooting
-- **Merged Configuration**: Clusters can be defined partially in both ways ("config" and "catalog")
+- **Merged Configuration**: A cluster of the catalog and a cluster of `app-config` with the same name become one, and the `app-config` values win
 
 ## Features (catalog)
 
-> **DevPortal 4.x (Backstage 1.54, kubernetes backend 0.21.10) and later.** The kubernetes backend now refuses
-> `kubernetes.io/auth-provider: serviceAccount` on a catalog-defined cluster, keeps only the `kubernetes.io/*`
-> annotations as `authMetadata` (so the `vee.codes/kubernetes-*` annotations below never reach this module), and
-> ignores an api-server URL that resolves to a private address unless `dangerouslyAllowClusterUrls` lists it. A cluster
-> defined only in the catalog therefore cannot take its token from a Secret any more. What still works: a catalog
-> Resource with the same name as a `config` cluster, which this module merges with the config entry (config wins,
-> `authMetadata` included).
-
-
-The module also provides a custom cluster locator that enhances the default catalog-based cluster discovery with additional features, allowing clusters to define authentication from annotations. When used together, a cluster can be completely defined in the catalog (without any `app-config` entry).
+The module also provides a custom cluster locator that wraps the default catalog-based cluster discovery, adds default values and merges the result with the clusters of `app-config`.
 
 ### Architecture
 
@@ -86,35 +81,6 @@ The module also provides a custom cluster locator that enhances the default cata
 4. **Unified View**: Combine multiple cluster sources seamlessly
 5. **Custom Metadata**: Add Veecode-specific fields to clusters
 
-Example:
-
-```yaml
-apiVersion: backstage.io/v1alpha1
-kind: Resource
-metadata:
-  name: vkdr-yet-another-cluster
-  annotations:
-    # the annotation below works only in singleTenant
-    backstage.io/kubernetes-cluster: vkdr-yet-another-cluster
-    # Required for catalog cluster locator - uses kubernetes.io/ prefix
-    kubernetes.io/api-server: 'https://127.0.0.1:9000'
-    kubernetes.io/auth-provider: serviceAccount
-    kubernetes.io/skip-tls-verify: 'true'
-    kubernetes.io/service-account-token: IGNORE
-    kubernetes.io/api-server-certificate-authority: LS0tLS1...
-    # Optional: Filter resources by label
-    backstage.io/kubernetes-label-selector: "vee.codes/cluster=some-cluster"
-    # Custom auth metadata (using vee.codes/ prefix)
-    vee.codes/kubernetes-secret-name: "mysecret"
-    vee.codes/kubernetes-secret-source: "secret"  # Options: secret (k8s secret), env (env var), file (file)
-    vee.codes/kubernetes-secret-namespace: "default"
-spec:
-  type: kubernetes-cluster
-  lifecycle: experimental
-  owner: group:default/admins
-  system: examples
-```
-
 - **Wraps Default Catalog Locator**: Uses the standard Backstage catalog cluster discovery as a base
 - **Cluster Enhancement**: Adds default values and custom metadata to clusters
 - **Config Merging**: Optionally merges catalog clusters with config-based clusters
@@ -123,12 +89,14 @@ spec:
 
 ## Auth Metadata Fields
 
-| Field | Annotation | Description | Default |
-|-------|------------|-------------|---------|
-| `secretName` | `vee.codes/kubernetes-secret-name` | Name of the Kubernetes secret, environment variable, or file | Required |
-| `source` | `vee.codes/kubernetes-secret-source` | Source type: `secret`, `env`, or `file` | `secret` |
-| `namespace` | `vee.codes/kubernetes-secret-namespace` | Kubernetes namespace (only for source=secret) | `default` |
-| `tokenName` | `vee.codes/kubernetes-token-name` | Key name in the secret (only for source=secret) | `token` |
+These fields go in the `authMetadata` of a cluster in `app-config`:
+
+| Field | Description | Default |
+|-------|-------------|---------|
+| `secretName` | Name of the Kubernetes secret, environment variable, or file | Required |
+| `source` | Source type: `secret`, `env`, or `file` | `secret` |
+| `namespace` | Kubernetes namespace (only for source=secret) | `default` |
+| `tokenName` | Key name in the secret (only for source=secret) | `token` |
 
 ## Installation
 
@@ -208,9 +176,9 @@ kubernetes:
             tokenName: token      # Optional, defaults to 'token'
 ```
 
-### Catalog-Based Clusters
+### Clusters and the catalog
 
-For catalog-based clusters, use **prefixed annotations** with the `vee.codes/` domain prefix for the `authMetadata` fields:
+A cluster with `authProvider: serviceAccount` is defined in `app-config`, with its `authMetadata`. To show it on an entity page, add a `Resource` that names it. This `Resource` has no `kubernetes.io/*` annotation:
 
 ```yaml
 apiVersion: backstage.io/v1alpha1
@@ -218,34 +186,47 @@ kind: Resource
 metadata:
   name: my-cluster
   annotations:
-    # Standard Kubernetes cluster annotations
-    kubernetes.io/api-server: 'https://my-cluster.example.com'
-    kubernetes.io/auth-provider: serviceAccount
-    kubernetes.io/skip-tls-verify: 'true'
-    kubernetes.io/api-server-certificate-authority: '<base64-ca-cert>'
-    
-    # Backstage annotations
+    # Name of the cluster in app-config (works only in singleTenant)
     backstage.io/kubernetes-cluster: my-cluster
+    # Optional: Filter resources by label
     backstage.io/kubernetes-label-selector: "env=prod"
-    
-    # Veecode custom auth metadata (prefixed with vee.codes/)
-    vee.codes/kubernetes-secret-name: "my-k8s-secret"
-    vee.codes/kubernetes-secret-source: "secret"
-    vee.codes/kubernetes-secret-namespace: "default"
-    vee.codes/kubernetes-token-name: "token"
 spec:
   type: kubernetes-cluster
   lifecycle: production
   owner: platform-team
 ```
 
+A cluster that uses another provider, such as `aws` or `oidc`, can be defined only in the catalog:
+
+```yaml
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: my-eks-cluster
+  annotations:
+    # Required annotations for catalog cluster locator
+    kubernetes.io/api-server: 'https://my-eks-cluster.example.com'
+    kubernetes.io/api-server-certificate-authority: '<base64-ca-cert>'
+    kubernetes.io/auth-provider: aws
+    backstage.io/kubernetes-cluster: my-eks-cluster
+spec:
+  type: kubernetes-cluster
+  lifecycle: production
+  owner: platform-team
+```
+
+The Kubernetes backend applies these rules to a cluster defined in the catalog:
+
+- The provider `serviceAccount` is not accepted. In 0.21.10, a `Resource` with `kubernetes.io/auth-provider: serviceAccount` makes the cluster list fail. 0.21.11 ignores that `Resource` and logs a warning.
+- Only the `kubernetes.io/*` annotations are read. The `vee.codes/kubernetes-*` annotations have no effect.
+- The address in `kubernetes.io/api-server` is HTTPS and public. For any other host, list it in `dangerouslyAllowClusterUrls` of the `catalog` entry in `clusterLocatorMethods`.
+- `kubernetes.io/skip-tls-verify` is read only when the same entry has `dangerouslyAllowSkipTLSVerify: true`.
+
 ### Source Types
 
 #### 1. Kubernetes Secret (`source: secret`)
 
 Fetches the token from a Kubernetes secret in the same cluster where Backstage is running:
-
-**Config:**
 
 ```yaml
 authMetadata:
@@ -255,20 +236,9 @@ authMetadata:
   tokenName: token
 ```
 
-**Catalog:**
-
-```yaml
-vee.codes/kubernetes-secret-name: "my-k8s-secret"
-vee.codes/kubernetes-secret-source: "secret"
-vee.codes/kubernetes-secret-namespace: "default"
-vee.codes/kubernetes-token-name: "token"
-```
-
 #### 2. Environment Variable (`source: env`)
 
 Reads the token from an environment variable:
-
-**Config:**
 
 ```yaml
 authMetadata:
@@ -276,18 +246,9 @@ authMetadata:
   source: env
 ```
 
-**Catalog:**
-
-```yaml
-vee.codes/kubernetes-secret-name: "MY_CLUSTER_TOKEN"
-vee.codes/kubernetes-secret-source: "env"
-```
-
 #### 3. File (`source: file`)
 
 Reads the token from a file path:
-
-**Config:**
 
 ```yaml
 authMetadata:
@@ -295,56 +256,17 @@ authMetadata:
   source: file
 ```
 
-**Catalog:**
-
-```yaml
-vee.codes/kubernetes-secret-name: "/var/secrets/my-cluster-token"
-vee.codes/kubernetes-secret-source: "file"
-```
-
 ## Backward Compatibility
 
-The auth strategy supports **both prefixed and unprefixed keys** for maximum compatibility:
-
-- **Prefixed keys** (catalog): `vee.codes/kubernetes-secret-name`, `vee.codes/kubernetes-secret-source`, etc.
-- **Unprefixed keys** (config): `secretName`, `source`, `namespace`, `tokenName`
-
-The strategy checks for prefixed keys first, then falls back to unprefixed keys. This means:
-
-- Old config-based clusters continue to work without changes
-- New catalog-based clusters use the recommended prefixed annotations
-- You can mix both approaches if needed
-
-### Why Use Prefixed Annotations?
-
-- **Namespace collision prevention**: Avoid conflicts with future Backstage or Kubernetes annotations
-- **Clear ownership**: Makes it obvious these are Veecode-specific fields
-- **Kubernetes convention**: Follows the standard pattern used by Kubernetes and Backstage
-- **Consistency**: Matches your existing `vee.codes/` labels and annotations
+`authMetadata` in `app-config` also accepts the prefixed names `vee.codes/kubernetes-secret-name`, `vee.codes/kubernetes-secret-source`, `vee.codes/kubernetes-secret-namespace` and `vee.codes/kubernetes-token-name`. When both names are present, the prefixed one is used.
 
 ## Migration Guide
 
-Please understand **you do not need to migrate** anything. This is voluntary, just in case you want to stop using `app-config` editing to add new clusters.
+### From catalog to config
 
-### From Config to Catalog
+A cluster that has its token settings in `vee.codes/kubernetes-*` annotations moves to `app-config`.
 
-**Before (app-config.yaml):**
-
-```yaml
-- type: 'config'
-  clusters:
-    - name: my-cluster
-      url: https://my-cluster.example.com
-      authProvider: 'serviceAccount'
-      skipTLSVerify: true
-      caData: LS0tLS...
-      authMetadata:
-        secretName: "my-secret"
-        source: secret
-        namespace: default
-```
-
-**After (catalog entity):**
+**Before (catalog entity):**
 
 ```yaml
 apiVersion: backstage.io/v1alpha1
@@ -354,7 +276,6 @@ metadata:
   annotations:
     kubernetes.io/api-server: 'https://my-cluster.example.com'
     kubernetes.io/auth-provider: serviceAccount
-    kubernetes.io/skip-tls-verify: 'true'
     kubernetes.io/api-server-certificate-authority: LS0tLS...
     backstage.io/kubernetes-cluster: my-cluster
     vee.codes/kubernetes-secret-name: "my-secret"
@@ -363,6 +284,23 @@ metadata:
 spec:
   type: kubernetes-cluster
 ```
+
+**After (app-config.yaml):**
+
+```yaml
+- type: 'config'
+  clusters:
+    - name: my-cluster
+      url: https://my-cluster.example.com
+      authProvider: 'serviceAccount'
+      caData: LS0tLS...
+      authMetadata:
+        secretName: "my-secret"
+        source: secret
+        namespace: default
+```
+
+The entity keeps `backstage.io/kubernetes-cluster: my-cluster`, and loses the `kubernetes.io/*` and `vee.codes/kubernetes-*` annotations.
 
 ## Other Configuration Options
 
@@ -381,8 +319,8 @@ veecode:
     defaultSkipMetricsLookup: false
     # Require authMetadata on all clusters (default: false)
     requireAuthMetadata: false
-    # Add default Kubernetes auth strategies (default: false)
-    addDefaultKubernetesAuthStrategies: false
+    # Keep the auth strategies of the Kubernetes backend (default: true)
+    addDefaultKubernetesAuthStrategies: true
     # Use raw HTTPS for secret fetching (default: false)
     fetchSecretWithRawHttps: false
 ```
@@ -396,8 +334,8 @@ veecode:
 | `defaultSkipTLSVerify` | Default TLS verification for clusters | `false` | Set to `true` for development environments |
 | `defaultSkipMetricsLookup` | Skip metrics collection by default | `false` | Set to `true` to reduce cluster load |
 | `requireAuthMetadata` | Force all clusters to have auth metadata | `false` | Set to `true` for security compliance |
-| `addDefaultKubernetesAuthStrategies` | Include default Kubernetes auth strategies | `false` | Set to `true` to use multiple auth providers |
-| `fetchSecretWithRawHttps` | Use raw HTTPS for secret fetching | `false` | Set to `true` if in-cluster secret fetching fails |
+| `addDefaultKubernetesAuthStrategies` | Keep the auth strategies of the Kubernetes backend | `true` | Set to `false` to accept only `serviceAccount` clusters, or when other modules register the other providers |
+| `fetchSecretWithRawHttps` | Use raw HTTPS for secret fetching, with the credentials and the certificate verification of the kubeconfig or of the pod | `false` | Set to `true` if in-cluster secret fetching fails |
 
 ### Usage Examples
 
@@ -421,8 +359,7 @@ metadata:
     # Required annotations for catalog cluster locator
     kubernetes.io/api-server: 'https://my-cluster.example.com'
     kubernetes.io/api-server-certificate-authority: '<base64-ca-cert>'
-    kubernetes.io/auth-provider: serviceAccount
-    kubernetes.io/skip-tls-verify: 'false'
+    kubernetes.io/auth-provider: aws
     
     # Optional: Filter resources by label
     backstage.io/kubernetes-label-selector: "env=prod"
@@ -557,17 +494,19 @@ authMetadata:
 
 ## Extra settings
 
-### Optional: Enable Default Auth Strategies
+### Default auth strategies
 
-By default, this module replaces the default `serviceAccount` strategy, but as a side effect it also desables all other Kubernetes authentication strategies (not sure if this is expected behavior). To keep all default Backstage Kubernetes auth strategies, add this setting:
+This module replaces the `serviceAccount` strategy and keeps the others that the Kubernetes backend offers: `google`, `googleServiceAccount`, `aws`, `aks`, `azure`, `oidc`, and `localKubectlProxy`. `azureIdentity` is another name of `azure`.
+
+The Kubernetes backend loads its own strategies only when no module registers one, so this module registers them again. To register only `serviceAccount`, add this setting:
 
 ```yaml
 veecode:
   kubernetes:
-    addDefaultKubernetesAuthStrategies: true
+    addDefaultKubernetesAuthStrategies: false
 ```
 
-This enables: `google`, `googleServiceAccount`, `aws`, `aks`, `azureIdentity`, `oidc`, and `localKubectlProxy`.
+When two modules register the same provider, the last one to start is used. A portal where another module replaces one of the providers above, such as `aws`, needs the setting at `false`. That module then registers every other provider the clusters use.
 
 ## Additional Notes
 
@@ -575,7 +514,7 @@ This enables: `google`, `googleServiceAccount`, `aws`, `aks`, `azureIdentity`, `
 
 When using the `secret` source, this plugin will fetch secrets from a cluster in runtime (usually the one itself is running), in order to get a serviceAccount token to authenticate against **another cluster** (the one listed in `app-config.yaml`).
 
-In short: you are reading a secret from your current cluster containing a token that allows Backstage to connect to the remote cluster listed in `app-config.yaml` (or read from the catalog). *Don't confuse how the code connects to fetch a secret from a cluster (usually the same cluster DevPortal runs) with how the code uses the fetched token to connect to another cluster.*
+In short: you are reading a secret from your current cluster containing a token that allows Backstage to connect to the remote cluster listed in `app-config.yaml`. *Don't confuse how the code connects to fetch a secret from a cluster (usually the same cluster DevPortal runs) with how the code uses the fetched token to connect to another cluster.*
 
 ### Secret fetching
 
@@ -606,6 +545,8 @@ The `loadFromDefault()` method attempts to load Kubernetes configuration in the 
    - Namespace from `/var/run/secrets/kubernetes.io/serviceaccount/namespace`
    - CA certificate from `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt`
 3. **`~/.kube/config` file** - Falls back to the default kubeconfig file in the user's home directory
+
+**Proxy of the kubeconfig:** the field `proxy-url` of the `cluster` entry has no effect in a portal that starts the library `global-agent`, as the DevPortal images do, because that library replaces the agent of every HTTP request. For such a portal to use `proxy-url`, set the environment variable `GLOBAL_AGENT_FORCE_GLOBAL_AGENT=false`. Every other request that brings its own agent then keeps it too.
 
 **Important:** This configuration determines which cluster the plugin connects to for reading the secret source, which is probably NOT the target cluster specified in the Backstage configuration itself. In most production deployments where Backstage runs inside Kubernetes, it will use the in-cluster configuration (option 2), in which case the secrets are read from the same cluster where backstage is running.
 
@@ -684,13 +625,9 @@ kubernetes:
           authMetadata:
             source: file
             secretName: /etc/kubernetes/dev-token.txt
-
-veecode:
-  kubernetes:
-    addDefaultKubernetesAuthStrategies: false
 ```
 
-## Complete Production Example (catalog-based)
+## Complete Production Example (catalog and config)
 
 ### app-config.yaml
 
@@ -706,14 +643,26 @@ kubernetes:
   serviceLocatorMethod:
     type: 'singleTenant'
   clusterLocatorMethods:
-    - type: 'catalog'  # Primary source
-    - type: 'config'   # Bootstrap/admin clusters only
+    - type: 'catalog'  # Clusters that use another provider, such as aws
+    - type: 'config'   # Clusters that use a ServiceAccount token
       clusters:
-        - name: admin-cluster
-          url: https://admin.k8s.internal
+        - name: production-cluster
+          url: https://prod-k8s.example.com
           authProvider: 'serviceAccount'
           skipTLSVerify: false
-          caData: ${ADMIN_CA_DATA}
+          caData: ${PROD_CA_DATA}
+          authMetadata:
+            source: secret
+            secretName: prod-cluster-token
+            namespace: backstage-system
+        - name: staging-cluster
+          url: https://staging-k8s.example.com
+          authProvider: 'serviceAccount'
+          skipTLSVerify: false
+          caData: ${STAGING_CA_DATA}
+          authMetadata:
+            source: env
+            secretName: STAGING_K8S_TOKEN
 ```
 
 ### Catalog Entity - Production Cluster
@@ -725,52 +674,11 @@ metadata:
   name: production-cluster
   title: Production Kubernetes Cluster
   annotations:
-    # Required for catalog cluster locator
-    kubernetes.io/api-server: 'https://prod-k8s.example.com'
-    kubernetes.io/auth-provider: serviceAccount
-    kubernetes.io/skip-tls-verify: 'false'
-    kubernetes.io/api-server-certificate-authority: LS0tLS1CRUdJTi...
-    
-    # Backstage configuration
     backstage.io/kubernetes-cluster: production-cluster
     backstage.io/kubernetes-label-selector: "env=production"
-    
-    # Optional: Dashboard integration
-    kubernetes.io/dashboard-url: 'https://dashboard.prod-k8s.example.com'
-    kubernetes.io/dashboard-app: 'standard'
-    
-    # Veecode custom auth (fetch token from K8s secret)
-    vee.codes/kubernetes-secret-name: "prod-cluster-token"
-    vee.codes/kubernetes-secret-source: "secret"
-    vee.codes/kubernetes-secret-namespace: "backstage-system"
-    vee.codes/kubernetes-token-name: "token"
 spec:
   type: kubernetes-cluster
   lifecycle: production
-  owner: platform-team
-  system: kubernetes-infrastructure
-```
-
-### Catalog Entity - Development Cluster
-
-```yaml
-apiVersion: backstage.io/v1alpha1
-kind: Resource
-metadata:
-  name: development-cluster
-  title: Development Kubernetes Cluster
-  annotations:
-    kubernetes.io/api-server: 'https://dev-k8s.example.com'
-    kubernetes.io/auth-provider: serviceAccount
-    kubernetes.io/skip-tls-verify: 'true'
-    backstage.io/kubernetes-cluster: development-cluster
-    
-    # Dev cluster uses file-based token for easier local development
-    vee.codes/kubernetes-secret-name: "/etc/kubernetes/dev-token"
-    vee.codes/kubernetes-secret-source: "file"
-spec:
-  type: kubernetes-cluster
-  lifecycle: development
   owner: platform-team
   system: kubernetes-infrastructure
 ```
@@ -801,7 +709,7 @@ backend:
     level: debug
 ```
 
-Look for `VEECODE:` prefixed log messages.
+Look for `VEECODE:` prefixed log messages. They carry names, server addresses, status codes and the message of the Kubernetes API. Tokens, certificates, keys and the cluster configuration stay out of them.
 
 ### Common Issues
 
@@ -818,7 +726,7 @@ Look for `VEECODE:` prefixed log messages.
   # Ensure the secret has data.token field
   ```
 
-##### "Failed to fetch Kubernetes secret: 403 Forbidden"
+##### "Failed to fetch Kubernetes secret my-secret/default: HTTP 403"
 
 - **Cause**: Backstage's ServiceAccount lacks RBAC permissions to read secrets
 - **Solution**: Apply the RBAC configuration shown in the RBAC Permissions section
@@ -828,7 +736,7 @@ Look for `VEECODE:` prefixed log messages.
   kubectl auth can-i get secrets --as=system:serviceaccount:default:backstage
   ```
 
-##### "Failed to fetch Kubernetes secret: 404 Not Found"
+##### "Failed to fetch Kubernetes secret my-secret/default: HTTP 404"
 
 - **Cause**: Secret doesn't exist in the specified namespace
 - **Solution**: Verify the secret exists and check namespace
@@ -857,11 +765,16 @@ Look for `VEECODE:` prefixed log messages.
   3. Check required annotations are present
 - **Debug**: Look for "VEECODE: Retrieved X clusters from catalog" messages
 
+##### "authProvider 'serviceAccount' is not supported by the catalog cluster locator"
+
+- **Cause**: A `Resource` of the catalog has `kubernetes.io/auth-provider: serviceAccount`
+- **Solution**: Move the cluster to `app-config`, as in [From catalog to config](#from-catalog-to-config)
+
 ##### "Cluster missing authMetadata" warnings
 
 - **Cause**: `requireAuthMetadata: true` but cluster lacks auth metadata
 - **Solution**: Either add auth metadata or set `requireAuthMetadata: false`
-- **Example**: Add `vee.codes/kubernetes-secret-name` annotation to catalog entity
+- **Example**: Add `authMetadata.secretName` to the cluster in `app-config`
 
 ##### Config clusters not appearing when merging
 
@@ -903,6 +816,14 @@ Look for `VEECODE:` prefixed log messages.
   2. Check KUBECONFIG environment variable
   3. Verify service account permissions
 - **Debug**: Check for "VEECODE: Detected in-cluster environment" messages
+
+##### "The certificate of ... was refused"
+
+- **Cause**: With `fetchSecretWithRawHttps: true`, the certificate of the Kubernetes API has another authority or another host name than the kubeconfig
+- **Solution**: Set these fields of the `cluster` entry in the kubeconfig:
+  - `certificate-authority` or `certificate-authority-data`: the authority that signed the certificate
+  - `tls-server-name`: the host name in the certificate, when it differs from `server`
+  - `insecure-skip-tls-verify: true`: accepts any certificate, for a local cluster
 
 ##### Environment variable not found
 

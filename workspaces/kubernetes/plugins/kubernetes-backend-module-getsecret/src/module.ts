@@ -25,7 +25,7 @@ export const kubernetesVeecodeModule = createBackendModule({
       },
       async init({ logger, config, authStrategy, clusterSupplier }) {
         // Extension 1: Custom Auth Strategy
-        if (config.getOptionalBoolean('veecode.kubernetes.addDefaultKubernetesAuthStrategies') === true) {
+        if (config.getOptionalBoolean('veecode.kubernetes.addDefaultKubernetesAuthStrategies') ?? true) {
           logger.info('VEECODE: Registering default Kubernetes auth strategies');
           addDefaultKubernetesAuthStrategies(authStrategy, config, logger);
         }

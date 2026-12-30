@@ -22,12 +22,10 @@ The module provides an alternate Kubernetes authentication module that extends t
 
 The project includes an enhanced catalog-based cluster discovery system that extends the default Backstage Kubernetes plugin with additional capabilities:
 
-- **Catalog-Driven Clusters**: Define Kubernetes clusters entirely through catalog entities without app-config changes
-- **Flexible Authentication**: Fetch service account tokens from Kubernetes secrets, environment variables, or files at runtime
 - **Cluster Enhancement**: Automatically enrich clusters with default values and custom metadata
 - **Unified View**: Seamlessly merge catalog-based clusters with traditional config-based clusters
 
-This allows organizations to manage Kubernetes cluster definitions through the catalog while maintaining secure token management outside of configuration files.
+The module requires `@backstage/plugin-kubernetes-backend` 0.21.10 or later. A cluster that uses a ServiceAccount token is defined in `app-config`, as the [module README](plugins/kubernetes-backend-module-getsecret/README.md#clusters-and-the-catalog) shows.
 
 ### What is hard to understand
 
