@@ -18,6 +18,7 @@ import {
   coreServices,
   createBackendPlugin,
 } from '@backstage/backend-plugin-api';
+import { aboutPermissions } from './permissions';
 import { createRouter } from './service/router';
 
 /**
@@ -30,12 +31,30 @@ export const aboutPlugin = createBackendPlugin({
   register(env) {
     env.registerInit({
       deps: {
+        logger: coreServices.logger,
+        rootConfig: coreServices.rootConfig,
         httpRouter: coreServices.httpRouter,
+        httpAuth: coreServices.httpAuth,
+        permissions: coreServices.permissions,
+        permissionsRegistry: coreServices.permissionsRegistry,
       },
-      async init({ httpRouter }) {
-        httpRouter.use(
-          await createRouter(),
-        );
+      async init({
+        logger,
+        rootConfig,
+        httpRouter,
+        httpAuth,
+        permissions,
+        permissionsRegistry,
+      }) {
+        permissionsRegistry.addPermissions(aboutPermissions);
+
+        if (!rootConfig.has('about.latestVersionUrl')) {
+          logger.info(
+            'The version check of the About page is off: about.latestVersionUrl is not set',
+          );
+        }
+
+        httpRouter.use(await createRouter({ logger, permissions, httpAuth }));
       },
     });
   },
