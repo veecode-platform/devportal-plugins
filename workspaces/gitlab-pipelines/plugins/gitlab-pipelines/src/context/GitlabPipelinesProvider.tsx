@@ -22,6 +22,7 @@ import {
   JobsAnnotationReducer,
   LatestPipelineReducer,
   PipelinesReducer,
+  removeLatestPipeline,
 } from './state';
 
 interface GitlabPipelinesProviderProps {
@@ -32,6 +33,8 @@ export const GitlabPipelinesProvider: React.FC<
   GitlabPipelinesProviderProps
 > = ({ children }) => {
   const [branch, setBranch] = React.useState<string>('');
+  // The branch selected now. A request compares it with the branch it was made for.
+  const selectedBranch = React.useRef(branch);
   const [pipelineListState, dispatchPipelines] = React.useReducer(
     PipelinesReducer,
     initialPipelinesState,
@@ -66,22 +69,36 @@ export const GitlabPipelinesProvider: React.FC<
   const api = useApi(gitlabPipelinesApiRef);
   const errorApi = useApi(errorApiRef);
 
+  const showLatestPipeline = (pipeline: Pipeline | undefined) =>
+    dispachLatestPipeline(
+      pipeline ? addLatestPipeline(pipeline) : removeLatestPipeline(),
+    );
+
+  const showPipelines = (
+    pipelines: Pipeline[] | null,
+    error: Error | null = null,
+  ) => {
+    setPipelineListError(error);
+    dispatchPipelines(addPipelines(pipelines));
+    showLatestPipeline(pipelines?.[0]);
+  };
+
   const setBranchState = (branchName: string) => {
+    if (branchName === selectedBranch.current) return;
+    selectedBranch.current = branchName;
     setBranch(branchName);
+    showPipelines(null);
   };
 
   const listAllPipelines = async (): Promise<Pipeline[] | null> => {
     try {
       const pipelines = await api.listPipelines(entityRef, branch);
-      setPipelineListError(null);
-      if (pipelines.length > 0) {
-        dispatchPipelines(addPipelines(pipelines));
-        dispachLatestPipeline(addLatestPipeline(pipelines[0]));
-        return pipelines;
-      }
-      return null;
+      if (branch !== selectedBranch.current) return null;
+      showPipelines(pipelines);
+      return pipelines.length > 0 ? pipelines : null;
     } catch (e: any) {
-      setPipelineListError(e);
+      if (branch !== selectedBranch.current) return null;
+      showPipelines(null, e);
       errorApi.post(e);
       return null;
     }
@@ -90,13 +107,12 @@ export const GitlabPipelinesProvider: React.FC<
   const latestPipeline = async (): Promise<Pipeline | null> => {
     try {
       const pipelines = await api.listPipelines(entityRef, branch);
-      const pipeline = pipelines[0];
-      if (pipeline) {
-        dispachLatestPipeline(addLatestPipeline(pipeline));
-        return pipeline;
-      }
-      return null;
+      if (branch !== selectedBranch.current) return null;
+      showLatestPipeline(pipelines[0]);
+      return pipelines[0] ?? null;
     } catch (e: any) {
+      if (branch !== selectedBranch.current) return null;
+      showLatestPipeline(undefined);
       errorApi.post(e);
       return null;
     }
@@ -107,7 +123,7 @@ export const GitlabPipelinesProvider: React.FC<
   ): Promise<Pipeline | null> => {
     try {
       const response = await api.createPipeline(entityRef, branch, variables);
-      if (response.status === 'created') {
+      if (response.status === 'created' && branch === selectedBranch.current) {
         dispachLatestPipeline(addLatestPipeline(response));
         // Not awaited: the pipeline exists, whatever the list answers.
         listAllPipelines();
@@ -136,7 +152,7 @@ export const GitlabPipelinesProvider: React.FC<
       const pipelineId = latestPipelineState?.id;
       if (pipelineId === undefined) return;
       const response = await api.retryPipeline(entityRef, pipelineId);
-      if (response.id) {
+      if (response.id && branch === selectedBranch.current) {
         dispachLatestPipeline(addLatestPipeline(response));
         await listAllPipelines();
       }
@@ -151,7 +167,7 @@ export const GitlabPipelinesProvider: React.FC<
     try {
       if (pipelineId === undefined) return null;
       const response = await api.cancelPipeline(entityRef, pipelineId);
-      if (response.id) {
+      if (response.id && branch === selectedBranch.current) {
         dispachLatestPipeline(addLatestPipeline(response));
         // Not awaited: the pipeline is canceled, whatever the list answers.
         listAllPipelines();

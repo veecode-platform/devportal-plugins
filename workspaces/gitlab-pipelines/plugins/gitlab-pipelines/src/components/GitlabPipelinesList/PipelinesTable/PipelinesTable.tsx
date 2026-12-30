@@ -18,7 +18,7 @@ import { Entity } from '@backstage/catalog-model';
 import SyncIcon from '@material-ui/icons/Sync';
 import { truncateString } from '../../../utils/helpers';
 import { StatusComponent } from '../../StatusComponent';
-import { Pipeline } from '../../../utils/types';
+import { GitlabPipelinesStatus } from '../../../utils/enums/GitlabPipelinesStatus';
 import { PipelineActions } from '../PipelineActions';
 import { isGitlabAvailable } from '../../../hooks';
 import dayjs from 'dayjs';
@@ -29,7 +29,6 @@ import { useGitlabPipelinesContext } from '../../../context';
 import { usePipelinesTableStyles } from './styles';
 import { DenseTableProps } from './types';
 import { GITLAB_ANNOTATION } from '../../../utils/constants';
-import { addPipelines } from '../../../context/state';
 import { PipelineJobs } from '../PipelineJobs';
 
 dayjs.extend(relativeTime);
@@ -48,16 +47,32 @@ const ExpandMore = React.forwardRef<
   React.ComponentProps<typeof ExpandMoreIcon>
 >((props, ref) => <ExpandMoreIcon {...props} ref={ref} />);
 
+const noPipelines = (
+  <EmptyState
+    missing="data"
+    title="No pipelines found"
+    description="GitLab returned no pipelines."
+  />
+);
+
 export const DenseTable: React.FC<DenseTableProps> = props => {
   const [loading, setLoading] = React.useState<boolean>(false);
-  const { listAllPipelines, dispatchPipelines } = useGitlabPipelinesContext();
+  const { listAllPipelines } = useGitlabPipelinesContext();
   const classes = usePipelinesTableStyles();
-  const { items } = props;
+  const { items, error } = props;
+  // A branch without pipelines can start its first one.
+  const latestStatus = items
+    ? items[0]?.status ?? GitlabPipelinesStatus.idle
+    : undefined;
+  // The table draws its body again when this element changes.
+  const emptyContent = React.useMemo(
+    () => (error ? <ResponseErrorPanel error={error} /> : noPipelines),
+    [error],
+  );
 
   const updateData = async () => {
     setLoading(true);
-    const data = await listAllPipelines();
-    dispatchPipelines(addPipelines(data as Pipeline[]));
+    await listAllPipelines();
     setTimeout(() => setLoading(false), 800);
   };
 
@@ -73,7 +88,7 @@ export const DenseTable: React.FC<DenseTableProps> = props => {
     { title: 'Created At', field: 'createdAt', width: 'auto', align: 'center' },
   ];
 
-  const data: PipelineTableRow[] = items.map(item => {
+  const data: PipelineTableRow[] = (items ?? []).map(item => {
     return {
       id: item.id,
       pipelineID: <Box className={classes.item}>{item.id}</Box>,
@@ -103,7 +118,7 @@ export const DenseTable: React.FC<DenseTableProps> = props => {
       <Box role="combobox" className={classes.options}>
         <SelectBranch />
         <Box className={classes.action}>
-          <PipelineActions status={items[0].status} />
+          <PipelineActions status={latestStatus} />
         </Box>
       </Box>
     </>
@@ -117,7 +132,8 @@ export const DenseTable: React.FC<DenseTableProps> = props => {
         options={{ search: false, paging: true }}
         columns={columns}
         data={data}
-        isLoading={loading}
+        isLoading={loading || (!items && !error)}
+        emptyContent={emptyContent}
         actions={[
           {
             icon: () => <SyncIcon />,
@@ -142,6 +158,7 @@ export const DenseTable: React.FC<DenseTableProps> = props => {
 
 export const PipelinesTable = () => {
   const [loadingState, setLoadingState] = React.useState(true);
+  const [showTable, setShowTable] = React.useState(false);
   const {
     entity,
     branch,
@@ -149,6 +166,10 @@ export const PipelinesTable = () => {
     pipelineListState,
     pipelineListError,
   } = useGitlabPipelinesContext();
+
+  // The table holds the branch selector, so it stays after its first rows,
+  // whatever GitLab answers for the next branch.
+  if (!showTable && pipelineListState?.length) setShowTable(true);
 
   const updateData = async () => {
     await listAllPipelines();
@@ -173,24 +194,12 @@ export const PipelinesTable = () => {
     return <Progress />;
   }
 
-  if (!pipelineListState && pipelineListError) {
+  if (!showTable && pipelineListError) {
     return <ResponseErrorPanel error={pipelineListError} />;
   }
 
-  if (!error && !pipelineListState) {
-    return (
-      <>
-        {loadingState ? (
-          <Progress />
-        ) : (
-          <EmptyState
-            missing="data"
-            title="No pipelines found"
-            description="GitLab returned no pipelines."
-          />
-        )}
-      </>
-    );
+  if (!error && !showTable) {
+    return loadingState ? <Progress /> : noPipelines;
   }
 
   if (!isGitlabAvailable(entity as Entity)) {
@@ -203,7 +212,7 @@ export const PipelinesTable = () => {
 
   return (
     <ErrorBoundary>
-      <DenseTable items={pipelineListState || []} />
+      <DenseTable items={pipelineListState} error={pipelineListError} />
     </ErrorBoundary>
   );
 };

@@ -163,7 +163,16 @@ Guardrails before the catalog file is deleted: the teardown job's pipeline
 ref must be the project's default branch, and there must be no later
 successful run of `deployJobName` after the teardown job finished. Either
 guardrail failing marks the operation `superseded` or `failed` instead of
-deleting anything. A `GET .../teardowns` endpoint (same entity-anchored
+deleting anything.
+
+A completed teardown deletes one file: the one at
+`gitlabPipelines.lifecycle.catalogFile`, on the default branch of the project.
+It is the same file whichever entity of that project started the teardown, and
+every entity that the file declares leaves the catalog with it. Enable the
+feature for projects whose file declares only what the teardown removes. Leave
+it off for a repository that holds several independent applications.
+
+A `GET .../teardowns` endpoint (same entity-anchored
 prefix, read permission as above) lists the recorded operations.
 
 The unregister commit message ends with `[skip ci]`, so deleting the catalog
