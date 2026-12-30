@@ -10,14 +10,13 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: User
 metadata:
-  name: andrevtg
+  name: alice
   namespace: default
 spec:
   memberOf: [admins]
   profile:
-    displayName: Andre Gru
-    email: andre@vertigo.com.br
-    picture: https://avatars.githubusercontent.com/u/10341179?v=4
+    displayName: Alice Example
+    email: alice@example.com
 ---
 apiVersion: backstage.io/v1alpha1
 kind: User
@@ -29,7 +28,6 @@ spec:
   profile:
     displayName: Admin User
     email: admin@example.com
-    picture: https://avatars.githubusercontent.com/u/9919?s=200&v=4
 ---
 # https://backstage.io/docs/features/software-catalog/descriptor-format#kind-group
 apiVersion: backstage.io/v1alpha1

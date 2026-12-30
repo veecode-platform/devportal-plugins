@@ -54,7 +54,8 @@ export type Actor = {
 export type Repository = {
   id: number,
   name: string,
-  full_name: string
+  full_name: string,
+  html_url?: string
 }
 
 /** @public */

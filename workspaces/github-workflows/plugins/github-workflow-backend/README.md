@@ -6,7 +6,7 @@ This backend plugin provides secure GitHub workflows API endpoints for Backstage
 
 ## Features
 
-- Exposes GitHub workflows API endpoints at `/gh-workflows`
+- Exposes GitHub workflows API endpoints at `/api/github-workflow-backend`
 - Handles GitHub authentication securely on the backend
 - Supports all GitHub workflow operations:
   - List workflows
@@ -37,7 +37,9 @@ Then add the plugin to your backend in `packages/backend/src/index.ts`:
 ```ts
 const backend = createBackend();
 // ...
-backend.add(import('@veecode-platform/backstage-plugin-github-workflows-backend'));
+backend.add(
+  import('@veecode-platform/backstage-plugin-github-workflows-backend'),
+);
 ```
 
 ### Dynamic Installation
@@ -137,6 +139,47 @@ integrations:
 
 **Note:** The plugin will automatically try GitHub App authentication first, then fall back to the token if the app fails or isn't configured.
 
+## Access
+
+Every endpoint makes two checks before it calls GitHub, and answers `403` when one of them fails:
+
+1. The caller has the permission for the operation. This check applies when `permission.enabled` is `true`.
+2. The catalog has an entity that the caller can see and that points to the repository. The `github.com/project-slug` annotation of the entity gives the repository. The `url:` value in `backstage.io/source-location`, or in `backstage.io/managed-by-location` when the entity has no source location, gives the GitHub host. An entity without a `url:` location uses `github.com`.
+
+A caller who passes both checks does not have to own the entity. The calls to GitHub use the credentials in `integrations.github`, not the account of the caller.
+
+The plugin trusts the annotations of the entity: whoever can register or edit an entity chooses the repository it points to. Limit who can do that, and limit the repositories that the credentials in `integrations.github` reach.
+
+A service token with `accessRestrictions` also needs an entry `plugin: catalog`, without `permission` or `permissionAttribute`, because the backend looks up the entity on behalf of the caller.
+
+| Permission                  | Action   | Allows                                                           |
+| --------------------------- | -------- | ---------------------------------------------------------------- |
+| `github.workflow.read`      | `read`   | List workflows, branches, environments, and jobs, and read a run |
+| `github.workflow.run`       | `create` | Start a workflow                                                 |
+| `github.workflow.cancel`    | `delete` | Cancel a run                                                     |
+| `github.workflow.logs.read` | `read`   | Download the log of a job                                        |
+
+With the RBAC plugin, add the plugin ID to `permission.rbac.pluginsWithPermission`, so that RBAC lists these permissions:
+
+```yaml
+permission:
+  enabled: true
+  rbac:
+    pluginsWithPermission:
+      - github-workflow-backend
+```
+
+Then grant them to a role. This example is for an RBAC CSV policy:
+
+```csv
+p, role:default/developer, github.workflow.read, read, allow
+p, role:default/developer, github.workflow.run, create, allow
+p, role:default/developer, github.workflow.cancel, delete, allow
+p, role:default/developer, github.workflow.logs.read, read, allow
+```
+
+A permission policy written in code can import the permissions from `@veecode-platform/github-workflows-common/permissions`.
+
 ## Development
 
 This plugin backend can be started in a standalone mode from directly in this
@@ -145,13 +188,12 @@ developing the plugin backend itself.
 
 ### Testing in Isolation
 
-When running the backend in isolation with `yarn start`, you can test the endpoints directly with curl. The dev setup uses mock authentication, so no auth headers are required.
+When running the backend in isolation with `yarn start`, you can test the endpoints directly with curl. The dev setup uses mock authentication, so no auth headers are required. It answers with sample data, and its catalog has one entity, which points to `owner/repo`.
 
-Set your environment variables:
+Set the repository:
 
 ```bash
-export GITHUB_TOKEN=your_github_token_here
-export REPO_SLUG=veecode-platform/devportal-base  # e.g., octocat/Hello-World
+export REPO_SLUG=owner/repo
 ```
 
 Then test the endpoints:
@@ -169,33 +211,33 @@ curl "http://localhost:7007/api/github-workflow-backend/default-branch?hostname=
 # List environments
 curl "http://localhost:7007/api/github-workflow-backend/environments?hostname=github.com&githubRepoSlug=${REPO_SLUG}"
 
-# Start a workflow (replace workflowId with actual workflow ID)
-curl -X POST "http://localhost:7007/api/github-workflow-backend/start" \
+# Start a workflow
+curl -X POST "http://localhost:7007/api/github-workflow-backend/start-workflow" \
   -H "Content-Type: application/json" \
   -d "{
     \"hostname\": \"github.com\",
     \"githubRepoSlug\": \"${REPO_SLUG}\",
-    \"workflowId\": 12345,
+    \"workflowId\": 1001,
     \"branch\": \"main\",
     \"inputs\": {}
   }"
 
-# Get workflow run details (replace 123456 with actual run ID)
-curl "http://localhost:7007/api/github-workflow-backend/run/123456?hostname=github.com&githubRepoSlug=${REPO_SLUG}"
+# Get workflow run details
+curl "http://localhost:7007/api/github-workflow-backend/workflow-run?hostname=github.com&githubRepoSlug=${REPO_SLUG}&runId=5001"
 
-# List jobs for a workflow run (replace 123456 with actual run ID)
-curl "http://localhost:7007/api/github-workflow-backend/jobs?hostname=github.com&githubRepoSlug=${REPO_SLUG}&id=123456"
+# List jobs for a workflow run
+curl "http://localhost:7007/api/github-workflow-backend/jobs?hostname=github.com&githubRepoSlug=${REPO_SLUG}&id=5001"
 
-# Download job logs (replace 987654 with actual job ID)
-curl "http://localhost:7007/api/github-workflow-backend/logs/987654?hostname=github.com&githubRepoSlug=${REPO_SLUG}"
+# Download job logs
+curl "http://localhost:7007/api/github-workflow-backend/download-logs?hostname=github.com&githubRepoSlug=${REPO_SLUG}&jobId=8001"
 
-# Stop a workflow run (replace 123456 with actual run ID)
-curl -X POST "http://localhost:7007/api/github-workflow-backend/stop" \
+# Stop a workflow run
+curl -X POST "http://localhost:7007/api/github-workflow-backend/stop-workflow" \
   -H "Content-Type: application/json" \
   -d "{
     \"hostname\": \"github.com\",
     \"githubRepoSlug\": \"${REPO_SLUG}\",
-    \"runId\": 123456
+    \"runId\": 5001
   }"
 ```
 
@@ -204,13 +246,13 @@ curl -X POST "http://localhost:7007/api/github-workflow-backend/stop" \
 The plugin exposes the following endpoints under `/api/github-workflow-backend`:
 
 - `GET /workflows` - List workflows for a repository
-- `GET /branches` - List repository branches  
+- `GET /branches` - List repository branches
 - `GET /default-branch` - Get the default branch
-- `POST /start` - Start a workflow run
-- `POST /stop` - Stop a workflow run
+- `POST /start-workflow` - Start a workflow run
+- `POST /stop-workflow` - Stop a workflow run
 - `GET /jobs` - List jobs for a workflow run
-- `GET /run/:id` - Get workflow run details
-- `GET /logs/:jobId` - Download job logs
+- `GET /workflow-run` - Get workflow run details
+- `GET /download-logs` - Download job logs
 - `GET /environments` - List repository environments
 
 ## Full Stack Development

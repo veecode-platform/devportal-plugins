@@ -63,7 +63,7 @@ export const ModalComponent = ({open, handleModal, parameters, handleStartWorkfl
     setInputParams(inputWorkflow);
     handleModal();
     if (handleStartWorkflow) {
-      handleStartWorkflow();
+      handleStartWorkflow(inputWorkflow);
     }
   }
 
@@ -181,7 +181,7 @@ export const ModalComponent = ({open, handleModal, parameters, handleStartWorkfl
                 <FormControlLabel
                   control={
                     <Checkbox
-                      checked={Boolean(inputWorkflow[p.name]) ?? Boolean(p.default)}
+                      checked={String(inputWorkflow[p.name] ?? p.default) === 'true'}
                       onChange={handleStateCheckbox}
                       name={p.name}
                       color="primary"

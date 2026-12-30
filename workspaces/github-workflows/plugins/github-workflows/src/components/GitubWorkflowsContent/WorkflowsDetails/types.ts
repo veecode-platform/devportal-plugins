@@ -9,7 +9,7 @@ export type WorkflowDetailsProps = {
     author: string,
     branch: string,
     headCommit: string,
-    repo: string
+    repoUrl: string
 }
 
 export type JobsComponentProps = {

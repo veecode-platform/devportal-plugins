@@ -3,14 +3,14 @@ import { makeStyles } from "@mui/styles";
 
 export const useWorkflowDetailsStyles = makeStyles((theme: Theme) => ({
     root:{
-      margin: theme.spacing(2)
+      margin: theme?.spacing?.(2) ?? '16px'
     },
     container:{
       padding: '1rem',
-      [theme.breakpoints.up('md')]: {
+      [theme?.breakpoints?.up('md') ?? '@media (min-width:900px)']: {
         backgroundColor: theme?.palette?.background?.paper ?? '#fff'
        },
-       [theme.breakpoints.down('md')]: {
+       [theme?.breakpoints?.down('md') ?? '@media (max-width:899.95px)']: {
         minWidth:'500px'
        }
     },
@@ -19,7 +19,7 @@ export const useWorkflowDetailsStyles = makeStyles((theme: Theme) => ({
     },
     itemContent:{
       width: '100%',
-      [theme.breakpoints.down('md')]: {
+      [theme?.breakpoints?.down('md') ?? '@media (max-width:899.95px)']: {
         width: 'auto',
         margin: '1rem'
        }

@@ -5,14 +5,14 @@ export const useWorkflowItemStyles = makeStyles((theme: Theme) => ({
     workflow: {
       padding: '.8rem 3rem',
       background: 'transparent',
-      border: `1px solid ${theme.palette.divider}`,
+      border: `1px solid ${theme?.palette?.divider ?? 'rgba(0, 0, 0, 0.12)'}`,
       borderRadius: '30px',
       fontSize: '1rem',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
       gap: '1rem',
-      color: theme.palette.text.primary,
+      color: theme?.palette?.text?.primary ?? 'rgba(0, 0, 0, 0.87)',
       minWidth: '235px',
       minHeight: '56px'
     },

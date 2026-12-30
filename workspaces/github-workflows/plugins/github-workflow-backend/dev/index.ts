@@ -44,6 +44,7 @@ backend.add(
         metadata: {
           name: 'sample',
           title: 'Sample Component',
+          annotations: { 'github.com/project-slug': 'owner/repo' },
         },
         spec: {
           type: 'service',

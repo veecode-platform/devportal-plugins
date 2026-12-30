@@ -21,8 +21,8 @@ export type GithubWorkflowsContextType = {
   listAllWorkflows: (filter?: string[]) => Promise<WorkflowResultsProps[] | null | void>,
   listJobsForWorkflowRun: (id: number) => Promise<Job[]>,
   getWorkflowById:(id: number) => Promise<WorkflowRun|null>,
-  handleStartWorkflowRun: (workFlowId: number) => Promise<boolean>,
-  handleStopWorkflowRun: (runId: number) => Promise<void>,
+  handleStartWorkflowRun: (workFlowId: number, inputs?: InputsParamsType) => Promise<boolean>,
+  handleStopWorkflowRun: (runId: number) => Promise<boolean>,
   downloadJobLogs: (jobId: number) => Promise<string | null>,
   listAllEnvironments: () => Promise<any | null>
 };

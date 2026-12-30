@@ -1,7 +1,7 @@
 import { useReducer } from 'react';
 import { useRouteRefParams } from '@backstage/core-plugin-api';
 import useAsync from 'react-use/lib/useAsync';
-import { Progress, ResponseErrorPanel } from '@backstage/core-components';
+import { EmptyState, Progress, ResponseErrorPanel } from '@backstage/core-components';
 import { useWorkflowDetailsStyles } from './styles';
 import Button from '@mui/material/Button';
 import Grid from '@mui/material/Grid';
@@ -20,7 +20,7 @@ const WorkflowsDetails = () => {
   const [workflowRunState,dispatchWorkflowRun] = useReducer(WorkflowRunReducer,initialWorkflowRunState);
   const [jobsRunState, dispatchJobs] = useReducer(JobsReducer,initialJobsState);
   const { id } = useRouteRefParams(buildRouteRef);
-  const { getWorkflowById,listJobsForWorkflowRun } = useGithuWorkflowsContext();
+  const { getWorkflowById,listJobsForWorkflowRun,hostname } = useGithuWorkflowsContext();
   const { root,container,footer } = useWorkflowDetailsStyles();
   const navigate = useNavigate();
 
@@ -44,6 +44,9 @@ const WorkflowsDetails = () => {
     return <ResponseErrorPanel error={error} />;
   }
 
+  if (!workflowRunState) {
+    return <EmptyState missing="data" title="No Workflow Data" />;
+  }
 
   return (
         <div className={root}>
@@ -57,7 +60,10 @@ const WorkflowsDetails = () => {
                 author={workflowRunState!.actor!.login}
                 branch={workflowRunState!.head_branch}
                 headCommit={workflowRunState!.head_sha!}
-                repo={workflowRunState!.repository!.full_name}
+                repoUrl={
+                  workflowRunState!.repository!.html_url ??
+                  `https://${hostname}/${workflowRunState!.repository!.full_name}`
+                }
                />
                <JobsComponent 
                  path={workflowRunState!.path!}

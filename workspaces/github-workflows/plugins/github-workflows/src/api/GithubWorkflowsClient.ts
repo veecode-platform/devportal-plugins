@@ -20,6 +20,14 @@ class Client {
     this.fetchApi = options.fetchApi;
   }
 
+  private async errorFrom(response: Response): Promise<Error> {
+    const body = await response.json().catch(() => undefined);
+    return new Error(
+      body?.error?.message ??
+        `Backend API error: ${response.status} ${response.statusText}`,
+    );
+  }
+
   private async fetchFromBackend<T>(endpoint: string, params: Record<string, string> = {}): Promise<T> {
     const baseUrl = await this.discoveryApi.getBaseUrl('github-workflow-backend');
     const queryString = new URLSearchParams(params).toString();
@@ -27,7 +35,7 @@ class Client {
 
     const response = await this.fetchApi.fetch(url);
     if (!response.ok) {
-      throw new Error(`Backend API error: ${response.status} ${response.statusText}`);
+      throw await this.errorFrom(response);
     }
 
     return response.json();
@@ -46,7 +54,7 @@ class Client {
     });
 
     if (!response.ok) {
-      throw new Error(`Backend API error: ${response.status} ${response.statusText}`);
+      throw await this.errorFrom(response);
     }
 
     return response.json();
