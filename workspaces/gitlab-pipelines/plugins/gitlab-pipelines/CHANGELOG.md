@@ -1,8 +1,8 @@
 # @veecode-platform/backstage-plugin-gitlab-pipelines
 
-## 1.2.1
+## 1.3.0
 
-### Patch Changes
+### Minor Changes
 
 - fa4765f: An action button appears only when the person owns the entity and holds the permission of that action:
 
