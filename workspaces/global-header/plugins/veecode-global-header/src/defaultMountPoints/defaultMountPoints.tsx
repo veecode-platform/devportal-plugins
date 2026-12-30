@@ -176,18 +176,6 @@ export const defaultProfileDropdownMountPoints: ProfileDropdownMountPoint[] = [
 
 export const defaultHelpDropdownMountPoints: HelpDropdownMountPoint[] = [
   {
-    Component: MenuItemLink as ComponentType,
-    config: {
-      priority: 100,
-      props: {
-        title: 'Quick start',
-        titleKey: 'help.quickStart',
-        type: 'extension',
-        link: 'https://docs.redhat.com/en/documentation/red_hat_developer_hub/latest/',
-      },
-    },
-  },
-  {
     Component: SupportButton,
     config: {
       priority: 10,
@@ -199,31 +187,4 @@ export const defaultHelpDropdownMountPoints: HelpDropdownMountPoint[] = [
 ];
 
 export const defaultApplicationLauncherDropdownMountPoints: ApplicationLauncherDropdownMountPoint[] =
-  [
-    {
-      Component: MenuItemLink as ComponentType,
-      config: {
-        section: 'applicationLauncher.sections.documentation',
-        priority: 150,
-        props: {
-          title: 'Developer Hub',
-          titleKey: 'applicationLauncher.developerHub',
-          type: 'extension',
-          link: 'https://docs.redhat.com/en/documentation/red_hat_developer_hub',
-        },
-      },
-    },
-    {
-      Component: MenuItemLink as ComponentType,
-      config: {
-        section: 'applicationLauncher.sections.developerTools',
-        priority: 130,
-        props: {
-          title: 'RHDH Local',
-          titleKey: 'applicationLauncher.rhdhLocal',
-          type: 'extension',
-          link: 'https://github.com/redhat-developer/rhdh-local',
-        },
-      },
-    },
-  ];
+  [];

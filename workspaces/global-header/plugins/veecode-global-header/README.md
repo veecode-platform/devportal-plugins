@@ -22,6 +22,8 @@ Both plugins are included by default in VeeCode DevPortal (statically linked).
 
 If you disable the `NotificationButton` component in the global header configuration, then you don't need to install these plugins.
 
+Turn off any other plugin with the id `global-header`. DevPortal 3.x turns one on by default, `red-hat-developer-hub-backstage-plugin-global-header`: set `disabled: true` in its entry of the dynamic plugins. With two plugins of the same id, every page of the portal is empty and the browser console shows `Duplicate plugin found 'global-header'`.
+
 ## Static configuration
 
 To statically configure the global header using its defaults you need to add the following import to `Root.tsx`:
@@ -63,6 +65,36 @@ dynamicPlugins:
 There are several extension points available to customize the global header. You can disable buttons, change icons and logos, and more. Look for more details in the [VeeCode DevPortal Global Header Documentation](https://docs.platform.vee.codes/devportal/customization/custom-header).
 
 TODO: add example of one dynamic configuration with all custom mount points.
+
+### Links in the application launcher and help menus
+
+The application launcher has no links by default. The help menu has the support link, which appears when `app.support.url` is set. Add your own links to the `mountPoints` list of the plugin, next to the other entries:
+
+```yaml
+dynamicPlugins:
+  frontend:
+    veecode-platform.plugin-veecode-global-header:
+      mountPoints:
+        # ...the other mount points of the header
+        - mountPoint: global.header/application-launcher
+          importName: MenuItemLink
+          config:
+            section: Documentation
+            priority: 150
+            props:
+              title: Engineering handbook
+              type: extension
+              link: https://docs.example.org/handbook
+        - mountPoint: global.header/help
+          importName: MenuItemLink
+          config:
+            priority: 100
+            props:
+              title: Quick start
+              titleKey: help.quickStart
+              type: extension
+              link: https://docs.example.org/quick-start
+```
 
 ## Sending notifications
 
