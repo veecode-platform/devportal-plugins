@@ -27,8 +27,6 @@ export const SENTENCE = {
   noPieces: 'The app has no piece yet, so there is nothing to publish.',
   noPieceName:
     "The app has Components in the catalog, but none of their names is a piece name, so this tool cannot follow their deploys. A piece name is the Component's name without the app's name and a hyphen in front: it starts with a lowercase letter, holds only lowercase letters, digits and hyphens, and has at most 31 characters. Tell the platform team.",
-  notPublished:
-    'The app has pieces but has not been deployed yet. Push a change to the default branch to publish it.',
   noProject:
     'This app has no GitLab project in the catalog; tell the platform team.',
   published: `Published: every piece deployed and passed the smoke check. Tell the user. ${GIVE_ADDRESSES}`,
@@ -238,6 +236,10 @@ export const MERGED_NO_PIECE_NAME = (route: Route): string =>
       ? 'The change is on the default branch'
       : 'The change is merged'
   }, and its pipeline has no deploy job. ${SENTENCE.noPieceName}`;
+
+/** The sentence when the app has a piece and the pipelines read have no finished deploy job. */
+export const NOT_PUBLISHED = (job: string): string =>
+  `The app has pieces but has not been deployed yet. Push a change to the default branch to publish it. The pipeline needs the deploy job \`${job}\`: if a pipeline of the default branch ended without it, do not push again, and tell the platform team to check \`appPublication.deployJobName\`.`;
 
 /** The sentence when the change has landed, the app's deploys can be followed, and the pipeline read has no job with the deploy job's name. */
 export const MERGED_NO_DEPLOY_JOB = (job: string, route: Route): string =>

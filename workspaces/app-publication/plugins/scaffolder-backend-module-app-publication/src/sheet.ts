@@ -163,7 +163,7 @@ export async function readSheet(
     state = 'not_published';
     nextStep = olderThanWindow
       ? S.SENTENCE.olderDeploy
-      : S.SENTENCE.notPublished;
+      : S.NOT_PUBLISHED(ctx.settings.deployJobName);
   }
   if (olderThanWindow && state !== 'not_published') {
     nextStep = `${S.SENTENCE.olderDeploy} ${nextStep}`;
