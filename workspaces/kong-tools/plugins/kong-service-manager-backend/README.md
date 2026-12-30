@@ -155,6 +155,16 @@ The check accepts the annotation on any resource. On a `Service` it attaches the
 plugin to the service, not to the route, and the finalizer reads the route: such
 a promotion ends as `failed` even with the plugin active on the service.
 
+**The generated chart carries a fixed set of fields per plugin type.** Preview
+and promote refuse (400) an experiment that has a value in any other field, and
+name the fields. A field that is null or has the default of Kong's plugin schema
+does not count.
+
+| Plugin | Carried from the live config | Set by the template |
+|---|---|---|
+| `rate-limiting` | `minute` | `policy: local` |
+| `correlation-id` | `header_name`, `generator`, `echo_downstream` | |
+
 **The deploy job must declare a GitLab `environment:`.** The promotion
 finalizer decides "the merge was deployed" from the GitLab *deployments* API
 (a successful deployment of the default branch created at or after the merge —
@@ -309,6 +319,12 @@ annotation, so restrict who registers entities (`catalog.rules`, the
 `catalog.location.create` permission) as you restrict `kong.plugin.promote`.
 Discarding a promotion names no entity, and needs only `kong.plugin.promote`.
 
+### Who can read plugin configurations
+
+`kong.plugins.read` returns the configuration of the plugins attached to any
+service or route, as Kong's Admin API gives it. That includes credentials when
+Kong stores them in plain text, so grant it only to users who may see them.
+
 ## API endpoints
 
 All endpoints are served under `/api/kong-service-manager-backend`.
@@ -330,7 +346,7 @@ All endpoints are served under `/api/kong-service-manager-backend`.
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/:instance/services/:serviceName` | Get service info. |
-| `GET` | `/:instance/services/:serviceName/plugins/associated` | List plugins on a service. |
+| `GET` | `/:instance/services/:serviceName/plugins/associated` | List plugins on a service, with their configuration (`kong.plugins.read`). |
 
 ### Routes
 
@@ -356,7 +372,7 @@ All endpoints are served under `/api/kong-service-manager-backend`.
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/:instance/routes/:routeId/plugins/associated` | List plugins on a route. |
+| `GET` | `/:instance/routes/:routeId/plugins/associated` | List plugins on a route, with their configuration (`kong.plugins.read`). |
 | `POST` | `/:instance/routes/:routeId/plugins` | Add plugin to route. |
 | `PATCH` | `/:instance/routes/:routeId/plugins/:pluginId` | Update route plugin. |
 | `DELETE` | `/:instance/routes/:routeId/plugins/:pluginId` | Remove route plugin. |
@@ -366,9 +382,9 @@ All endpoints are served under `/api/kong-service-manager-backend`.
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/:instance/promotion/capabilities` | Runtime capabilities for promote-to-code and edit-in-code: helm availability, whether `editInCode` is enabled, and the list of supported plugin adapters — see [Prerequisites](#prerequisites). |
-| `POST` | `/:instance/services/:serviceName/routes/:routeId/plugins/:pluginId/promote` | Promote an experimental route plugin to code, or (when the plugin is code-owned and edit-in-code applies) edit it in code: opens a merge request against the service's chart and returns the resulting promotion record. `503` if `helm` is unavailable, `409` on a conflicting/no-op edit or an already-open promotion. |
+| `POST` | `/:instance/services/:serviceName/routes/:routeId/plugins/:pluginId/promote` | Promote an experimental route plugin to code, or (when the plugin is code-owned and edit-in-code applies) edit it in code: opens a merge request against the service's chart and returns the resulting promotion record. `503` if `helm` is unavailable, `400` when the generated chart would lose fields of the live config, `409` on a conflicting/no-op edit or an already-open promotion. |
 | `POST` | `/:instance/services/:serviceName/routes/:routeId/plugins/:pluginId/promote/preview` | Side-effect-free dry run of promote: renders the generated chart edit and returns its files plus the normalized config, without opening a merge request or persisting a record. |
-| `DELETE` | `/:instance/services/:serviceName/routes/:routeId/plugins/:pluginId/promote` | Discard the active promotion for a route plugin: closes its merge request (if open) and removes the experimental tag. `404` if there is no active promotion. |
+| `DELETE` | `/:instance/services/:serviceName/routes/:routeId/plugins/:pluginId/promote` | Discard the active promotion for a route plugin: closes its merge request (if open, and if its description names this route) and removes the experimental tag. `404` if there is no active promotion. |
 | `GET` | `/:instance/services/:serviceName/routes/:routeId/plugins/:pluginId/promotions` | List promotion records for a route plugin. |
 
 ## RBAC note

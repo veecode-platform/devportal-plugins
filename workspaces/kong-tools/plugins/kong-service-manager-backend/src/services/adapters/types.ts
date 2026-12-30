@@ -46,6 +46,8 @@ export interface KongPluginAdapter {
    * must be `false` — there is no promotion path for `true` yet.
    */
   sensitive: false;
+  /** Config fields the generated template sets to a constant, whatever the live config has. */
+  fixedConfig?: NormalizedConfig;
   /** Live plugin config (from the Kong Admin API, normalized) → chart edits. */
   toChartEdits(liveConfig: NormalizedConfig): FileEdit[];
   /** Rendered `KongPlugin` manifest (from `helm template`) → normalized config, for the generation-time equivalence check. */

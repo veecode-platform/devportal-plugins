@@ -44,7 +44,7 @@ entity has the required annotation.
 | Permission | Scope |
 |---|---|
 | `kongServiceReadPermission` | Read service info |
-| `kongPluginsReadPermission` | List available plugins |
+| `kongPluginsReadPermission` | List available plugins, and read the plugins attached to any service or route with their configuration |
 | `kongRoutesReadPermission` | Read routes |
 | `kongApplyPluginServicePermission` | Add plugin to service |
 | `kongUpdateServicePluginPermission` | Edit service plugin |
@@ -55,6 +55,11 @@ entity has the required annotation.
 | `kongApplyPluginRoutePermission` | Add plugin to route |
 | `kongUpdateRoutePluginPermission` | Edit route plugin |
 | `kongDisableRoutePluginPermission` | Remove route plugin |
+
+`kongPluginsReadPermission` (`kong.plugins.read`) returns the configuration of
+the plugins attached to any service or route, as Kong's Admin API gives it. That
+includes credentials when Kong stores them in plain text, so grant it only to
+users who may see them.
 
 ## License
 

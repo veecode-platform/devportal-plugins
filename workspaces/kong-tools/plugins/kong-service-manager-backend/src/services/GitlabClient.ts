@@ -367,17 +367,17 @@ export class GitlabClient {
     }
   }
 
-  /** MR state + merge timestamp for the finalizer (P4) loop — `merged_at` anchors the "deploy of the merge commit or newer" check. */
+  /** MR state + merge timestamp for the finalizer (P4) loop — `merged_at` anchors the "deploy of the merge commit or newer" check. The description tells whose promotion it is. */
   async getMergeRequest(
     repo: { host: string; projectSlug: string },
     iid: number,
-  ): Promise<{ state: string; mergedAt: string | null }> {
+  ): Promise<{ state: string; mergedAt: string | null; description: string }> {
     const { token, base } = this.target(repo.host, repo.projectSlug);
-    const mr = await this.call<{ state: string; merged_at: string | null }>(
+    const mr = await this.call<{ state: string; merged_at: string | null; description?: string | null }>(
       token,
       `${base}/merge_requests/${iid}`,
     );
-    return { state: mr.state, mergedAt: mr.merged_at };
+    return { state: mr.state, mergedAt: mr.merged_at, description: mr.description ?? '' };
   }
 
   /**
