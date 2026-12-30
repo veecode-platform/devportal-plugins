@@ -27,6 +27,8 @@
 
   The "Installed packages" tab shows no count when it cannot read the list, and the table shows the reason.
 
+- The list of pending changes shows only the name of a package that is referenced by image digest. It showed the digest too.
+
 - Updated dependencies [43aaeaf]
 - Updated dependencies [c71b022]
   - devportal-pending-changes@0.3.0

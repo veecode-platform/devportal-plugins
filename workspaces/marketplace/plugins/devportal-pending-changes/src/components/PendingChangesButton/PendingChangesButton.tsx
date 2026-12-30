@@ -57,6 +57,8 @@ const extractPluginName = (pkg: string): string => {
   // Local path: ./dynamic-plugins/dist/package-name
   const lastSlash = name.lastIndexOf('/');
   if (lastSlash !== -1) name = name.substring(lastSlash + 1);
+  // Image tag or digest: package-name@sha256:...
+  name = name.replace(/[:@].*$/, '');
   // Strip -dynamic suffix
   name = name.replace(/-dynamic$/, '');
   // Strip everything before "-plugin-" (covers all vendor prefixes)

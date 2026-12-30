@@ -27,6 +27,8 @@
 
   The "Installed packages" tab shows no count when it cannot read the list, and the table shows the reason.
 
+- The list of pending changes shows only the name of a package that is referenced by image digest. It showed the digest too.
+
 ## 0.2.0
 
 ### Minor Changes

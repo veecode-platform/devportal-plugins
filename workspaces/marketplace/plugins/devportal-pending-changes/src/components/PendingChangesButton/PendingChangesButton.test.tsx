@@ -106,6 +106,24 @@ describe('PendingChangesButton', () => {
     }
   });
 
+  it.each([
+    [INSTALL, 'first'],
+    ['oci://quay.io/example/example-plugin-third@sha256:accfb4d6', 'third'],
+    ['oci://registry.example:5000/example-plugin-fourth:2.0.0', 'fourth'],
+    ['./dynamic-plugins/dist/example-plugin-fifth-dynamic', 'fifth'],
+    ['@example/example-plugin-sixth@1.0.0', 'sixth'],
+  ])('names %s as %s', async (pkg, name) => {
+    renderButton(pending([pkg]));
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: '1 pending change will take effect after restart',
+      }),
+    );
+
+    expect(await screen.findByText(name)).toBeInTheDocument();
+  });
+
   it('counts one change in the singular', async () => {
     renderButton(pending([INSTALL]));
 
