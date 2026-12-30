@@ -1,10 +1,11 @@
 import fs from 'fs';
 import path from 'path';
 
-import { Document, parseDocument, YAMLMap, YAMLSeq } from 'yaml';
+import { Document, isMap, parseDocument, YAMLMap, YAMLSeq } from 'yaml';
 import { LoggerService } from '@backstage/backend-plugin-api';
 import { toBlockStyle } from '../utils/yamlFormat';
 import {
+  parseInstallationFile,
   validatePackageFormat,
   validatePluginFormat,
 } from '../validation/configValidation';
@@ -43,7 +44,7 @@ const withCarriedPluginConfig = (
 };
 
 const toConfigYaml = (entry: Record<string, unknown>): string => {
-  const doc = new Document(entry);
+  const doc = new Document(entry, { aliasDuplicateObjects: false });
   toBlockStyle(doc.contents);
   return doc.toString({ lineWidth: 120 });
 };
@@ -87,6 +88,8 @@ export class DatabaseInstallationStorage implements InstallationStorage {
   /**
    * On first boot after migration from file-based storage, seed the DB
    * from the existing extensions-install.yaml if the table is empty.
+   * Throws when a part of the file cannot be read or stored, so that
+   * initialize() does not write the file again without that part.
    */
   private async seedFromFileIfEmpty(): Promise<void> {
     const [{ count }] = await this.db(TABLE).count('* as count');
@@ -94,43 +97,36 @@ export class DatabaseInstallationStorage implements InstallationStorage {
 
     if (!this.yamlFilePath || !fs.existsSync(this.yamlFilePath)) return;
 
-    try {
-      const raw = fs.readFileSync(this.yamlFilePath, 'utf-8');
-      const doc = parseDocument(raw);
-      const plugins = doc.get('plugins') as YAMLSeq | undefined;
-      if (!plugins || plugins.items.length === 0) return;
+    const raw = fs.readFileSync(this.yamlFilePath, 'utf-8');
+    const doc = parseDocument(raw);
+    const isEmpty =
+      doc.contents === null ||
+      (isMap(doc.contents) &&
+        doc.contents.has('plugins') &&
+        doc.contents.get('plugins') === undefined);
+    if (isEmpty && doc.errors.length === 0) return;
 
-      const rows: Array<Omit<DbRow, 'updated_at'>> = [];
-      for (const item of plugins.items) {
-        const map = item as YAMLMap;
-        const pkgName = map.get('package') as string;
-        if (!pkgName) continue;
+    const { plugins } = parseInstallationFile(raw, this.yamlFilePath, {
+      withAliasValues: true,
+    }).toJS() as {
+      plugins: Array<Record<string, unknown>>;
+    };
+    if (plugins.length === 0) return;
 
-        const disabled = (map.get('disabled') as boolean) ?? false;
-
-        // Serialize just this entry as a single-item YAML map
-        const entryDoc = new Document(map.toJSON());
-        toBlockStyle(entryDoc.contents);
-        const configYaml = entryDoc.toString({ lineWidth: 120 });
-
-        rows.push({
-          package_name: pkgName,
-          disabled,
-          config_yaml: configYaml,
-        });
-      }
-
-      if (rows.length > 0) {
-        await this.db(TABLE).insert(rows);
-        this.logger.info(
-          `Seeded ${rows.length} package(s) from ${this.yamlFilePath} into database`,
-        );
-      }
-    } catch (e) {
-      this.logger.warn(
-        `Failed to seed database from ${this.yamlFilePath}: ${e}`,
-      );
-    }
+    // Another backend that starts at the same time can store the same entries.
+    await this.db(TABLE)
+      .insert(
+        plugins.map(entry => ({
+          package_name: entry.package as string,
+          disabled: entry.disabled === true,
+          config_yaml: toConfigYaml(entry),
+        })),
+      )
+      .onConflict('package_name')
+      .ignore();
+    this.logger.info(
+      `Seeded ${plugins.length} package(s) from ${this.yamlFilePath} into database`,
+    );
   }
 
   /**

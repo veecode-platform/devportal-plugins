@@ -30,6 +30,12 @@ extensions:
 | `extensions.installation.enabled`               | `true`                          | `false` refuses every install, enable, disable and configuration change with HTTP 403. The catalog and the stored configuration stay readable. |
 | `extensions.installation.saveToSingleFile.file` | not set                         | Path of the YAML file that receives the stored installations, for the program that installs the dynamic plugins when the portal starts.        |
 
+When the database has no installations yet, the backend reads them from this file, and a missing or
+empty file means that there are none. When it cannot read the whole file, it leaves the file
+untouched and starts with installation turned off. This happens with a YAML syntax error, without a
+`plugins` list, with an invalid entry or with a package listed twice. The backend log names the file
+and the problem. Correct the file and restart the portal.
+
 ## Warnings of a change
 
 An install stores the first configuration example of each package that has no configuration yet. The
