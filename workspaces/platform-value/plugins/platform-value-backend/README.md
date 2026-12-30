@@ -31,7 +31,7 @@ The keys and their types are in [config.d.ts](config.d.ts). Every key lives unde
 | `schedule`                           | every hour | When the collection runs. A source is stale after twice this interval.                                                                                |
 | `timeSaved.excludedUsers`            | none       | User entity refs whose runs never count.                                                                                                              |
 | `timeSaved.excludedGroups`           | none       | Group entity refs. Runs started by direct members of these groups never count.                                                                        |
-| `sources.prometheus`, `sources.loki` | not set    | Base URL and optional headers of each query source. Header values are secret.                                                                         |
+| `sources.prometheus`, `sources.loki` | not set    | Base URL and optional headers of each query source. Credentials go in `headers`, whose values are secret, not in `baseUrl`.                           |
 | `measures`                           | none       | Query measures: `id`, `title`, `category`, `unit`, `source`, `query`, and optionally `description`, `currency` (for `unit: currency`), `aggregation`. |
 | `pillars`                            | see below  | The headline and supporting measures of each pillar card.                                                                                             |
 
@@ -114,7 +114,7 @@ All routes sit under `/api/platform-value`. Every route except `/health` require
 
 A day is covered when a successful collection ran after the day ended, and it reads `not-collected` otherwise. Today is covered as a running count once a collection has run today. Each source's status includes `coveredFrom`, the first day of the coverage that holds its latest successful collection. Template rows and trend buckets count only the runs of covered days.
 
-A value that cannot be read carries a reason code, such as `not-collected`, `no-runs`, `no-estimate`, or `source-not-configured`. The frontend translates each code. The backend sends no sentences except a source's own error text.
+A value that cannot be read carries a reason code, such as `not-collected`, `no-runs`, `no-estimate`, or `source-not-configured`. The frontend translates each code. The backend sends no sentences except a source's own error text. That text has no user or password of an address. When a source has credentials in its `baseUrl`, or a header that is not valid, the text names the setting to fix.
 
 `POST /collect` needs the same `platform-value.read` permission as the reads. A collection that is already running cannot be started again: the request is refused with a conflict and starts nothing.
 

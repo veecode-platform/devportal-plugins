@@ -123,6 +123,11 @@ describe('readPlatformValueConfig', () => {
       { sources: { loki: { baseUrl: 'logs.internal' } } },
       /platformValue\.sources\.loki\.baseUrl must be an absolute URL/,
     ],
+    [
+      'source base URL with a user and a password but no scheme',
+      { sources: { loki: { baseUrl: 'reader_1:s3cret@logs.example.com' } } },
+      /^platformValue\.sources\.loki\.baseUrl must be an absolute URL, such as https:\/\/loki\.example\.com$/,
+    ],
   ])(
     'rejects an invalid %s, naming the key',
     (_label, platformValue, message) => {

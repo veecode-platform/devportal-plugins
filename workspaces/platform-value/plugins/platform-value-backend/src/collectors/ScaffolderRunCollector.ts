@@ -13,6 +13,7 @@ import {
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { z } from 'zod/v3';
 import { countRun, TERMINAL_RUN_STATUSES } from '../domain/counting';
+import { errorMessage } from '../domain/errorMessage';
 import { markFilledLater, parseEstimateHours } from '../domain/estimate';
 import { dayInZone } from '../domain/time';
 import { raceRequest, requestSignal } from './request';
@@ -385,8 +386,4 @@ async function mapWithConcurrency<T, R>(
     Array.from({ length: Math.min(limit, items.length) }, () => worker()),
   );
   return results;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

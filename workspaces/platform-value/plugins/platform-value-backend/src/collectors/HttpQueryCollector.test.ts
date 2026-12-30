@@ -296,6 +296,85 @@ describe('HttpQueryCollector', () => {
     );
   });
 
+  it.each([
+    [
+      'a base URL with a user and a password',
+      { baseUrl: 'http://reader:s3cret@localhost:1' },
+      'platformValue.sources.prometheus.baseUrl must not carry a user or a password; send the credentials in platformValue.sources.prometheus.headers',
+    ],
+    [
+      'a base URL with a user only',
+      { baseUrl: 'http://s3cret@localhost:1' },
+      'platformValue.sources.prometheus.baseUrl must not carry a user or a password; send the credentials in platformValue.sources.prometheus.headers',
+    ],
+    [
+      'a header value with a line break',
+      {
+        baseUrl: 'http://localhost:1',
+        headers: { 'X-Team': 'example', Authorization: 'Bearer s3\ncret' },
+      },
+      "platformValue.sources.prometheus.headers has a value for 'Authorization' that is not valid in an HTTP header",
+    ],
+    [
+      'a header name with a space',
+      {
+        baseUrl: 'http://localhost:1',
+        headers: { 'Authorization Bearer s3cret': '' },
+      },
+      'platformValue.sources.prometheus.headers has a name that is not valid in an HTTP header',
+    ],
+  ])(
+    'names the setting to fix, without its value, for %s',
+    async (_label, prometheus, message) => {
+      // The real fetch, because it is the one that refuses these settings.
+      const { collector, logger } = createCollector({
+        sources: { prometheus },
+        fetchFn: fetch,
+      });
+
+      const readings = await collector.readDays(
+        PROMETHEUS_MEASURE,
+        ['2026-12-14'],
+        SIGNAL,
+      );
+
+      expect(readings).toEqual([
+        { day: '2026-12-14', reading: { status: 'error', message } },
+      ]);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Could not evaluate a query measure on some days',
+        { measure: 'requests', failedDays: 1, error: message },
+      );
+    },
+  );
+
+  it.each([
+    [
+      'a network error',
+      () => {
+        throw new TypeError(
+          'connect to http://reader:s3@cret@proxy.example.com:3128 failed',
+        );
+      },
+      'connect to http://proxy.example.com:3128 failed',
+    ],
+    [
+      'an HTTP error whose cut falls inside the address',
+      () => ({
+        status: 502,
+        body: `${'e'.repeat(180)} http://reader:s3cret@proxy.example.com`,
+      }),
+      `HTTP 502: ${'e'.repeat(180)} http://proxy.exampl`,
+    ],
+  ])(
+    'keeps the text of %s and takes the user and password out of its addresses',
+    async (_label, route: () => Reply, message) => {
+      const { readings } = await readOne(route);
+
+      expect(readings[0].reading).toEqual({ status: 'error', message });
+    },
+  );
+
   it('reads at most four days at once', async () => {
     let inFlight = 0;
     let maxInFlight = 0;

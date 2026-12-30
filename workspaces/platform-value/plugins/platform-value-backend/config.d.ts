@@ -52,7 +52,10 @@ export interface Config {
     /** Prometheus-compatible and Loki query endpoints for query measures. */
     sources?: {
       prometheus?: {
-        /** Base URL of a Prometheus-compatible HTTP API, such as Thanos Query. */
+        /**
+         * Base URL of a Prometheus-compatible HTTP API, such as Thanos Query.
+         * Credentials go in `headers`, not here.
+         */
         baseUrl: string;
         /**
          * Extra request headers. Every value is secret.
@@ -61,7 +64,7 @@ export interface Config {
         headers?: { [name: string]: string };
       };
       loki?: {
-        /** Base URL of the Loki HTTP API. */
+        /** Base URL of the Loki HTTP API. Credentials go in `headers`, not here. */
         baseUrl: string;
         /**
          * Extra request headers, such as X-Scope-OrgID. Every value is secret.
