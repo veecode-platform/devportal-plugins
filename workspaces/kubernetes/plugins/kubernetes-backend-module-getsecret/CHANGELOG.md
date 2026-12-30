@@ -1,5 +1,11 @@
 # @veecode-platform/plugin-kubernetes-backend-module-getsecret
 
+## 2.0.1
+
+### Patch Changes
+
+- In a portal that runs inside a cluster, a cluster with `authMetadata.secretName` is reached at its own `url`, with the token from its source. The entity tab and the Kubernetes proxy use the `caData`, `caFile` and `skipTLSVerify` of that cluster. A cluster without `secretName` keeps the address and the token of the cluster where the portal runs. If the cluster where the portal runs has a `secretName`, check two values before the upgrade, because the module now uses both: a `url` that the portal reaches, such as `https://kubernetes.default.svc`, and its certificate authority, in `caData` or with `caFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt`.
+
 ## 2.0.0
 
 The last version on npm is 1.1.0. This one has two breaking changes: a changed default and the check of the certificate of the Kubernetes API.

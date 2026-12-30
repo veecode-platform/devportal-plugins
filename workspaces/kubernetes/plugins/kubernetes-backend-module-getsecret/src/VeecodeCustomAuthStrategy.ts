@@ -41,6 +41,11 @@ function readStatusMessage(body: unknown): string | undefined {
   }
 }
 
+const TOKEN_SOURCES = ['secret', 'env', 'file'];
+
+/** Says that the cluster has a token of its own. getCredential reads the token from its source. */
+const TOKEN_PLACEHOLDER = 'placeholder-token-is-read-from-secretName';
+
 export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
   
   constructor(
@@ -73,14 +78,25 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
     return defaultValue;
   }
 
+  /** Reads where the token comes from, in both prefixed and unprefixed locations. */
+  private getTokenSource(authMetadata: AuthMetadata) {
+    return {
+      secretName:
+        this.getAuthMetadataValue(authMetadata, 'kubernetes-secret-name') ||
+        this.getAuthMetadataValue(authMetadata, 'secretName'),
+      source:
+        this.getAuthMetadataValue(authMetadata, 'kubernetes-secret-source') ||
+        this.getAuthMetadataValue(authMetadata, 'source') ||
+        'secret',
+    };
+  }
+
   public async getCredential(
     clusterDetails: ClusterDetails,
   ): Promise<KubernetesCredential> {
     this.logger.debug(`VEECODE: Getting credentials for cluster: ${clusterDetails.name}`);
     
-    // Read secretName from both prefixed and unprefixed locations
-    const secretName = this.getAuthMetadataValue(clusterDetails.authMetadata ?? {}, 'kubernetes-secret-name') 
-      || this.getAuthMetadataValue(clusterDetails.authMetadata ?? {}, 'secretName');
+    const { secretName, source } = this.getTokenSource(clusterDetails.authMetadata ?? {});
     
     // If no secretName, use default (inherited) ServiceAccountStrategy behavior
     if (!secretName) {
@@ -92,13 +108,10 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
     this.logger.debug("VEECODE: Getting credentials using custom VeecodeCustomAuthStrategy behavior");
     let token: string = "";
     
-    // read namespace, source and tokenName from authMetadata (supporting both prefixed and unprefixed)
+    // read namespace and tokenName from authMetadata (supporting both prefixed and unprefixed)
     const namespace = this.getAuthMetadataValue(clusterDetails.authMetadata ?? {}, 'kubernetes-secret-namespace')
       || this.getAuthMetadataValue(clusterDetails.authMetadata ?? {}, 'namespace', 'default')
       || 'default';
-    const source = this.getAuthMetadataValue(clusterDetails.authMetadata ?? {}, 'kubernetes-secret-source')
-      || this.getAuthMetadataValue(clusterDetails.authMetadata ?? {}, 'source', 'secret')
-      || 'secret';
     const tokenName = this.getAuthMetadataValue(clusterDetails.authMetadata ?? {}, 'kubernetes-token-name')
       || this.getAuthMetadataValue(clusterDetails.authMetadata ?? {}, 'tokenName', 'token')
       || 'token';
@@ -370,10 +383,17 @@ export class VeecodeCustomAuthStrategy extends ServiceAccountStrategy {
     return super.presentAuthMetadata(authMetadata);
   }
 
-  /*
-  public validateCluster(authMetadata: AuthMetadata): Error[] {
-    this.logger.debug(`VEECODE: Validating cluster: ${JSON.stringify(authMetadata)}`);
-    return [];
+  /**
+   * Inside a cluster, the Kubernetes backend replaces the url of a serviceAccount cluster that has
+   * no serviceAccountToken with the address of its own cluster. The placeholder keeps the url. It is
+   * set here because the backend validates the authMetadata of each cluster of app-config once,
+   * before the first request, and uses the same object in all of them.
+   */
+  public validateCluster(authMetadata: AuthMetadata = {}): Error[] {
+    const { secretName, source } = this.getTokenSource(authMetadata);
+    if (secretName && TOKEN_SOURCES.includes(source)) {
+      authMetadata.serviceAccountToken ||= TOKEN_PLACEHOLDER;
+    }
+    return super.validateCluster();
   }
-  */
 }

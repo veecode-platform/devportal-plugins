@@ -1,6 +1,6 @@
 {
   "name": "@veecode-platform/plugin-kubernetes-backend-module-getsecret",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "license": "Apache-2.0",
   "description": "The getsecret backend module for the kubernetes plugin.",
   "main": "src/index.ts",
