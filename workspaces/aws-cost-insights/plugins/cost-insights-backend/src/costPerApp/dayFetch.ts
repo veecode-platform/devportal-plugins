@@ -12,6 +12,7 @@
  */
 
 import { createHash } from 'crypto';
+import { DEFAULT_DATABASE_TEMPLATE } from '../config';
 import { CostInsightsAwsConfigCostPerApp } from '../config/types';
 import { DATABASE_LOAD, databaseLoadQuery } from './databaseLoad';
 import {
@@ -66,6 +67,11 @@ export function usageSourceKey(
         config.environments,
         config.databaseMetricSelector,
         config.volumeStorageClass ?? UNSET_STORAGE_CLASS,
+        // A day stores only the sizes the template matches. The default one is
+        // left out, so the days stored before the setting keep their key.
+        ...(config.databaseTemplate === DEFAULT_DATABASE_TEMPLATE
+          ? []
+          : [config.databaseTemplate]),
       ]),
     )
     .digest('hex');
@@ -107,7 +113,12 @@ export async function fetchDayUsage(
   const sizes = await thanosInstant(
     getter,
     thanosUrl,
-    databaseSizeQuery(config.environments, serverSelector, dayRange),
+    databaseSizeQuery(
+      config.environments,
+      config.databaseTemplate,
+      serverSelector,
+      dayRange,
+    ),
     window.endEpochSeconds,
   );
   const load = await thanosRange(

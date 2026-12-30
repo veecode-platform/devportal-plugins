@@ -12,22 +12,27 @@ import {
   unmeasuredRowLines,
 } from '../../api/CostPerAppClient';
 import {
+  AppEntity,
   CostValue,
   DeltaValue,
   LineHelp,
   Load,
   formatShare,
   previousMonth,
+  useAppEntity,
 } from '../costShared';
 import { formatSessions, formatSize } from '../database/format';
 import { clusterOf, shareOf } from './appCostModel';
 
-// A business app is a System, and its cost tab opens on the month shown here,
-// so the figures match.
-export function ownerTabLink(app: string, month: string): string {
-  return `/catalog/default/system/${encodeURIComponent(
-    app,
-  )}/costs?month=${month}`;
+// The cost tab of the app's entity opens on the month shown here, so the
+// figures match.
+export function ownerTabLink(
+  { kind, namespace }: AppEntity,
+  app: string,
+  month: string,
+): string {
+  const entity = [namespace, kind, app].map(encodeURIComponent).join('/');
+  return `/catalog/${entity}/costs?month=${month}`;
 }
 
 const DetailLine: FC<{
@@ -75,6 +80,7 @@ export const AppDetail: FC<{
 }> = ({ row, bill, month, previous }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
   const locale = t('costShared.locale');
+  const appEntity = useAppEntity();
   const share = shareOf(row.total, bill);
   const { database } = row;
   const usesDatabase =
@@ -146,7 +152,7 @@ export const AppDetail: FC<{
       </DetailLine>
       <Box mt={1.5}>
         <Typography variant="body2">
-          <Link to={ownerTabLink(row.app, month)}>
+          <Link to={ownerTabLink(appEntity, row.app, month)}>
             {t('adminCost.openApp')}
           </Link>
         </Typography>

@@ -149,20 +149,40 @@ describe('monthWindow', () => {
   });
 });
 
+const NAMESPACE = '{app}-{environment}';
+const DATABASE = '{app}_{environment}';
+
 describe('app names from measured resources', () => {
   it('reads the app from a database name ending in the environment', () => {
-    expect(appFromDatabase('app-c_dev', ['dev'])).toBe('app-c');
+    expect(appFromDatabase('app-c_dev', ['dev'], DATABASE)).toBe('app-c');
   });
 
   it('ignores system databases and other environments', () => {
-    expect(appFromDatabase('postgres', ['dev'])).toBeUndefined();
-    expect(appFromDatabase('app-c_prod', ['dev'])).toBeUndefined();
+    expect(appFromDatabase('postgres', ['dev'], DATABASE)).toBeUndefined();
+    expect(appFromDatabase('app-c_prod', ['dev'], DATABASE)).toBeUndefined();
   });
 
   it('reads the app from a namespace, and never reads the shared apps namespace as an app', () => {
-    expect(appFromNamespace('app-d-dev', ['dev'])).toBe('app-d');
-    expect(appFromNamespace('apps-dev', ['dev'])).toBeUndefined();
-    expect(appFromNamespace('kube-system', ['dev'])).toBeUndefined();
+    expect(appFromNamespace('app-d-dev', ['dev'], NAMESPACE)).toBe('app-d');
+    expect(appFromNamespace('apps-dev', ['dev'], NAMESPACE)).toBeUndefined();
+    expect(appFromNamespace('kube-system', ['dev'], NAMESPACE)).toBeUndefined();
+  });
+
+  it('reads the app from the place that a template gives it', () => {
+    const environments = ['dev', 'prod'];
+
+    expect(
+      appFromNamespace('prod-shop-ns', environments, '{environment}-{app}-ns'),
+    ).toBe('shop');
+    expect(
+      appFromNamespace('shop-prod', environments, '{environment}-{app}-ns'),
+    ).toBeUndefined();
+    expect(
+      appFromDatabase('app_shop_prod', environments, 'app_{app}_{environment}'),
+    ).toBe('shop');
+    expect(
+      appFromDatabase('shop_prod', environments, 'app_{app}_{environment}'),
+    ).toBeUndefined();
   });
 });
 
@@ -323,6 +343,34 @@ describe('fetchCostInputs', () => {
     });
     expect(inputs.database.sizeBytes).toEqual({ 'app-a': 1e9 });
     expect(inputs.files.available).toBe(true);
+  });
+
+  it('splits the stored database and volume usage by the names the templates give', async () => {
+    const days = fullMonth(() => ({
+      databaseByteHours: { 'prod_app-a': 24e9 },
+      databaseLoad: Array.from({ length: 24 }, (_, hour) => ({
+        datname: 'prod_app-a',
+        hour,
+        sessions: 1,
+      })),
+      volumeByteHours: { 'prod-app-a': 24 },
+    }));
+
+    const inputs = await fetchCostInputs(
+      depsWith(jest.fn().mockResolvedValue(bill), {
+        environments: ['prod'],
+        namespaceTemplate: '{environment}-{app}',
+        databaseTemplate: '{environment}_{app}',
+      }),
+      MONTH,
+      memoryUsageStore(days),
+    );
+
+    expect(inputs.database.sizeBytes).toEqual({ 'app-a': 1e9 });
+    expect(Object.keys(inputs.database.server?.usedByApp ?? {})).toEqual([
+      'app-a',
+    ]);
+    expect(Object.keys(inputs.files.weights)).toEqual(['app-a']);
   });
 
   it('reads an open month only up to yesterday, and counts only those days as its period', async () => {
@@ -946,8 +994,14 @@ describe('volumeBytesQuery', () => {
 
 describe('databaseSizeQuery', () => {
   it('adds up each series hour by hour, each hour averaging its own samples, so a database held for a day weighs a day', () => {
-    expect(databaseSizeQuery(['dev'], 'job="pg"', '2591999s')).toBe(
+    expect(databaseSizeQuery(['dev'], DATABASE, 'job="pg"', '2591999s')).toBe(
       'sum_over_time(avg_over_time(pg_database_size_bytes{datname=~"^[a-z][a-z0-9-]{1,32}[a-z0-9]_(dev)$", job="pg"}[1h])[2591999s:1h])',
     );
+  });
+
+  it('asks for the databases that the template names', () => {
+    expect(
+      databaseSizeQuery(['dev', 'prod'], '{environment}_{app}', '', '1h'),
+    ).toContain('{datname=~"^(dev|prod)_[a-z][a-z0-9-]{1,32}[a-z0-9]$"}');
   });
 });

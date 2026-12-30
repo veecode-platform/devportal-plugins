@@ -120,10 +120,15 @@ describe('fetchDayUsage', () => {
 
   it("asks Thanos for the day's database size and volume bytes at the day's end, with the server selector", async () => {
     const selector = 'job="postgres-exporter-example"';
+    const template = '{environment}_{app}';
     const { getter, calls } = dayGetter();
 
     await fetchDayUsage(
-      costPerAppConfig({ databaseMetricSelector: selector }),
+      costPerAppConfig({
+        environments: ['prod'],
+        databaseTemplate: template,
+        databaseMetricSelector: selector,
+      }),
       DAY,
       getter,
     );
@@ -131,7 +136,7 @@ describe('fetchDayUsage', () => {
     const [size, volume] = instantCalls(calls);
     expect(size.searchParams.get('time')).toBe(String(DAY_END));
     expect(size.searchParams.get('query')).toBe(
-      databaseSizeQuery(['dev'], selector, '86399s'),
+      databaseSizeQuery(['prod'], template, selector, '86399s'),
     );
     expect(volume.searchParams.get('time')).toBe(String(DAY_END));
     expect(volume.searchParams.get('query')).toBe(
@@ -332,6 +337,14 @@ describe('usageSourceKey', () => {
     ).toBe(stored);
   });
 
+  it('does not change with the namespace template, since a stored day keeps every namespace', () => {
+    expect(
+      usageSourceKey(
+        costPerAppConfig({ namespaceTemplate: '{environment}-{app}' }),
+      ),
+    ).toBe(usageSourceKey(costPerAppConfig()));
+  });
+
   it.each([
     ['the OpenCost address', { opencostBaseUrl: 'http://other-opencost' }],
     ['the Thanos address', { thanosBaseUrl: 'http://other-thanos' }],
@@ -339,6 +352,7 @@ describe('usageSourceKey', () => {
     ['the environments', { environments: ['prod'] }],
     ['the database metric selector', { databaseMetricSelector: 'job="pg"' }],
     ['the volume storage class', { volumeStorageClass: 'efs-other' }],
+    ['the database template', { databaseTemplate: '{environment}_{app}' }],
   ])('changes when %s changes', (_label, change) => {
     expect(usageSourceKey(costPerAppConfig(change))).not.toBe(
       usageSourceKey(costPerAppConfig()),

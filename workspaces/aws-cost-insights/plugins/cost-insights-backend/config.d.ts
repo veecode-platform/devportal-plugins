@@ -3,6 +3,22 @@ export interface Config {
     /** Cost insights settings; the per-app cost keys are declared here. */
     costInsights?: {
       /**
+       * The catalog entity that is an app in the cost per app. The name of the
+       * entity is the name of the app.
+       */
+      appEntity?: {
+        /**
+         * Kind of the entity. Default: System.
+         * @visibility frontend
+         */
+        kind?: string;
+        /**
+         * Catalog namespace of the entity. Default: default.
+         * @visibility frontend
+         */
+        namespace?: string;
+      };
+      /**
        * OpenCost, read by the backend for cluster cost per app. Its baseUrl also
        * feeds the two cluster cost cards, which show as turned off without it.
        */
@@ -39,10 +55,25 @@ export interface Config {
       usage?: {
         /**
          * Environments whose databases and namespaces belong to an app:
-         * lowercase letters, digits and -, none ending in -<another environment>.
+         * lowercase letters, digits and -. No environment may read as another
+         * one next to an app name, as qa-dev and dev do in {app}-{environment}.
+         * Default: dev.
          * @visibility backend
          */
         environments?: string[];
+        /**
+         * How the namespaces of an app are named: {app} and {environment}, once
+         * each, with letters, digits, - and _ around them.
+         * Default: {app}-{environment}.
+         * @visibility backend
+         */
+        namespaceTemplate?: string;
+        /**
+         * How the databases of an app are named, written like namespaceTemplate.
+         * Default: {app}_{environment}.
+         * @visibility backend
+         */
+        databaseTemplate?: string;
         /**
          * Storage class of the EFS volumes measured per app. Without it the
          * files line is not measured.

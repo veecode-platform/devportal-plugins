@@ -15,7 +15,7 @@ import { costInsightsTranslationRef } from '../translations';
 import { lastClosedMonth, recentMonths } from '../api/CostPerAppClient';
 import { CleanEntityCostCard } from './CleanEntityCostCard';
 import { EntityClusterCostCard } from './EntityClusterCostCard';
-import { CostGrid } from './costShared';
+import { AppEntity, CostGrid, useAppEntity } from './costShared';
 import { AppCostMonth } from './appCost/AppCostMonth';
 import { monthFromLink } from './appCost/months';
 
@@ -25,24 +25,25 @@ const TAG_ANNOTATIONS = [
   'aws.amazon.com/cost-insights-cost-categories',
 ];
 
-// A business app is the System in the default namespace that carries its
+// An app is the entity of the configured kind and namespace that carries its
 // name, and cost rows are keyed by that name. A piece of the app, such as the
 // <app>-back Component, has no row of its own.
-function isAppSystem(entity: Entity): boolean {
+function isAppEntity(entity: Entity, app: AppEntity): boolean {
   return (
-    entity.kind.toLocaleLowerCase('en-US') === 'system' &&
+    entity.kind.toLocaleLowerCase('en-US') === app.kind &&
     (entity.metadata.namespace ?? 'default').toLocaleLowerCase('en-US') ===
-      'default'
+      app.namespace
   );
 }
 
 // The whole Costs tab. The month is the app's own, for its owners, on its
-// System. The AWS card needs a tag on the entity, and the in-cluster card needs
+// entity. The AWS card needs a tag on the entity, and the in-cluster card needs
 // the label selector; both read routes behind the cost read permission, so only
 // its holders see them.
 export const EntityAppCostContent: FC = () => {
   const { entity } = useEntity();
   const { t } = useTranslationRef(costInsightsTranslationRef);
+  const appEntity = useAppEntity();
   const costRead = usePermission({ permission: costInsightsAwsReadPermission });
   const location = useLocation();
   const [today] = useState(() => new Date());
@@ -67,7 +68,7 @@ export const EntityAppCostContent: FC = () => {
     return <CleanEntityCostCard />;
   }
 
-  const showMonth = hasLabelSelector && isAppSystem(entity);
+  const showMonth = hasLabelSelector && isAppEntity(entity, appEntity);
   const showAws = hasTags && !costRead.loading && costRead.allowed;
   const showCluster = hasLabelSelector && !costRead.loading && costRead.allowed;
   const showBelow = showAws || showCluster;

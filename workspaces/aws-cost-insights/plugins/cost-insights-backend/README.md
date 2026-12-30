@@ -21,7 +21,7 @@ Cost per app:
 - `GET /v1/cost-per-app/bill?from=YYYY-MM-DD&to=YYYY-MM-DD`: the bill by day and
   by service, for up to 366 days. The days add up to the bill of the table.
 - `GET /v1/cost-per-app/entity/:namespace/:kind/:name?month=YYYY-MM`: the owner
-  view of one app. The owner of the app's System can read it without the
+  view of one app. The owner of the app's entity can read it without the
   permission, and gets only the app's own lines. An entity the caller cannot see
   answers 404.
 
@@ -67,8 +67,13 @@ answer 503 with the code `opencost-not-configured`.
 - The cluster, database and files lines of the cost per app need both
   `opencost.baseUrl` and `thanos.baseUrl`. With only one of them, the lines are
   unmeasured, and the startup log and the cost page name the missing setting.
+- `aws.costInsights.appEntity`: the `kind` and `namespace` of the catalog entity
+  that is an app. Default: a `System` in the `default` namespace.
 - `aws.costInsights.usage`: the rules that split database and file costs. The
   database line is unavailable without `databaseVcpus`.
+- `aws.costInsights.usage.environments`, `usage.namespaceTemplate` and
+  `usage.databaseTemplate`: how the namespaces and the databases of an app are
+  named. See [How a cost finds its app](#how-a-cost-finds-its-app).
 - `aws.costInsights.usage.volumeStorageClass`: the storage class of the EFS
   volumes measured per app. It has no default. Without it, the files line is not
   measured and the EFS cost stays unassigned.
@@ -80,6 +85,49 @@ answer 503 with the code `opencost-not-configured`.
   linked account whose bill is split among apps. Unset, no linked account filter
   applies. Every RDS and EFS charge of that account is split, so keep only the
   apps' database server and file system in it.
+
+## How a cost finds its app
+
+The name of an app joins every source. It is the same text in each of them:
+
+| Source                | Where the app name is                                  | Setting                                         |
+| --------------------- | ------------------------------------------------------ | ----------------------------------------------- |
+| Catalog               | The name of a `System` in the `default` namespace      | `appEntity.kind`, `appEntity.namespace`         |
+| Cluster cost          | The value of the pod label `app.kubernetes.io/part-of` | `opencost.labelKey`                             |
+| Files, by namespace   | `{app}` in the namespace name `{app}-{environment}`    | `usage.namespaceTemplate`, `usage.environments` |
+| Database, by database | `{app}` in the database name `{app}_{environment}`     | `usage.databaseTemplate`, `usage.environments`  |
+
+`usage.environments` lists the environments, and its default is only `dev`: list
+all of yours. A database or a namespace of an environment outside the list has
+no app, so its cost stays unassigned.
+
+For example, for the namespace `prod-shop` and the database `prod_shop` of the
+Component `shop`:
+
+```yaml
+aws:
+  costInsights:
+    appEntity:
+      kind: Component
+      namespace: default
+    usage:
+      environments: [dev, prod]
+      namespaceTemplate: '{environment}-{app}'
+      databaseTemplate: '{environment}_{app}'
+```
+
+- A template has `{app}` and `{environment}` once each, with letters, digits, `-`
+  and `_` around them. Quote it in YAML.
+- In a database name, the app has 3 to 34 characters: lowercase letters, digits
+  and `-`, starting with a letter and ending with a letter or a digit.
+- An app named `apps` gets no file cost: with the default template, `apps-dev` is
+  a namespace that several apps share.
+- `appEntity` also reaches the browser, where the Costs tab and the links of the
+  cost page read it.
+- A new `namespaceTemplate` applies to the days already stored. A new
+  `databaseTemplate`, list of environments or storage class makes the plugin read
+  the days again, as far back as 28 days; the days before them count as not
+  measured while that setting is in place.
 
 ## Versions
 

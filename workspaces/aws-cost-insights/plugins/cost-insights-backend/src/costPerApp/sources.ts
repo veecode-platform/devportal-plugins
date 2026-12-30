@@ -51,7 +51,7 @@ const EKS_SERVICES = [
   'Amazon Elastic Kubernetes Service',
 ];
 const RESERVED_NAMESPACE_PREFIX = 'apps';
-/** The app part of a database name, as the database naming rule writes it. */
+/** The app part of a database name: 3 to 34 characters. */
 const APP_NAME = '[a-z][a-z0-9-]{1,32}[a-z0-9]';
 
 export type JsonGetter = (
@@ -153,24 +153,40 @@ export function monthWindow(month: string): MonthWindow {
   };
 }
 
-/** The app is the part before _<environment>, as in the database naming rule. */
+/**
+ * The regex of the names a template writes. The config reader accepts no
+ * special character in a template or an environment, so both go in as they are.
+ */
+function namePattern(
+  template: string,
+  environments: readonly string[],
+  app: string,
+): string {
+  return `^${template
+    .replace('{app}', app)
+    .replace('{environment}', `(${environments.join('|')})`)}$`;
+}
+
+/** The app is what a database name has in the place of {app}. */
 export function appFromDatabase(
   datname: string,
   environments: readonly string[],
+  template: string,
 ): string | undefined {
-  return new RegExp(`^(${APP_NAME})_(${environments.join('|')})$`).exec(
-    datname,
-  )?.[1];
+  return new RegExp(
+    namePattern(template, environments, `(?<app>${APP_NAME})`),
+  ).exec(datname)?.groups?.app;
 }
 
-/** The app is the part before -<environment>; the shared apps namespace names no app. */
+/** The app is what a namespace has in the place of {app}; the shared apps namespace names no app. */
 export function appFromNamespace(
   namespace: string,
   environments: readonly string[],
+  template: string,
 ): string | undefined {
-  const app = new RegExp(`^(.+)-(${environments.join('|')})$`).exec(
-    namespace,
-  )?.[1];
+  const app = new RegExp(
+    namePattern(template, environments, '(?<app>.+)'),
+  ).exec(namespace)?.groups?.app;
   return app && app !== RESERVED_NAMESPACE_PREFIX ? app : undefined;
 }
 
@@ -198,11 +214,12 @@ export function volumeBytesQuery(storageClass: string, range: string): string {
  */
 export function databaseSizeQuery(
   environments: readonly string[],
+  template: string,
   serverSelector: string,
   range: string,
 ): string {
   const matchers = [
-    `datname=~"^${APP_NAME}_(${environments.join('|')})$"`,
+    `datname=~"${namePattern(template, environments, APP_NAME)}"`,
     serverSelector,
   ]
     .filter(matcher => matcher !== '')
@@ -647,6 +664,8 @@ export async function fetchCostInputs(
       : Promise.resolve<DayUsage[]>([]),
   ]);
   const usage = combineDays(days);
+  const databaseApp = (datname: string) =>
+    appFromDatabase(datname, config.environments, config.databaseTemplate);
 
   const namespaces = namespaceTotals(usage.openCostDirect);
   const platformByNamespace = Object.fromEntries(
@@ -667,17 +686,15 @@ export async function fetchCostInputs(
   // The size of a database is its byte-hours over the hours it was measured.
   const databaseHours = usage.databaseDays * HOURS_PER_DAY;
   const sizeBytes = Object.fromEntries(
-    Object.entries(
-      sumByApp(usage.databaseByteHours, datname =>
-        appFromDatabase(datname, config.environments),
-      ),
-    ).map(([app, byteHours]) => [
-      app,
-      databaseHours > 0 ? byteHours / databaseHours : 0,
-    ]),
+    Object.entries(sumByApp(usage.databaseByteHours, databaseApp)).map(
+      ([app, byteHours]) => [
+        app,
+        databaseHours > 0 ? byteHours / databaseHours : 0,
+      ],
+    ),
   );
   const bytes = sumByApp(usage.volumeByteHours, namespace =>
-    appFromNamespace(namespace, config.environments),
+    appFromNamespace(namespace, config.environments, config.namespaceTemplate),
   );
 
   const rdsTotal = sumLines(lines, line => line.service === RDS_SERVICE);
@@ -694,7 +711,7 @@ export async function fetchCostInputs(
       vcpus: config.databaseVcpus,
       instanceCost: rdsInstance,
       samples: usage.databaseLoad,
-      appOf: datname => appFromDatabase(datname, config.environments),
+      appOf: databaseApp,
     });
   }
 

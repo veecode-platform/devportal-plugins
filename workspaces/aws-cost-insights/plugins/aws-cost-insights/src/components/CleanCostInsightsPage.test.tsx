@@ -6,6 +6,7 @@ import {
   mockApis,
 } from '@backstage/test-utils';
 import {
+  configApiRef,
   discoveryApiRef,
   fetchApiRef,
   identityApiRef,
@@ -131,6 +132,7 @@ async function renderPage({
   yesterday = YESTERDAY,
   client = costClient(),
   getEntitiesByRefs = jest.fn().mockResolvedValue({ items: [] }),
+  config = {},
 }: {
   path?: string;
   months?: Record<string, Reply>;
@@ -138,6 +140,7 @@ async function renderPage({
   yesterday?: Reply;
   client?: ReturnType<typeof costClient>;
   getEntitiesByRefs?: jest.Mock;
+  config?: NonNullable<Parameters<typeof mockApis.config>[0]>['data'];
 } = {}) {
   const fetch = jest.fn(async (address: string) => {
     const { status, body } = replyFor(new URL(address), {
@@ -156,6 +159,7 @@ async function renderPage({
     <TestApiProvider
       apis={[
         [translationApiRef, mockApis.translation()],
+        [configApiRef, mockApis.config({ data: config })],
         [
           discoveryApiRef,
           { getBaseUrl: async () => 'http://localhost/api/cost' },
@@ -342,6 +346,24 @@ describe('applications', () => {
     ).toHaveAttribute(
       'href',
       '/catalog/default/system/app-a/costs?month=2026-11',
+    );
+  });
+
+  it('links the app to the entity of the configured kind and namespace', async () => {
+    await renderPage({
+      path,
+      config: {
+        aws: {
+          costInsights: { appEntity: { kind: 'Component', namespace: 'shop' } },
+        },
+      },
+    });
+
+    expect(
+      await screen.findByRole('link', { name: 'Open the cost tab of the app' }),
+    ).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/catalog\/shop\/component\/app-\w\/costs\?/),
     );
   });
 

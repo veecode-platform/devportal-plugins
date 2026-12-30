@@ -56,6 +56,10 @@ describe('database settings of the cost per app', () => {
     ['volumeStorageClass', 'efs"} or vector(1'],
     ['environments', ['dev', 'd.ev']],
     ['environments', ['dev', 'qa-dev']],
+    ['namespaceTemplate', '{app}'],
+    ['namespaceTemplate', '{app}-{environment}-{app}'],
+    ['namespaceTemplate', '{app}.*{environment}'],
+    ['databaseTemplate', '{app}_{environment}"} or vector(1'],
     ['databaseMetricSelector', 'instance=~"db\\.example"'],
   ])('refuses an invalid %s: %j', (key, value) => {
     expect(() => costPerAppWith({ [key]: value })).toThrow(new RegExp(key));
@@ -69,6 +73,48 @@ describe('database settings of the cost per app', () => {
         .databaseMetricSelector,
     ).toBe(selector);
   });
+});
+
+describe('how the cost per app names an app', () => {
+  it('defaults to a System in the default namespace, <app>-<environment> namespaces and <app>_<environment> databases', () => {
+    expect(costPerAppWith({})).toMatchObject({
+      appEntity: { kind: 'System', namespace: 'default' },
+      environments: ['dev'],
+      namespaceTemplate: '{app}-{environment}',
+      databaseTemplate: '{app}_{environment}',
+    });
+  });
+
+  it('reads the kind and the namespace of the entity', () => {
+    const appEntity = { kind: 'Component', namespace: 'shop' };
+
+    expect(
+      readCostInsightsAwsConfig(
+        new ConfigReader({ aws: { costInsights: { appEntity } } }),
+      ).costPerApp.appEntity,
+    ).toEqual(appEntity);
+  });
+
+  it('accepts environments that read one way in the templates', () => {
+    const usage = {
+      namespaceTemplate: '{environment}-{app}',
+      environments: ['dev', 'qa-dev'],
+    };
+
+    expect(costPerAppWith(usage)).toMatchObject(usage);
+  });
+
+  it.each([
+    ['{environment}-{app}', ['dev', 'dev-qa']],
+    ['{app}{environment}', ['dev', 'predev']],
+  ])(
+    'with the template %s, refuses the environments %j, which read two ways',
+    (namespaceTemplate, environments) => {
+      expect(() => costPerAppWith({ namespaceTemplate, environments })).toThrow(
+        /environments/,
+      );
+    },
+  );
 });
 
 describe('platform defaults of the cost per app', () => {
