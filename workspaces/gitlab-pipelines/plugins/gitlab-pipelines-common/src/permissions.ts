@@ -23,9 +23,19 @@ export const gitlabPipelineCancelPermission = createPermission({
   resourceType: RESOURCE_TYPE_GITLAB_PIPELINES_ENTITY,
 });
 
+// A basic permission: it has no resource type, so it is checked without an
+// entity. Holding it lets the caller read the pipelines and jobs of any entity.
+// It never opens a write, and with the permission framework off it is not
+// evaluated (see the backend's authorizeRead).
+export const gitlabPipelineReadAllPermission = createPermission({
+  name: 'gitlab.pipeline.read.all',
+  attributes: { action: 'read' },
+});
+
 export const gitlabPipelinesPermissions = [
   gitlabPipelineReadPermission,
   gitlabPipelineTriggerPermission,
   gitlabPipelinePlayPermission,
   gitlabPipelineCancelPermission,
+  gitlabPipelineReadAllPermission,
 ];

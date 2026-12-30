@@ -8,37 +8,35 @@ import Button from '@material-ui/core/Button';
 import Tooltip from '@material-ui/core/Tooltip';
 import { ModalComponent } from '../../ModalComponent/ModalComponent';
 import { GitlabPipelinesStatus } from '../../../utils/enums/GitlabPipelinesStatus';
-import { Pipeline, VariablesParams } from '../../../utils/types';
+import { VariablesParams } from '../../../utils/types';
 import { useGitlabPipelinesContext } from '../../../context';
 import { usePipelineActionsStyles } from './styles';
 import { PipelineActionsProps } from './types';
-import { addPipelines } from '../../../context/state';
 
 
 export const PipelineActions : FC<PipelineActionsProps> = (props) => {
 
   const [showModal, setShowModal] = useState<boolean>(false);
-  const { runNewPipeline, cancelPipeline , listAllPipelines, dispatchPipelines} = useGitlabPipelinesContext();
+  const { runNewPipeline, cancelPipeline , listAllPipelines, canTrigger, canCancel } = useGitlabPipelinesContext();
   const classes = usePipelineActionsStyles();
   const { status } = props;
 
-  if (!status) return null;
+  const isRunning = status?.toLocaleLowerCase() === GitlabPipelinesStatus.running;
+  const allowed = isRunning ? canCancel : canTrigger;
+  // An open dialog stays: a permission check that fails for a moment would
+  // discard the variables typed in it.
+  if (!status || !(allowed || showModal)) return null;
 
   const handleShowModal = () => setShowModal(!showModal);
 
-  const updateData = async () => {
-    const data = await listAllPipelines();
-    dispatchPipelines(addPipelines(data as Pipeline[]));
-  }
-
   const handleStartPipeline = async (variables: VariablesParams[]) => {
     await runNewPipeline(variables);
-    await updateData();
+    await listAllPipelines();
   }
 
   const handleStopPipeline = async () => {
     await cancelPipeline();
-    await updateData();
+    await listAllPipelines();
   }
 
   const handleClickActions = (statusValue: string) => {

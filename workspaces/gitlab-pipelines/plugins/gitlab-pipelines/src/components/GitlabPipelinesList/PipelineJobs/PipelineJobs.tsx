@@ -25,7 +25,7 @@ const isSafeUrl = (url: string): boolean => {
 };
 
 export const PipelineJobs = ({ pipelineId }: { pipelineId: number }) => {
-  const { listJobs, playJob, retryJob, cancelJob } = useGitlabPipelinesContext();
+  const { listJobs, playJob, retryJob, cancelJob, canPlay, canCancel } = useGitlabPipelinesContext();
   const [jobs, setJobs] = useState<JobDto[]>([]);
   const [busy, setBusy] = useState<number | null>(null);
   const [playing, setPlaying] = useState<JobDto | null>(null);
@@ -84,7 +84,7 @@ export const PipelineJobs = ({ pipelineId }: { pipelineId: number }) => {
                 <StatusComponent status={job.status} />
               </TableCell>
               <TableCell align="right">
-                {job.manual && (
+                {canPlay && job.manual && (
                   <Tooltip title="Play manual job">
                     <IconButton
                       aria-label="play"
@@ -96,7 +96,7 @@ export const PipelineJobs = ({ pipelineId }: { pipelineId: number }) => {
                     </IconButton>
                   </Tooltip>
                 )}
-                {(job.status === 'failed' || job.status === 'canceled') && (
+                {canPlay && (job.status === 'failed' || job.status === 'canceled') && (
                   <Tooltip title="Retry">
                     <IconButton
                       aria-label="retry"
@@ -108,7 +108,7 @@ export const PipelineJobs = ({ pipelineId }: { pipelineId: number }) => {
                     </IconButton>
                   </Tooltip>
                 )}
-                {(job.status === 'running' || job.status === 'pending') && (
+                {canCancel && (job.status === 'running' || job.status === 'pending') && (
                   <Tooltip title="Cancel">
                     <IconButton
                       aria-label="cancel"

@@ -16,12 +16,5 @@ export const useJobItemStyles = makeStyles(theme => ({
     },
     name:{
       cursor: 'pointer'
-    },
-    clickable: {
-      cursor: 'pointer',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: '.7rem'
     }
   }));

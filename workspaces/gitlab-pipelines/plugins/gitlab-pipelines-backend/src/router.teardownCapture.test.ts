@@ -33,6 +33,7 @@ function app(opts: {
   const router = createRouter({
     logger: mockServices.logger.mock(),
     authorize: async () => ctx,
+    authorizeRead: async () => ctx,
     gitlab: opts.gitlab,
     teardownStore: opts.teardownStore,
     lifecycle: opts.lifecycle,

@@ -1,5 +1,6 @@
 import ErrorIcon from '@material-ui/icons/Error';
 import RadioButtonCheckedIcon from '@material-ui/icons/RadioButtonChecked';
+import RadioButtonUncheckedIcon from '@material-ui/icons/RadioButtonUnchecked';
 import CheckCircleIcon from '@material-ui/icons/CheckCircle';
 import ChevronRightOutlined from '@material-ui/icons/ChevronRightOutlined';
 import HighlightOffIcon from '@material-ui/icons/HighlightOff';
@@ -12,6 +13,10 @@ export const WarningIcon = () => (
 
 export const RecordIcon = () => (
   <RadioButtonCheckedIcon style={{ fontSize: '20', color: '#cdcdcd' }} />
+);
+
+export const IdleIcon = () => (
+  <RadioButtonUncheckedIcon style={{ fontSize: '20', color: '#cdcdcd' }} />
 );
 
 export const CheckOkIcon = () => (
