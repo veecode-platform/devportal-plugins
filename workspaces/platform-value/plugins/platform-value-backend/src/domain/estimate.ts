@@ -1,7 +1,5 @@
 import { Duration } from 'luxon';
-
-export const FILLED_LATER_MARKER =
-  '(preenchida depois, pela estimativa atual do template)';
+import { FILLED_LATER_MARKER } from '@veecode-platform/backstage-plugin-platform-value-common';
 
 /** Hours in an ISO 8601 duration such as `PT45H`; undefined when it is not a positive duration. */
 export function parseEstimateHours(

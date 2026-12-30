@@ -92,6 +92,37 @@ describe('platform value plugin', () => {
     });
   });
 
+  it('serves the currency code of a measure in the currency unit', async () => {
+    const { server } = await startPlatformValue({
+      config: {
+        platformValue: {
+          measures: [
+            {
+              id: 'idle-spend',
+              title: 'Idle spend avoided',
+              category: 'loss-avoided',
+              unit: 'currency',
+              currency: 'EUR',
+              source: 'prometheus',
+              query: 'sum(idle_spend)',
+            },
+          ],
+        },
+      },
+    });
+
+    const response = await request(server).get(
+      '/api/platform-value/overview?days=7',
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      response.body.pillars.find(
+        (pillar: { pillar: string }) => pillar.pillar === 'loss-avoided',
+      ).measures[0].measure,
+    ).toMatchObject({ id: 'idle-spend', unit: { currency: 'EUR' } });
+  });
+
   it('stops a scheduled collection when the scheduler cancels it, and records the abort', async () => {
     let onRequest: () => void = () => {};
     const requested = new Promise<void>(resolve => {

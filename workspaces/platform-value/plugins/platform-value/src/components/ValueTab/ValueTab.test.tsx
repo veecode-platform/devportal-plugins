@@ -10,9 +10,12 @@ import {
   permissionApiRef,
   type PermissionApi,
 } from '@backstage/plugin-permission-react';
-import type { ValueOverview } from '@veecode-platform/backstage-plugin-platform-value-common';
+import type {
+  PillarView,
+  ValueOverview,
+} from '@veecode-platform/backstage-plugin-platform-value-common';
 import { platformValueApiRef, type PlatformValueApi } from '../../api';
-import { valueOverview } from './fixtures';
+import { lossAvoidedPillar, valueOverview } from './fixtures';
 import { mockPlatformValueApi } from './testHelpers';
 import { ValueTab } from './ValueTab';
 
@@ -94,6 +97,42 @@ describe('ValueTab', () => {
       screen.getByRole('button', { name: /^Loss avoided/ }),
     ).toHaveAttribute('aria-pressed', 'true');
     expect(queueCard).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('shows a measure in its configured currency on the card, the chart and the tables', async () => {
+    const loss = lossAvoidedPillar();
+    if (loss.state !== 'connected') {
+      throw new Error('the loss avoided fixture is not connected');
+    }
+    const { headline } = loss;
+    const pillar: PillarView = {
+      ...loss,
+      headline: {
+        ...headline,
+        measure: { ...headline.measure, unit: { currency: 'EUR' } },
+        period: { ...headline.period, reading: { status: 'ok', value: 2500 } },
+      },
+    };
+    await renderValueTab({
+      api: mockPlatformValueApi({
+        getOverview: jest.fn().mockResolvedValue(
+          valueOverview({
+            pillars: valueOverview().pillars.map(item =>
+              item.pillar === 'loss-avoided' ? pillar : item,
+            ),
+          }),
+        ),
+      }),
+    });
+
+    const card = await screen.findByRole('button', { name: /^Loss avoided/ });
+    expect(within(card).getByText('\u20ac2,500.00')).toBeInTheDocument();
+
+    await userEvent.click(card);
+    expect(screen.getByText('\u20ac0.00')).toBeInTheDocument();
+
+    const table = screen.getByRole('table', { name: 'Loss avoided' });
+    expect(within(table).getByText('\u20ac2,500.00')).toBeInTheDocument();
   });
 
   it('shows the error panel when the overview cannot be read', async () => {

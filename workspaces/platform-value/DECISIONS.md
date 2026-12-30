@@ -50,10 +50,11 @@ run, or the lack of one, and later collections keep what was stored. Excluded us
 entity refs.
 
 **Amended 16/12/2026:** A run stored without an estimate takes the current template's estimate on the first later
-collection in which the template has one. Its source then ends with `(preenchida depois, pela estimativa atual do
-template)`, so the figure reads as filled later. A run that has an estimate keeps it unchanged. The owner decided to
-populate history this way, so runs that never had an estimate count once their template has one, without rewriting any
-estimate already recorded.
+collection in which the template has one. Its source then ends with `(filled in later, from the template's current
+estimate)`, so the figure reads as filled later. The page shows that marker in its own language, also for the runs
+stored with it in Portuguese. A run that has an estimate keeps it unchanged. The owner decided to populate history
+this way, so runs that never had an estimate count once their template has one, without rewriting any estimate already
+recorded.
 
 **Consequences:** The figure is labelled "Estimated" everywhere. Changing an estimate affects the runs started after the
 change and the runs collected without one. A run that has an estimate keeps it. A filled run's figure is the estimate of

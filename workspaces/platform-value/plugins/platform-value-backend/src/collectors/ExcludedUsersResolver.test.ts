@@ -71,6 +71,40 @@ describe('CatalogExcludedUsers', () => {
     );
   });
 
+  it('leaves the members of a sub-group in the count, until the sub-group is listed', async () => {
+    const entities: Entity[] = [
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Group',
+        metadata: { name: 'platform-tools', namespace: 'default' },
+        spec: { type: 'team', parent: 'platform-team', children: [] },
+        relations: [
+          { type: 'childOf', targetRef: 'group:default/platform-team' },
+        ],
+      },
+      user('ana', ['platform-team']),
+      user('carla', ['platform-tools']),
+    ];
+
+    const parentOnly = await resolver({
+      entities,
+      excludedGroups: ['group:default/platform-team'],
+    }).resolve(SIGNAL);
+    const both = await resolver({
+      entities,
+      excludedGroups: [
+        'group:default/platform-team',
+        'group:default/platform-tools',
+      ],
+    }).resolve(SIGNAL);
+
+    expect([...parentOnly]).toEqual(['user:default/ana']);
+    expect([...both].sort()).toEqual([
+      'user:default/ana',
+      'user:default/carla',
+    ]);
+  });
+
   it('reads nothing from the catalog when no group is excluded', async () => {
     const catalog = catalogServiceMock.mock();
     const users = await resolver({

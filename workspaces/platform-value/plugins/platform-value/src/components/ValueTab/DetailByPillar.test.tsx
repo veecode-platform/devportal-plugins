@@ -263,6 +263,27 @@ describe('DetailByPillar', () => {
     expect(within(row).queryByText('0 h')).not.toBeInTheDocument();
   });
 
+  it('says in the language of the page that an estimate was filled later', async () => {
+    const [service] = TEMPLATES;
+    await renderDetail(
+      overview({
+        templates: [
+          {
+            ...service,
+            estimateSource:
+              'Platform team (preenchida depois, pela estimativa atual do template)',
+          },
+        ],
+      }),
+    );
+
+    const table = screen.getByRole('table', { name: 'Time saved' });
+    const row = within(table).getByRole('row', { name: /create a service/i });
+    expect(cellTexts(row)[2]).toBe(
+      "Platform team (filled in later, from the template's current estimate)",
+    );
+  });
+
   it('shows the queue total as the card runs and the pillar median, not a sum of medians', async () => {
     await renderDetail();
 
