@@ -1,6 +1,6 @@
 # @veecode-platform/plugin-veecode-global-header
 
-## 1.1.0
+## 1.2.0
 
 ### Minor Changes
 
