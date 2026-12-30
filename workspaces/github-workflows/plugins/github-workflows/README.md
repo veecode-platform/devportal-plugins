@@ -118,6 +118,10 @@ spec:
   lifecycle: production
 ```
 
+#### Permissions
+
+The backend plugin answers only for repositories that the catalog points to, and checks one permission for each operation: read, run, cancel, and download logs. When it refuses an action, the page shows the reason and keeps the state of the run. See [Access](../github-workflow-backend/README.md#access) for the permission names.
+
 #### CSP Configuration (Optional)
 
 To display GitHub user avatars, allow the GitHub avatars domain:
@@ -157,16 +161,6 @@ plugins:
       dynamicPlugins:
         frontend:
           veecode-platform.backstage-plugin-github-workflows:
-            dynamicRoutes:
-              - path: /github-workflows
-                importName: GithubWorkflowsPage
-                menuItem:
-                  text: 'GitHub Workflows'
-                  icon: githubWorkflowsIcon
-            appIcons:
-              - name: githubWorkflowsIcon
-                module: GithubWorkflowsPlugin
-                importName: GithubWorkflowsIcon
             mountPoints:
               - mountPoint: entity.page.ci/cards
                 importName: EntityGithubWorkflowsCard
@@ -176,12 +170,14 @@ plugins:
                       lg: 'span 4'
                       md: 'span 6'
                       xs: 'span 12'
-              - mountPoint: entity.page.ci
+              - mountPoint: entity.page.ci/cards
                 importName: EntityGithubWorkflowsContent
                 config:
+                  layout:
+                    gridColumn: '1 / -1'
                   if:
                     allOf:
-                      - isGithubActionsAvailable
+                      - isGithubAvailable
 ```
 
 ## Usage (Static Installation)
@@ -196,7 +192,7 @@ The plugin exports the following components:
 
 - **`EntityGithubWorkflowsContent`** - Full workflow listing with table view and routing support for details pages (use in entity tabs)
 - **`EntityGithubWorkflowsCard`** - Workflow summary card for overview pages (use in entity overview)
-- **`isGithubActionsAvailable`** - Conditional function to check if the entity has GitHub Actions configured
+- **`isGithubAvailable`** - Checks if the entity has the `github.com/project-slug` annotation
 
 #### Legacy Components (Deprecated)
 
@@ -217,14 +213,14 @@ Add a complete workflow listing to a dedicated CI/CD tab:
 ```tsx
 import { 
   EntityGithubWorkflowsContent, 
-  isGithubActionsAvailable 
+  isGithubAvailable 
 } from '@veecode-platform/backstage-plugin-github-workflows';
 import { EntitySwitch } from '@backstage/plugin-catalog';
 import { EmptyState } from '@backstage/core-components';
 
 const cicdContent = (
   <EntitySwitch>
-    <EntitySwitch.Case if={isGithubActionsAvailable}>
+    <EntitySwitch.Case if={isGithubAvailable}>
       <EntityGithubWorkflowsContent />
     </EntitySwitch.Case>
     <EntitySwitch.Case>
@@ -255,7 +251,7 @@ Add workflow cards to the entity overview page:
 ```tsx
 import { 
   EntityGithubWorkflowsCard, 
-  isGithubActionsAvailable 
+  isGithubAvailable 
 } from '@veecode-platform/backstage-plugin-github-workflows';
 import { EntitySwitch } from '@backstage/plugin-catalog';
 import { Grid } from '@material-ui/core';
@@ -267,7 +263,7 @@ const overviewContent = (
     </Grid>
     
     <EntitySwitch>
-      <EntitySwitch.Case if={isGithubActionsAvailable}>
+      <EntitySwitch.Case if={isGithubAvailable}>
         <Grid item lg={8} xs={12}>
           <EntityGithubWorkflowsCard />
         </Grid>
@@ -401,7 +397,9 @@ Card view features:
 Access detailed workflow information by clicking:
 
 - **Table View**: Click the workflow name or logs icon in the table
-- **Card View**: Click anywhere on the workflow card
+- **Card View**: Click the workflow name in the card
+
+The card opens the run in the tab that shows `EntityGithubWorkflowsContent`, at any path. In Developer Hub, mount it at `entity.page.ci/cards`. When the portal has no such tab, the link goes to the `/ci-cd` path of the entity page.
 
 ![Workflow Logs Access - Table](https://github.com/veecode-platform/platform-backstage-plugins/assets/84424883/3a74f198-f6d0-4552-9810-71ce1a8f6849)
 

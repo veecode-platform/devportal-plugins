@@ -17,7 +17,7 @@ dayjs.extend(duration);
 
 export const DetailsComponent: FC<WorkflowDetailsProps> = (props) => {
   
-  const { runStartedAt,status,conclusion,updatedAt,avatar,author, branch, headCommit,repo } = props; 
+  const { runStartedAt,status,conclusion,updatedAt,avatar,author, branch, headCommit,repoUrl } = props; 
   const { workflowDetailsNavbar,itemContent,itemWrapper,workflowInfo, avatarImg,link,statusWrapper } = useWorkflowDetailsStyles();
 
   return (
@@ -29,7 +29,7 @@ export const DetailsComponent: FC<WorkflowDetailsProps> = (props) => {
               <div className={workflowInfo}>
                 <img src={avatar} alt="" className={avatarImg} />
                 <Typography variant="subtitle1">{author}</Typography>
-                <a href={`https://github.com/${repo}/commit/${headCommit}`} target="_blank" className={link}>
+                <a href={`${repoUrl}/commit/${headCommit}`} target="_blank" className={link}>
                   {truncateString(headCommit, 7)}
                 </a>
                 <Chip variant='filled' label={branch}/>

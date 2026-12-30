@@ -12,6 +12,7 @@ import { useWorkflowActionsStyles } from './styles';
 import { WorkFlowActionsProps } from './types';
 import { useGithuWorkflowsContext } from '../../../context';
 import { updateWorkflows } from '../../../context/state';
+import { InputsParamsType } from '../../../context/state/inputParamsState/types';
 
 export const WorkFlowActions: FC<WorkFlowActionsProps> = props => {
   const [showModal, setShowModal] = useState<boolean>(false);
@@ -61,7 +62,7 @@ export const WorkFlowActions: FC<WorkFlowActionsProps> = props => {
     intervalId = setInterval(checkWorkflowStatus, 2000);
   };
 
-  const handleStartWorkflow = async () => {
+  const handleStartWorkflow = async (inputs?: InputsParamsType) => {
     if (
       status === StatusWorkflowEnum.pending ||
       status === StatusWorkflowEnum.queued
@@ -78,7 +79,12 @@ export const WorkFlowActions: FC<WorkFlowActionsProps> = props => {
 
     const response = await handleStartWorkflowRun(
       workFlowSelected?.id as number,
+      inputs,
     );
+    if (!response && workFlowSelected) {
+      dispatchWorkflows(updateWorkflows(workFlowSelected));
+      return;
+    }
     if (response && workFlowSelected && workFlowSelected.id) {
       setTimeout(() => {
         updateWorkflowState(workFlowSelected.id as number);
@@ -107,14 +113,17 @@ export const WorkFlowActions: FC<WorkFlowActionsProps> = props => {
             }
             return handleStartWorkflow();
           case StatusWorkflowEnum.inProgress:
-            await handleStopWorkflowRun(workFlowSelected.lastRunId as number);
-            dispatchWorkflows(
-              updateWorkflows({
-                ...workFlowSelected,
-                status: StatusWorkflowEnum.completed,
-                conclusion: StatusWorkflowEnum.canceled,
-              } as WorkflowResultsProps),
-            );
+            if (
+              await handleStopWorkflowRun(workFlowSelected.lastRunId as number)
+            ) {
+              dispatchWorkflows(
+                updateWorkflows({
+                  ...workFlowSelected,
+                  status: StatusWorkflowEnum.completed,
+                  conclusion: StatusWorkflowEnum.canceled,
+                } as WorkflowResultsProps),
+              );
+            }
             return Promise.resolve();
           default:
             break;

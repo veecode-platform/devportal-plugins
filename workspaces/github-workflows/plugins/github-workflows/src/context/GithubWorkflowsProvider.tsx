@@ -11,6 +11,7 @@ import { addWorkflows, initialWorkflowsState, WorkflowsReducer } from './state';
 import { initialInputsParamsState, InputsParamsReducer } from './state/inputParamsState/reducer';
 import { addInputsParams, removeInputsParams } from './state/inputParamsState/actions';
 import { workflowFilter } from '../utils/helpers/filters';
+import { InputsParamsType } from './state/inputParamsState/types';
 
 interface GithubWorkflowsProviderProps {
   children: ReactNode;
@@ -103,9 +104,8 @@ export const GithubWorkflowsProvider: FC<GithubWorkflowsProviderProps> = ({ chil
     }
   }
 
-  const handleStartWorkflowRun = async ( workFlowId: number) => { 
+  const handleStartWorkflowRun = async (workFlowId: number, inputs: InputsParamsType = inputsParamsState) => {
     try {
-      const inputs = Object.keys(inputsParamsState).length > 0 ? inputsParamsState : {}
       const response = await api.startWorkflowRun(hostname, projectName, workFlowId,branch, inputs);
       if(response === 204) return true;
       return false
@@ -119,9 +119,11 @@ export const GithubWorkflowsProvider: FC<GithubWorkflowsProviderProps> = ({ chil
   const handleStopWorkflowRun = async (runId: number) => {
     try {
       await api.stopWorkflowRun(hostname,projectName,runId);
+      return true;
     }
     catch (e:any) {
-      errorApi.post(e)
+      errorApi.post(e);
+      return false;
      }
   }
 

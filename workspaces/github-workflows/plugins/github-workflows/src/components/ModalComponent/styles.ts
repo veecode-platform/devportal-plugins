@@ -18,7 +18,7 @@ export const useModalStyles = makeStyles((theme: Theme) => ({
         width: '100%'
       },
       selectEmpty: {
-        marginTop: theme.spacing(2),
+        marginTop: theme?.spacing?.(2) ?? '16px',
       },
       footer:{
         paddingBottom: '1rem'

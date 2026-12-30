@@ -134,6 +134,7 @@ permission:
       - catalog
       - scaffolder
       - permission
+      - github-workflow-backend
     admin:
       users:
         - name: group:default/admins
