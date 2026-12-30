@@ -16,11 +16,15 @@ import { addPipelines } from '../../../context/state';
 export const PipelineActions : React.FC<PipelineActionsProps> = (props) => {
 
   const [showModal, setShowModal] = React.useState<boolean>(false);
-  const { runNewPipeline, cancelPipeline , listAllPipelines, dispatchPipelines, isOwner } = useGitlabPipelinesContext();
+  const { runNewPipeline, cancelPipeline , listAllPipelines, dispatchPipelines, canTrigger, canCancel } = useGitlabPipelinesContext();
   const classes = usePipelineActionsStyles();
   const { status } = props;
 
-  if (!status || !isOwner) return null;
+  const isRunning = status?.toLocaleLowerCase() === GitlabPipelinesStatus.running;
+  const allowed = isRunning ? canCancel : canTrigger;
+  // An open dialog stays: a permission check that fails for a moment would
+  // discard the variables typed in it.
+  if (!status || !(allowed || showModal)) return null;
 
   const handleShowModal = () => setShowModal(!showModal);
 

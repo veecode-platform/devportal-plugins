@@ -9,7 +9,8 @@ const ctx = (over: Partial<any> = {}) => ({
   ]),
   playJob: jest.fn(async () => ({ id: 6, status: 'pending', manual: false })),
   retryJob: jest.fn(), cancelJob: jest.fn(),
-  isOwner: true,
+  canPlay: true,
+  canCancel: true,
   ...over,
 });
 
@@ -36,13 +37,31 @@ describe('PipelineJobs', () => {
     await waitFor(() => expect(c.playJob).toHaveBeenCalledWith(6, []));
   });
 
-  it('lists the jobs to a non-owner but offers no action button', async () => {
-    const c = ctx({ isOwner: false });
+  it('lists the jobs but offers no action button to someone who can neither play nor cancel', async () => {
+    const c = ctx({ canPlay: false, canCancel: false });
     render(<GitlabPipelinesContext.Provider value={c as any}><PipelineJobs pipelineId={1} /></GitlabPipelinesContext.Provider>);
     await screen.findAllByText('destroy');
     // Header row plus the two jobs: the list is there.
     expect(screen.getAllByRole('row')).toHaveLength(3);
     expect(screen.queryByRole('button', { name: /play|retry|cancel/i })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ canPlay: true, canCancel: false }, ['play', 'retry']],
+    [{ canPlay: false, canCancel: true }, ['cancel']],
+  ])('offers with %j only the buttons %j', async (can, names) => {
+    const job = { stage: 'test', manual: false, allowFailure: false, webUrl: 'u', startedAt: null, finishedAt: null };
+    const c = ctx({
+      ...can,
+      listJobs: jest.fn(async () => [
+        { ...job, id: 1, name: 'approve', status: 'manual', manual: true },
+        { ...job, id: 2, name: 'unit', status: 'failed' },
+        { ...job, id: 3, name: 'e2e', status: 'running' },
+      ]),
+    });
+    render(<GitlabPipelinesContext.Provider value={c as any}><PipelineJobs pipelineId={1} /></GitlabPipelinesContext.Provider>);
+    await screen.findByText('approve');
+    expect(screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(names);
   });
 
   it('renders a job with an unsafe URL without an anchor', async () => {

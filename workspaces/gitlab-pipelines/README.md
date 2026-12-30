@@ -5,9 +5,10 @@ packages, plus a hosting app for development and testing.
 
 The plugin displays a catalog entity's GitLab pipelines and jobs, and exposes
 the supported pipeline and job actions: trigger, play manual jobs, retry, and
-cancel. The action buttons are shown only to the entity's owner. The backend
-resolves the GitLab host and project from the catalog entity instead of
-accepting an arbitrary project from the browser.
+cancel. An action button is shown only to the entity's owner, and only when they
+hold the permission of that action. The backend resolves the GitLab host and
+project from the catalog entity instead of accepting an arbitrary project from
+the browser.
 
 ## Security and authorization
 

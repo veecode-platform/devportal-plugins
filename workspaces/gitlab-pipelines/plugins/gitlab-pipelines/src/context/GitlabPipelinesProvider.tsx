@@ -1,7 +1,11 @@
 import React from 'react';
 import { errorApiRef, useApi } from '@backstage/core-plugin-api';
 import { useEntity, useEntityOwnership } from '@backstage/plugin-catalog-react';
+import { usePermission } from '@backstage/plugin-permission-react';
 import {
+  gitlabPipelineCancelPermission,
+  gitlabPipelinePlayPermission,
+  gitlabPipelineTriggerPermission,
   PipelineVariable,
   TeardownOperationDto,
 } from '@veecode-platform/gitlab-pipelines-common';
@@ -47,6 +51,18 @@ export const GitlabPipelinesProvider: React.FC<
   const isOwner = isOwnedEntity(entity);
   const { projectName, entityRef, jobsAnnotations } =
     useEntityAnnotations(entity);
+  const { allowed: triggerAllowed } = usePermission({
+    permission: gitlabPipelineTriggerPermission,
+    resourceRef: entityRef,
+  });
+  const { allowed: playAllowed } = usePermission({
+    permission: gitlabPipelinePlayPermission,
+    resourceRef: entityRef,
+  });
+  const { allowed: cancelAllowed } = usePermission({
+    permission: gitlabPipelineCancelPermission,
+    resourceRef: entityRef,
+  });
   const api = useApi(gitlabPipelinesApiRef);
   const errorApi = useApi(errorApiRef);
 
@@ -203,7 +219,9 @@ export const GitlabPipelinesProvider: React.FC<
         projectName,
         entityRef,
         entity,
-        isOwner,
+        canTrigger: isOwner && triggerAllowed,
+        canPlay: isOwner && playAllowed,
+        canCancel: isOwner && cancelAllowed,
         setBranchState,
         listAllPipelines,
         pipelineListState,

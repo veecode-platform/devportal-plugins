@@ -8,7 +8,8 @@ const ctx = (over: Partial<any> = {}) => ({
   cancelPipeline: jest.fn(),
   jobsByAnnotation: [],
   dispatchJobsByAnnotation: jest.fn(),
-  isOwner: true,
+  canTrigger: true,
+  canCancel: true,
   ...over,
 });
 
@@ -21,7 +22,7 @@ const job = {
 };
 
 describe('JobItem', () => {
-  it('renders the action control for the owner', () => {
+  it('renders the action button for someone who can trigger a pipeline', () => {
     render(
       <GitlabPipelinesContext.Provider value={ctx() as any}>
         <JobItem {...job} />
@@ -30,9 +31,11 @@ describe('JobItem', () => {
     expect(screen.getByRole('button')).toBeInTheDocument();
   });
 
-  it('lists the job but renders no action control for a non-owner', () => {
+  it('lists the job but renders no action button for someone who cannot', () => {
     render(
-      <GitlabPipelinesContext.Provider value={ctx({ isOwner: false }) as any}>
+      <GitlabPipelinesContext.Provider
+        value={ctx({ canTrigger: false }) as any}
+      >
         <JobItem {...job} />
       </GitlabPipelinesContext.Provider>,
     );

@@ -13,6 +13,13 @@ export const useJobActionsStyles = makeStyles(theme => (({
       color: '#F5F5F5',
       cursor: 'pointer'
     },
+    clickable: {
+      cursor: 'pointer',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: '.7rem'
+    },
     inProgress: {
       animation: '$spin 2s linear infinite'
     },

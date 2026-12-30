@@ -1,7 +1,7 @@
 import React from 'react';
 import PlayArrowIcon from '@material-ui/icons/PlayArrow';
 import RefreshIcon from '@material-ui/icons/Refresh';
-import { Tooltip } from '@material-ui/core';
+import { Box, Tooltip } from '@material-ui/core';
 import { GitlabPipelinesStatus } from '../../../utils/enums/GitlabPipelinesStatus';
 import { useGitlabPipelinesContext } from '../../../context';
 import { JobActionsProps } from './types';
@@ -33,9 +33,10 @@ export const JobActions: React.FC<JobActionsProps> = props => {
     cancelPipeline,
     jobsByAnnotation,
     dispatchJobsByAnnotation,
-    isOwner,
+    canTrigger,
+    canCancel,
   } = useGitlabPipelinesContext();
-  const { inProgress } = useJobActionsStyles();
+  const { clickable, inProgress } = useJobActionsStyles();
   const { id, variable, status } = props;
   const { pipelineId, starting } =
     jobsByAnnotation?.find(job => job.id === id) ?? {};
@@ -70,7 +71,8 @@ export const JobActions: React.FC<JobActionsProps> = props => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, pipelineId]);
 
-  if (!status || !isOwner) return null;
+  const isRunning = pipelineId !== undefined && !isAtRest(status);
+  if (!status || !(isRunning ? canCancel : canTrigger)) return null;
 
   const handleStartJob = async () => {
     dispatchJobsByAnnotation(updateJobAnnotation(id, { starting: true }));
@@ -97,16 +99,22 @@ export const JobActions: React.FC<JobActionsProps> = props => {
     }
   };
 
-  if (pipelineId !== undefined && !isAtRest(status)) {
-    return (
+  const button = (icon: JSX.Element) => (
+    <Box role="button" aria-disabled={!variable} className={clickable}>
+      {icon}
+    </Box>
+  );
+
+  if (isRunning) {
+    return button(
       <Tooltip title="Stop" placement="top">
         <RefreshIcon onClick={handleStopJob} className={inProgress} />
-      </Tooltip>
+      </Tooltip>,
     );
   }
 
   if (!variable || starting) {
-    return (
+    return button(
       <Tooltip
         title={
           variable ? 'Starting' : 'The gitlab.com/jobs entry has no variable'
@@ -114,13 +122,13 @@ export const JobActions: React.FC<JobActionsProps> = props => {
         placement="top"
       >
         <PlayArrowIcon color="disabled" style={{ cursor: 'not-allowed' }} />
-      </Tooltip>
+      </Tooltip>,
     );
   }
 
-  return (
+  return button(
     <Tooltip title="Run" placement="top">
       <PlayArrowIcon onClick={handleStartJob} />
-    </Tooltip>
+    </Tooltip>,
   );
 };

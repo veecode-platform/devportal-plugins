@@ -9,6 +9,8 @@ import {
 import { EntityProvider } from '@backstage/plugin-catalog-react';
 import { errorApiRef, identityApiRef } from '@backstage/core-plugin-api';
 import { translationApiRef } from '@backstage/core-plugin-api/alpha';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
+import { permissionApiRef } from '@backstage/plugin-permission-react';
 import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import {
   PipelineDto,
@@ -80,10 +82,23 @@ function buildApi() {
 
 const errorApi = { post: jest.fn(), error$: jest.fn() };
 
-function renderCardOnly(api: ReturnType<typeof buildApi>) {
+function renderCardOnly(
+  api: ReturnType<typeof buildApi>,
+  {
+    shownEntity = entity,
+    denied = [] as string[],
+    owner = 'group:default/team-a',
+  } = {},
+) {
   const identityApi = mockApis.identity({
     userEntityRef: 'user:default/signed-in',
-    ownershipEntityRefs: ['group:default/team-a'],
+    ownershipEntityRefs: [owner],
+  });
+  const permissionApi = mockApis.permission({
+    authorize: ({ permission }) =>
+      denied.includes(permission.name)
+        ? AuthorizeResult.DENY
+        : AuthorizeResult.ALLOW,
   });
   const pageOf = (shown: typeof entity | typeof otherEntity) => (
     <TestApiProvider
@@ -91,6 +106,7 @@ function renderCardOnly(api: ReturnType<typeof buildApi>) {
         [identityApiRef, identityApi],
         [gitlabPipelinesApiRef, api],
         [errorApiRef, errorApi],
+        [permissionApiRef, permissionApi],
         [translationApiRef, mockApis.translation()],
       ]}
     >
@@ -99,7 +115,7 @@ function renderCardOnly(api: ReturnType<typeof buildApi>) {
       </EntityProvider>
     </TestApiProvider>
   );
-  const card = render(pageOf(entity));
+  const card = render(pageOf(shownEntity));
   // The entity page of the catalog changes the entity and keeps the card.
   const moveToOtherEntity = () => card.rerender(pageOf(otherEntity));
   return { ...card, moveToOtherEntity };
@@ -392,5 +408,62 @@ describe('GitlabJobs', () => {
       'main',
       [{ key: 'PUBLISH', value: 'true' }],
     );
+  });
+
+  describe('and the permissions of the owner', () => {
+    // usePermission keeps an answer per permission and entity, also from one
+    // test to the next, so each case has an entity of its own.
+    const entityNamed = (name: string) => ({
+      ...entity,
+      metadata: { ...entity.metadata, name },
+    });
+
+    it.each([
+      ['an owner without the trigger permission', ['gitlab.pipeline.trigger']],
+      [
+        'an owner without the trigger and the cancel permissions',
+        ['gitlab.pipeline.trigger', 'gitlab.pipeline.cancel'],
+      ],
+    ])('offers no button to %s', async (_, denied) => {
+      renderCardOnly(buildApi(), {
+        shownEntity: entityNamed(`no-trigger-${denied.length}`),
+        denied,
+      });
+      await screen.findByText('Deploy');
+      await wait(0);
+      for (const name of ['Deploy', 'Rollback', 'NoVar']) {
+        expect(within(entry(name)).queryByRole('button')).toBeNull();
+      }
+    });
+
+    it('offers no button to a non-owner who holds the permissions', async () => {
+      renderCardOnly(buildApi(), {
+        shownEntity: entityNamed('not-owned'),
+        owner: 'group:default/team-b',
+      });
+      await screen.findByText('Deploy');
+      await wait(0);
+      expect(within(entry('Deploy')).queryByRole('button')).toBeNull();
+    });
+
+    it('offers no Stop without the cancel permission, and follows the pipeline to its end', async () => {
+      const api = buildApi();
+      renderCardOnly(api, {
+        shownEntity: entityNamed('no-cancel'),
+        denied: ['gitlab.pipeline.cancel'],
+      });
+      await screen.findByText('Deploy');
+      await screen.findAllByTitle('Run');
+      await click(button('Deploy', 'Run'));
+      expect(shownIcon('Deploy')).toBe(iconOf('running'));
+      expect(within(entry('Deploy')).queryByRole('button')).toBeNull();
+
+      api.getPipeline.mockImplementation(async (_ref, id) =>
+        pipeline(id, 'success'),
+      );
+      await wait(10_000);
+      expect(shownIcon('Deploy')).toBe(iconOf('success'));
+      expect(button('Deploy', 'Run')).toBeInTheDocument();
+    });
   });
 });
