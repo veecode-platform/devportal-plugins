@@ -1,5 +1,18 @@
 # @veecode-platform/backstage-plugin-kong-service-manager-backend
 
+## 1.6.1
+
+### Patch Changes
+
+- Preview and promote refuse an experimental plugin whose live config has a value that the generated chart does not carry,
+  and name the fields. For `rate-limiting` the chart carries `minute` and sets `policy: local`. Fields that are null or have
+  the default of Kong's plugin schema do not count.
+- A promotion takes over an open merge request only when the merge request names its route. A promotion or a removal
+  refused because another route has the merge request open ends as `discarded`, and can be started again later. Discarding a
+  promotion closes only a merge request that names its route.
+- The README says that `kong.plugins.read` returns the configuration of the attached plugins, credentials included when
+  Kong stores them in plain text.
+
 ## 1.6.0
 
 ### Minor Changes

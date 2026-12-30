@@ -121,6 +121,7 @@ describe('reconcilePromotions', () => {
           projectId: repo.projectId,
           iid: repo.iid,
           webUrl: 'https://gitlab.example.com/group/box/-/merge_requests/7',
+          description: 'Promotes the experimental `rate-limiting` plugin on route `route-1`',
         }),
       };
       const kong: any = {};
@@ -136,6 +137,23 @@ describe('reconcilePromotions', () => {
       ]);
       const [, , extra] = store.transitionCalls[0];
       expect(JSON.parse(extra.detail)).toEqual({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId, iid: repo.iid });
+    });
+
+    it('leaves the draft alone when the open merge request belongs to another route', async () => {
+      const draft = row({ detail: JSON.stringify({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId }) });
+      const store = fakeStore([draft]);
+      const gitlab: any = {
+        getProject: jest.fn().mockResolvedValue({ archived: false, defaultBranch: 'main' }),
+        findOpenMergeRequest: jest.fn().mockResolvedValue({
+          projectId: repo.projectId,
+          iid: repo.iid,
+          webUrl: 'mr-url',
+          description: 'Promotes the experimental `rate-limiting` plugin on route `route-2`',
+        }),
+      };
+      await reconcilePromotions({ logger, gitlab, kong: {} as any, store, config });
+      expect(gitlab.findOpenMergeRequest).toHaveBeenCalled();
+      expect(store.transitionCalls).toEqual([]);
     });
 
     it('leaves a genuinely still-drafting record untouched when no MR exists yet', async () => {
@@ -676,7 +694,12 @@ describe('reconcilePromotions', () => {
       const gitlab: any = {
         getProject: jest.fn().mockResolvedValue({ archived: false, defaultBranch: 'main' }),
         fileExistsOnRef: jest.fn().mockResolvedValue(true),
-        findOpenMergeRequest: jest.fn().mockResolvedValue({ projectId: repo.projectId, iid: repo.iid, webUrl: 'mr-url' }),
+        findOpenMergeRequest: jest.fn().mockResolvedValue({
+          projectId: repo.projectId,
+          iid: repo.iid,
+          webUrl: 'mr-url',
+          description: 'Promotes the experimental `rate-limiting` plugin on route `route-1`',
+        }),
         closeMergeRequest: jest.fn().mockResolvedValue(undefined),
         deleteBranch: jest.fn().mockResolvedValue(undefined),
       };

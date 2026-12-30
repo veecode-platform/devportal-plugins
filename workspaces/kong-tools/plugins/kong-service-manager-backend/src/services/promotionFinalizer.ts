@@ -9,7 +9,12 @@ import {
 import { PromotionRecordRow, PromotionStore } from './promotionStore';
 import { MrDetail, decodeMrDetail, encodeMrDetail } from './mrDetail';
 import { getAdapter } from './adapters';
-import { EXPERIMENTAL_TAG_PREFIX, KIC_OWNERSHIP_TAG, promotionBranch } from './promotionTags';
+import {
+  EXPERIMENTAL_TAG_PREFIX,
+  KIC_OWNERSHIP_TAG,
+  mergeRequestBelongsToRoute,
+  promotionBranch,
+} from './promotionTags';
 
 export interface PromotionFinalizerConfig {
   /** Minutes a record may sit in `applying` before the finalizer gives up and marks it `failed` (ADR-020: nothing is restored). */
@@ -341,6 +346,7 @@ async function handleDraft(deps: {
   const branch = `kong-promote/${record.plugin_type}`;
   const mr = await gitlab.findOpenMergeRequest(detail, branch);
   if (!mr) return; // genuinely still in-flight, or no MR was ever opened
+  if (!mergeRequestBelongsToRoute(mr, record.route_id)) return; // another route's promotion
 
   await store.transition(record.id, 'mr-open', {
     mrRef: mr.webUrl,

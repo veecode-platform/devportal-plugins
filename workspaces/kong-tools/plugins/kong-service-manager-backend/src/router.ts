@@ -34,6 +34,7 @@ import {
 import { KongApiError, KongServiceManagerService } from './services/KongServiceManagerService';
 import { adapterRegistry, getAdapter } from './services/adapters';
 import type { FileEdit, KongPluginAdapter, NormalizedConfig } from './services/adapters/types';
+import { uncarriedFields } from './services/adapters/uncarriedFields';
 import { renderCheck, type EquivalenceResult } from './services/renderCheck';
 import type { HelmCapabilityGate } from './services/helmCapability';
 import { GitlabClient, type ResolvedRepo } from './services/GitlabClient';
@@ -41,7 +42,12 @@ import type { PromotionRecordRow, PromotionStore } from './services/promotionSto
 import { ActivePromotionExistsError } from './services/promotionStore';
 import { encodeMrDetail, decodeMrDetail } from './services/mrDetail';
 import { CATALOG_INFO_PATH } from './services/promotionFinalizer';
-import { EXPERIMENTAL_TAG_PREFIX, KIC_OWNERSHIP_TAG, promotionBranch } from './services/promotionTags';
+import {
+  EXPERIMENTAL_TAG_PREFIX,
+  KIC_OWNERSHIP_TAG,
+  mergeRequestBelongsToRoute,
+  promotionBranch,
+} from './services/promotionTags';
 
 /**
  * States whose `detail` column carries a human-readable failure message
@@ -64,15 +70,6 @@ interface PromotionDto {
   updatedAt: string;
   /** Human-readable failure detail — only ever populated in a failure state (see `promotionFinalizer`). In every other state the column carries MR-coordinates JSON, which is internal bookkeeping and never reaches the client. */
   detail?: string;
-}
-
-/**
- * The promote MR description names the route it was generated for (see the
- * `openMergeRequest` call); an open MR on the shared per-type branch is ours
- * only when it names this route (ADR-022).
- */
-export function mergeRequestBelongsToRoute(mr: { description?: string }, routeId: string): boolean {
-  return (mr.description ?? '').includes(`\`${routeId}\``);
 }
 
 function toPromotionDto(row: PromotionRecordRow): PromotionDto {
@@ -109,6 +106,31 @@ async function readCatalogInfoAtRoot(
     );
     return false;
   }
+}
+
+/** Closes the merge request of a discarded promotion, unless it is gone or belongs to another route. */
+async function closeRouteMergeRequest(
+  gitlabClient: GitlabClient,
+  repo: Parameters<GitlabClient['closeMergeRequest']>[0],
+  iid: number,
+  routeId: string,
+  logger?: LoggerService,
+): Promise<void> {
+  let mr: Awaited<ReturnType<GitlabClient['getMergeRequest']>>;
+  try {
+    mr = await gitlabClient.getMergeRequest(repo, iid);
+  } catch (error) {
+    if ((error as { status?: number }).status === 404) return;
+    throw error;
+  }
+  if (!mergeRequestBelongsToRoute(mr, routeId)) {
+    logger?.warn(
+      `The promotion of route ${routeId} was discarded, and merge request !${iid} of ${repo.projectSlug} ` +
+        `was left as it is: its description does not name this route.`,
+    );
+    return;
+  }
+  await gitlabClient.closeMergeRequest(repo, iid);
 }
 
 export async function createRouter({
@@ -357,6 +379,28 @@ export async function createRouter({
           `Change the rest directly in the service's chart.`,
       );
     }
+  }
+
+  /**
+   * The equivalence check compares only the fields the adapter carries, so an
+   * experiment with a value in any other field is refused here, before a
+   * record, a branch or a merge request exists.
+   */
+  async function assertCarriedByChart(
+    instance: string,
+    adapter: KongPluginAdapter,
+    liveConfig: Record<string, unknown>,
+  ): Promise<void> {
+    const schema = await kongService.getPluginFields(instance, adapter.pluginType);
+    const lost = uncarriedFields(adapter, liveConfig, schema);
+    if (lost.length === 0) return;
+    const quote = (names: string[]) => names.map(name => `'${name}'`).join(', ');
+    const fixed = Object.entries(adapter.fixedConfig ?? {}).map(([name, value]) => ` and sets '${name}' to '${value}'`);
+    throw new InputError(
+      `The chart generated for '${adapter.pluginType}' would lose these fields of the live config: ${quote(lost)}. ` +
+        `It carries ${quote(Object.keys(adapter.fromRendered({ config: liveConfig })))}${fixed.join('')}. ` +
+        `Write this plugin directly in the service's chart, or clear these fields before you promote it.`,
+    );
   }
 
   /**
@@ -955,6 +999,7 @@ export async function createRouter({
 
       const { plugin, adapter, ownership } = await resolvePromotableRoutePlugin(instance, routeId, pluginId);
       const mode = resolvePromotionMode(ownership, editedConfigInput, plugin.name, routeId, plugin.tags ?? []);
+      if (mode === 'experiment') await assertCarriedByChart(instance, adapter, plugin.config);
 
       const activeBeforeStart = await promotionStore.getActiveByRoute(instance, routeId, adapter.pluginType);
 
@@ -1108,9 +1153,11 @@ export async function createRouter({
           // The branch is per plugin type per repo, so a second route of the
           // same repo promoting the same type would land its commit on the
           // other route's open MR. Refuse instead (ADR-022 ownership guard).
-          throw new ConflictError(
-            `Another promotion of '${adapter.pluginType}' is open in this repository (${mr.webUrl}); merge or close it first`,
-          );
+          // This route has nothing in GitLab, so its record ends here and it
+          // can be promoted once the other merge request is merged or closed.
+          const message = `Another promotion of '${adapter.pluginType}' is open in this repository (${mr.webUrl}); merge or close it first`;
+          await promotionStore.transition(promotion.id, 'discarded', { detail: message });
+          throw new ConflictError(message);
         }
         if (!mr) {
           await gitlabClient.deleteBranch(repo, branch);
@@ -1215,6 +1262,7 @@ export async function createRouter({
         // config is unsupported instead of a diff that silently omits it.
         assertEditableInCode(adapter, editedConfigInput, plugin.config);
       }
+      if (mode === 'experiment') await assertCarriedByChart(instance, adapter, plugin.config);
       const previewConfig =
         editedConfigInput !== undefined
           ? adapter.fromRendered({ config: editedConfigInput })
@@ -1288,7 +1336,7 @@ export async function createRouter({
         // writes `iid` alongside it — this narrows the now-optional field
         // (P4 draft probe) back for the one caller that requires it.
         if (gitlabClient && mrDetail?.iid !== undefined) {
-          await gitlabClient.closeMergeRequest(mrDetail, mrDetail.iid);
+          await closeRouteMergeRequest(gitlabClient, mrDetail, mrDetail.iid, routeId, logger);
         }
 
         const currentTags = plugin?.tags ?? [];
@@ -1466,9 +1514,11 @@ export async function createRouter({
         const branch = promotionBranch(adapter.pluginType);
         let mr = await gitlabClient.findOpenMergeRequest(repo, branch);
         if (mr && !mergeRequestBelongsToRoute(mr, routeId)) {
-          throw new ConflictError(
-            `Another promotion of '${adapter.pluginType}' is open in this repository (${mr.webUrl}); merge or close it first`,
-          );
+          // This route has nothing in GitLab, so its record ends here and it
+          // can be promoted once the other merge request is merged or closed.
+          const message = `Another promotion of '${adapter.pluginType}' is open in this repository (${mr.webUrl}); merge or close it first`;
+          await promotionStore.transition(promotion.id, 'discarded', { detail: message });
+          throw new ConflictError(message);
         }
         if (!mr) {
           await gitlabClient.deleteBranch(repo, branch);

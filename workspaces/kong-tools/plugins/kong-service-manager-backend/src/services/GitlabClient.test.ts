@@ -392,17 +392,20 @@ describe('GitlabClient', () => {
   describe('getMergeRequest', () => {
     const repo = { host: 'gitlab.example.com', projectSlug: 'group/box' };
 
-    it('returns state and merged_at', async () => {
+    it('returns state, merged_at and description', async () => {
       server.use(
         rest.get(
           'https://gitlab.example.com/api/v4/projects/group%2Fbox/merge_requests/7',
-          (_req, res, ctx) => res(ctx.json({ state: 'merged', merged_at: '2026-09-01T00:00:00Z' })),
+          (_req, res, ctx) => res(
+              ctx.json({ state: 'merged', merged_at: '2026-09-01T00:00:00Z', description: 'On route `route-1`' }),
+            ),
         ),
       );
       const client = GitlabClient.fromConfig(config, catalogServiceMock({ entities: [] }));
       await expect(client.getMergeRequest(repo, 7)).resolves.toEqual({
         state: 'merged',
         mergedAt: '2026-09-01T00:00:00Z',
+        description: 'On route `route-1`',
       });
     });
   });

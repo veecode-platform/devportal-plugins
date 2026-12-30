@@ -21,3 +21,12 @@ export const KIC_OWNERSHIP_TAG = 'managed-by-ingress-controller';
 export function promotionBranch(pluginType: string): string {
   return `kong-promote/${pluginType}`;
 }
+
+/**
+ * The description of a promotion merge request names the route it was
+ * generated for. The branch is shared by every route of the repository, so an
+ * open merge request on it is a route's own only when it names that route (ADR-022).
+ */
+export function mergeRequestBelongsToRoute(mr: { description?: string }, routeId: string): boolean {
+  return (mr.description ?? '').includes(`\`${routeId}\``);
+}
