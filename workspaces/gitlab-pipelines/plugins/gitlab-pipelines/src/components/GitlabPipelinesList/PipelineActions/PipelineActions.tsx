@@ -6,17 +6,16 @@ import AccessTimeIcon from '@material-ui/icons/AccessTime';
 import { Box, Button, Tooltip } from '@material-ui/core';
 import { ModalComponent } from '../../ModalComponent/ModalComponent';
 import { GitlabPipelinesStatus } from '../../../utils/enums/GitlabPipelinesStatus';
-import { Pipeline, VariablesParams } from '../../../utils/types';
+import { VariablesParams } from '../../../utils/types';
 import { useGitlabPipelinesContext } from '../../../context';
 import { usePipelineActionsStyles } from './styles';
 import { PipelineActionsProps } from './types';
-import { addPipelines } from '../../../context/state';
 
 
 export const PipelineActions : React.FC<PipelineActionsProps> = (props) => {
 
   const [showModal, setShowModal] = React.useState<boolean>(false);
-  const { runNewPipeline, cancelPipeline , listAllPipelines, dispatchPipelines, canTrigger, canCancel } = useGitlabPipelinesContext();
+  const { runNewPipeline, cancelPipeline , listAllPipelines, canTrigger, canCancel } = useGitlabPipelinesContext();
   const classes = usePipelineActionsStyles();
   const { status } = props;
 
@@ -28,19 +27,14 @@ export const PipelineActions : React.FC<PipelineActionsProps> = (props) => {
 
   const handleShowModal = () => setShowModal(!showModal);
 
-  const updateData = async () => {
-    const data = await listAllPipelines();
-    dispatchPipelines(addPipelines(data as Pipeline[]));
-  }
-
   const handleStartPipeline = async (variables: VariablesParams[]) => {
     await runNewPipeline(variables);
-    await updateData();
+    await listAllPipelines();
   }
 
   const handleStopPipeline = async () => {
     await cancelPipeline();
-    await updateData();
+    await listAllPipelines();
   }
 
   const handleClickActions = (statusValue: string) => {

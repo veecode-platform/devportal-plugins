@@ -1,6 +1,6 @@
 import { Pipeline } from "../../../utils/types";
 
-export const addPipelines = (pipelines:Pipeline[]) => ({
+export const addPipelines = (pipelines:Pipeline[] | null) => ({
     type: 'ADD_PIPELINES',
     payload: pipelines
 } as const);

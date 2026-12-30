@@ -25,11 +25,13 @@ export type GitlabPipelinesContextType = {
   canCancel: boolean;
   setBranchState: (branch: string) => void;
   listAllPipelines: () => Promise<Pipeline[] | null>;
+  /** The pipelines of the selected branch. Null until its list is read. */
   pipelineListState: Pipeline[] | null;
   /** Why the last read of the list failed. Null when it did not. */
   pipelineListError: Error | null;
   dispatchPipelines: React.Dispatch<PipelinesActionType>;
   latestPipeline: () => Promise<Pipeline | null>;
+  /** The latest pipeline of the selected branch. Null when none is known. */
   latestPipelineState: Pipeline | null;
   dispachLatestPipeline: React.Dispatch<LatestPipelinesActionType>;
   /** The created pipeline, or null when GitLab did not create it. */

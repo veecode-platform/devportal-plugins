@@ -6,7 +6,6 @@ const ctx = (over: Partial<any> = {}) => ({
   runNewPipeline: jest.fn(),
   cancelPipeline: jest.fn(),
   listAllPipelines: jest.fn(async () => null),
-  dispatchPipelines: jest.fn(),
   canTrigger: true,
   canCancel: true,
   ...over,

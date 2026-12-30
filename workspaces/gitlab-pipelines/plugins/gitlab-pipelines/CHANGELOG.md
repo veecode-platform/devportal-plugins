@@ -1,5 +1,15 @@
 # @veecode-platform/backstage-plugin-gitlab-pipelines
 
+## 1.3.1
+
+### Patch Changes
+
+- The pipelines table and Cancel Pipeline follow the selected branch:
+
+  - The table empties when the branch changes, and shows the pipelines of the new branch when GitLab answers. An answer about a branch that is no longer selected is ignored.
+  - Cancel Pipeline cancels the latest pipeline of the selected branch. It does not appear while that pipeline is unknown.
+  - A branch without pipelines shows "No pipelines found" and offers Run Pipeline. A branch that cannot be read shows the error. The branch selector stays in both cases.
+
 ## 1.3.0
 
 ### Minor Changes

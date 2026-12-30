@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { EntityProvider } from '@backstage/plugin-catalog-react';
 import { errorApiRef, identityApiRef } from '@backstage/core-plugin-api';
 import { translationApiRef } from '@backstage/core-plugin-api/alpha';
@@ -91,9 +91,14 @@ function renderListAs(
   return { ...list, moveToOtherEntity };
 }
 
+// The table starts again when the default branch is selected. The selector shows
+// the branch from then on.
+const defaultBranchSelected = () => screen.findByText('main');
+
 describe('GitlabPipelinesList actions', () => {
   it('offers the pipeline action to the owner of the entity', async () => {
     renderListAs(['user:default/signed-in', 'group:default/team-a']);
+    await defaultBranchSelected();
     expect(await screen.findByText('Run Pipeline')).toBeInTheDocument();
   });
 
@@ -145,7 +150,7 @@ describe('GitlabPipelinesList actions and permissions', () => {
         denied,
       },
     );
-    await screen.findByText('All Pipelines');
+    await defaultBranchSelected();
     fireEvent.click(await screen.findByTitle('Show pipeline jobs'));
     await screen.findByText('approve');
     // Lets the answers of the permission API arrive.
@@ -284,9 +289,149 @@ describe('GitlabPipelinesList texts', () => {
         { ...pipeline, id: entityRef === 'resource:default/box' ? 101 : 202 },
       ],
     });
+    await defaultBranchSelected();
     expect(await screen.findByText('101')).toBeInTheDocument();
     moveToOtherEntity();
+    await screen.findByText('All Pipelines');
+    await defaultBranchSelected();
     expect(await screen.findByText('202')).toBeInTheDocument();
     expect(screen.queryByText('101')).not.toBeInTheDocument();
+  });
+});
+
+describe('GitlabPipelinesList branches', () => {
+  const owner = ['group:default/team-a'];
+  const listBranches = async () => [
+    { name: 'main', default: true, protected: true },
+    { name: 'feature-x', default: false, protected: false },
+  ];
+  const onMain: PipelineDto = { ...pipeline, id: 101, status: 'running' };
+  const onFeature: PipelineDto = {
+    ...pipeline,
+    id: 202,
+    ref: 'feature-x',
+    status: 'running',
+  };
+
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>(done => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+
+  const selectBranch = async (name: string) => {
+    fireEvent.mouseDown(
+      within(screen.getByTestId('select')).getByRole('button'),
+    );
+    fireEvent.click(await screen.findByRole('option', { name }));
+  };
+
+  // Draws the table of main, with the answers that a test gives for feature-x.
+  const renderMain = async (
+    listFeature: () => Promise<PipelineDto[]>,
+    api = {},
+  ) => {
+    const listPipelines = jest.fn(async (_entityRef: string, ref?: string) =>
+      ref === 'feature-x' ? listFeature() : [onMain],
+    );
+    const cancelPipeline = async () => ({ ...onMain, status: 'canceled' });
+    renderListAs(owner, {
+      listBranches,
+      listPipelines,
+      cancelPipeline,
+      ...api,
+    });
+    await defaultBranchSelected();
+    expect(await screen.findByText('101')).toBeInTheDocument();
+    expect(await screen.findByText('Cancel Pipeline')).toBeInTheDocument();
+    return { listPipelines };
+  };
+
+  beforeEach(() => errorApi.post.mockClear());
+
+  it('empties the table and offers no cancel for a branch without pipelines', async () => {
+    await renderMain(async () => []);
+    await selectBranch('feature-x');
+    expect(await screen.findByText('No pipelines found')).toBeInTheDocument();
+    expect(screen.queryByText('101')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cancel Pipeline')).not.toBeInTheDocument();
+    expect(screen.getByText('Run Pipeline')).toBeInTheDocument();
+    expect(screen.getByText('feature-x')).toBeInTheDocument();
+  });
+
+  it('empties the table and shows the error of a branch that cannot be read', async () => {
+    await renderMain(async () => {
+      throw new Error('GitLab request failed with status 500');
+    });
+    await selectBranch('feature-x');
+    expect(
+      await screen.findByText('Error: GitLab request failed with status 500'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('101')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cancel Pipeline')).not.toBeInTheDocument();
+
+    await selectBranch('main');
+    expect(await screen.findByText('101')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Error: GitLab request failed with status 500'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('empties the table while the pipelines of the new branch are read', async () => {
+    const answer = deferred<PipelineDto[]>();
+    await renderMain(() => answer.promise);
+    await selectBranch('feature-x');
+    expect(screen.queryByText('101')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cancel Pipeline')).not.toBeInTheDocument();
+    expect(screen.queryByText('No pipelines found')).not.toBeInTheDocument();
+
+    await act(async () => answer.resolve([onFeature]));
+    expect(await screen.findByText('202')).toBeInTheDocument();
+  });
+
+  it('ignores an answer about a branch that is no longer selected', async () => {
+    const answer = deferred<PipelineDto[]>();
+    await renderMain(() => answer.promise);
+    await selectBranch('feature-x');
+    await selectBranch('main');
+    expect(await screen.findByText('101')).toBeInTheDocument();
+
+    await act(async () => answer.resolve([onFeature]));
+    expect(screen.getByText('101')).toBeInTheDocument();
+    expect(screen.queryByText('202')).not.toBeInTheDocument();
+  });
+
+  it('cancels the pipeline of the selected branch, also after a late answer about the previous one', async () => {
+    const canceled = deferred<PipelineDto>();
+    const cancelPipeline = jest.fn((_entityRef: string, id: number) =>
+      id === onMain.id
+        ? canceled.promise
+        : Promise.resolve<PipelineDto>({ ...onFeature, status: 'canceled' }),
+    );
+    await renderMain(async () => [onFeature], { cancelPipeline });
+    fireEvent.click(screen.getByText('Cancel Pipeline'));
+    await selectBranch('feature-x');
+    expect(await screen.findByText('202')).toBeInTheDocument();
+
+    await act(async () => canceled.resolve({ ...onMain, status: 'canceled' }));
+    expect(screen.queryByText('101')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Cancel Pipeline'));
+    await act(async () => {});
+    expect(cancelPipeline.mock.calls.map(([, id]) => id)).toEqual([101, 202]);
+  });
+
+  it('keeps the rows while the same branch is read again', async () => {
+    const { listPipelines } = await renderMain(async () => []);
+    const again = deferred<PipelineDto[]>();
+    listPipelines.mockImplementation(() => again.promise);
+    fireEvent.click(screen.getByText('Cancel Pipeline'));
+    await act(async () => {});
+    expect(screen.getByText('101')).toBeInTheDocument();
+
+    await act(async () => again.resolve([{ ...onMain, status: 'canceled' }]));
+    expect(screen.getByText('101')).toBeInTheDocument();
+    expect(await screen.findByText('Run Pipeline')).toBeInTheDocument();
   });
 });
