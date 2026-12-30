@@ -75,7 +75,9 @@ export const SoftwareTemplatesSection = ({
       .map(m => ({
         Component: MenuItemLink as ComponentType,
         label: m.metadata.title ?? m.metadata.name,
-        link: `/create/templates/default/${m.metadata.name}`,
+        link: `/create/templates/${m.metadata.namespace ?? 'default'}/${
+          m.metadata.name
+        }`,
       }));
   }, [entities]);
 
