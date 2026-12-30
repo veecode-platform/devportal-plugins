@@ -1,6 +1,6 @@
 # Change Log
 
-## 1.2.0
+## 1.3.0
 
 ### Minor Changes
 
@@ -22,7 +22,7 @@
 
 - df35bc7: The package has a configuration schema that declares `ldapAuthenticationOptions.adminPassword` as a secret. Backstage hides its value in the logs and in `backstage-cli config:print`. No other key is declared, so a configuration that works today stays valid.
 - 6de0e45: - A restored session always belongs to the user of its cookie, including the kind and the namespace of the catalog entity.
-  - Signing out ends a session at once, even one that started in the same second. A new sign-in in that same second ends at the next page reload. The browser cookie is cleared even when the end of the session cannot be recorded.
+  - Signing out ends a session at once, even one that started in the same second. A new sign-in in that same second ends at the next page reload. The browser cookie is cleared even when the end of the session cannot be recorded. In that case the request fails and names the cause.
   - Without `adminDn` and `adminPassword`, the portal answers with an error when the user is no longer in the LDAP directory or the search fails, and the login form opens.
   - A custom token validator can refuse a session by answering `false`, as well as by throwing.
 

@@ -16,10 +16,13 @@ const AUTH_SIGNING_KEY = 'auth-backend-signing-key';
 // key and reports the principal the way AuthService.authenticate does.
 const auth = {
     authenticate: async (token: string) => {
-        const { sub, actor } = jwt.verify(
-            token,
-            AUTH_SIGNING_KEY
-        ) as JwtPayload;
+        let payload: JwtPayload;
+        try {
+            payload = jwt.verify(token, AUTH_SIGNING_KEY) as JwtPayload;
+        } catch (error) {
+            throw new AuthenticationError('Invalid token', error as Error);
+        }
+        const { sub, actor } = payload;
         return {
             $$type: '@backstage/BackstageCredentials',
             principal: {
@@ -408,6 +411,55 @@ describe('LdapAuthProvider session cookie verification', () => {
             provider.logout(reqMock as any, resMock as any)
         ).rejects.toThrow('store unavailable');
         expect(resMock.clearCookie).toHaveBeenCalledWith(COOKIE_FIELD_KEY);
+    });
+
+    describe('when the store of ended sessions does not answer', () => {
+        function withoutStore() {
+            const created = createProvider();
+            jest.spyOn(created.tokenValidator, 'isValid').mockRejectedValue(
+                new Error('store unavailable')
+            );
+            return {
+                ...created,
+                resMock: resMockFor(),
+                reqMock: {
+                    body: {},
+                    cookies: { [COOKIE_FIELD_KEY]: created.token },
+                    method: 'POST',
+                },
+            };
+        }
+
+        it('logout clears the cookie and does not answer 200', async () => {
+            const { provider, reqMock, resMock } = withoutStore();
+
+            await expect(
+                provider.logout(reqMock as any, resMock as any)
+            ).rejects.toThrow('store unavailable');
+            expect(resMock.clearCookie).toHaveBeenCalledWith(COOKIE_FIELD_KEY);
+            expect(resMock.status).not.toHaveBeenCalled();
+        });
+
+        it('a reload names the failure instead of an invalid token', async () => {
+            const { provider, reqMock, resMock } = withoutStore();
+
+            await expect(
+                provider.refresh(reqMock as any, resMock as any)
+            ).rejects.toThrow('store unavailable');
+        });
+
+        it('the password still signs in', async () => {
+            const { provider, reqMock, resMock } = withoutStore();
+
+            await provider.refresh(
+                {
+                    ...reqMock,
+                    body: { username: 'my-uid-name', password: 'secret' },
+                } as any,
+                resMock as any
+            );
+            expect(resMock.json).toHaveBeenCalled();
+        });
     });
 });
 

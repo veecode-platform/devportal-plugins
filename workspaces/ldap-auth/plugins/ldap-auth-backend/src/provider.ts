@@ -17,7 +17,11 @@ import {
 
 import { AuthenticationError } from '@backstage/errors';
 import type { AuthService } from '@backstage/backend-plugin-api';
-import { AUTH_MISSING_CREDENTIALS, JWT_INVALID_TOKEN } from './errors';
+import {
+    AUTH_MISSING_CREDENTIALS,
+    JWT_EXPIRED_TOKEN,
+    JWT_INVALID_TOKEN,
+} from './errors';
 
 import {
     parseJwtPayload,
@@ -34,6 +38,15 @@ import {
 } from './auth';
 
 import { defaultCheckUserExists, defaultLDAPAuthentication } from './ldap';
+
+function isRefusedToken(error: unknown): boolean {
+    return (
+        error instanceof Error &&
+        (error.name === 'AuthenticationError' ||
+            error.message === JWT_EXPIRED_TOKEN ||
+            error.message === JWT_INVALID_TOKEN)
+    );
+}
 
 export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
     private readonly checkUserExists: typeof defaultCheckUserExists;
@@ -79,6 +92,8 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
 
     // Returns the user of a session the auth backend signed and that is still
     // valid. isValid also rejects a session that was logged out or refreshed.
+    // A failure that says nothing about the token, such as a store that does not
+    // answer, is thrown.
     private async verifyCookie(
         token: string
     ): Promise<{ uid: string; userEntityRef: string } | undefined> {
@@ -97,8 +112,9 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
             // user is in format `[<kind>:][<namespace>/]<username>`
             const uid = userEntityRef.split(':').at(-1)!.split('/').at(-1)!;
             return { uid, userEntityRef };
-        } catch {
-            return undefined;
+        } catch (error) {
+            if (isRefusedToken(error)) return undefined;
+            throw error;
         }
     }
 
@@ -111,7 +127,11 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
             const ctx = this.resolverContext;
             const token = req.cookies?.[this.cookies.field];
             const session = token
-                ? await this.verifyCookie(token as string)
+                ? await this.verifyCookie(token as string).catch(error => {
+                      // The password proves who the user is without the cookie.
+                      if (username && password) return undefined;
+                      throw error;
+                  })
                 : undefined;
 
             let result: UserIdentityId;
