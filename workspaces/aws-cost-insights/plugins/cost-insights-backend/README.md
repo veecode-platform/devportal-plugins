@@ -147,9 +147,9 @@ factor = machines on the bill x measured days / days of the period
 - The machines on the bill are the charges of the AWS service
   `Amazon Elastic Compute Cloud - Compute`. The bill of a closed month is read as
   one total, so the measured days take an average day of it.
-- In the month in progress, the factor compares only the days that are both on
-  the bill and measured, without the last day that has machines on the bill, which
-  can be partial. Until there is one, the lines keep OpenCost's price. AWS can still
+- In the month in progress, the factor compares only the measured days that have
+  machines on the bill, without the last one, which can be partial. Until there
+  is one, the lines keep OpenCost's price. AWS can still
   add charges in the first days after a month closes, and the lines follow them.
 - The cost of the whole cluster is OpenCost's total: the machines, idle capacity
   included, and what OpenCost adds for volumes, load balancers and network. A
