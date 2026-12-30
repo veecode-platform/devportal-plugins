@@ -172,12 +172,17 @@ repository with the upstream remote configured, or the vendored copy carries a `
 `workspaces/marketplace/plugins/devportal-marketplace-frontend/UPSTREAM.md`). Update that
 file whenever the copy is re-synced.
 
-## Exposure rule
+## Product identity
 
-This public repository documents plugin behavior and the code needed to operate it.
-Do not add tenants, customers, hostnames, or internal-platform context. Keep that
-context in the consumption repositories and link the relevant business decision in
+Plugins are generic products, designed with the guidelines in
+[AGENTS.md](AGENTS.md#building-reusable-plugins). Keep the context of one installation in the
+repository that consumes the plugin, and link the relevant business decision in
 [`devportal-plugins-parent`](https://github.com/veecode-platform/devportal-plugins-parent).
+
+VeeCode is the default brand. Configuration can replace its name, logo and links. Package
+and image names that are already published, such as the `@veecode-platform` scope and
+`quay.io/veecode`, stay as they are. A workspace that serves a single brand says so in its own
+`AGENTS.md`.
 
 ## Decisions
 
@@ -189,7 +194,9 @@ link it rather than copying it into this repository.
 
 ## Pull requests
 
-Keep pull requests small and use one workspace per pull request when possible.
+Keep each pull request to one plugin, with one commit per subject. Changes to the 3.x line go to
+`release-3.x`, and the same change is then ported to the v4 line. A changed default or a
+removed configuration key is a breaking change, and its changeset tells adopters what to set.
 Changesets are for versioning intent only, as defined by ADR-0011; they are not a
 delivery channel.
 Create one with `yarn changeset` inside the affected workspace (every workspace
@@ -205,5 +212,8 @@ contract.
 Every product workspace must have an `AGENTS.md` following the five-section source in
 [`scripts/workspace-template/AGENTS.md`](scripts/workspace-template/AGENTS.md). The
 template links back here instead of copying cross-workspace rules.
+Claude Code shows the [plugin guidelines](AGENTS.md#building-reusable-plugins) to each agent
+before its first change, through the hook in
+[`.claude/hooks/`](.claude/hooks/plugin-guidelines-gate.mjs).
 [`/.agents/`](.agents/) and [`/.claude/`](.claude/) are protected by
 [`.github/CODEOWNERS`](.github/CODEOWNERS) so agent guardrails require owner review.
