@@ -64,6 +64,36 @@ There are several extension points available to customize the global header. You
 
 TODO: add example of one dynamic configuration with all custom mount points.
 
+### Links in the application launcher and help menus
+
+The application launcher has no links by default. The help menu has the support link, which appears when `app.support.url` is set. Add your own links to the `mountPoints` list of the plugin, next to the other entries:
+
+```yaml
+dynamicPlugins:
+  frontend:
+    veecode-platform.plugin-veecode-global-header:
+      mountPoints:
+        # ...the other mount points of the header
+        - mountPoint: global.header/application-launcher
+          importName: MenuItemLink
+          config:
+            section: Documentation
+            priority: 150
+            props:
+              title: Engineering handbook
+              type: extension
+              link: https://docs.example.org/handbook
+        - mountPoint: global.header/help
+          importName: MenuItemLink
+          config:
+            priority: 100
+            props:
+              title: Quick start
+              titleKey: help.quickStart
+              type: extension
+              link: https://docs.example.org/quick-start
+```
+
 ## Sending notifications
 
 You need to send notifications to the DevPortal backend in order to show them in the global header. The Backstage hosting app configured in this repository exposes the backend APIs directly with a plain text token for simplicity.
