@@ -99,7 +99,9 @@ The name of an app joins every source. It is the same text in each of them:
 
 `usage.environments` lists the environments, and its default is only `dev`: list
 all of yours. A database or a namespace of an environment outside the list has
-no app, so its cost stays unassigned.
+no app. Its load on the database server stays unassigned, and its part of the file
+storage and of the database storage is divided among the apps of the listed
+environments.
 
 For example, for the namespace `prod-shop` and the database `prod_shop` of the
 Component `shop`:
@@ -143,8 +145,11 @@ factor = machines on the bill x measured days / days of the period
 ```
 
 - The machines on the bill are the charges of the AWS service
-  `Amazon Elastic Compute Cloud - Compute`. The bill is read by month, so the
-  measured days take an average day of the period.
+  `Amazon Elastic Compute Cloud - Compute`. The bill of a closed month is read as
+  one total, so the measured days take an average day of it.
+- In the month in progress, the factor compares only the days that are both on
+  the bill and measured, without the last day on the bill, which can be partial.
+  Until there is one, the lines keep OpenCost's price.
 - The cost of the whole cluster is OpenCost's total: the machines, idle capacity
   included, and what OpenCost adds for volumes, load balancers and network. A
   cluster with large volumes gets a lower factor.

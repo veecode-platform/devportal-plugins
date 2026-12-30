@@ -34,10 +34,12 @@ import {
 } from './router';
 import {
   combineDays,
-  DayUsage,
   daysBetween,
+  DayUsage,
   HOURS_PER_DAY,
+  isMeasured,
   namespaceTotals,
+  PeriodUsage,
   utcDay,
 } from './usageDays';
 import { UsageStore } from './usageStore';
@@ -623,20 +625,66 @@ function openMonthBill(
   );
 }
 
-async function monthBillLines(
+/** The bill of the month, with its days while the month is open and they can be read. */
+async function monthBill(
   deps: CostPerAppDeps,
   month: string,
-): Promise<BillLine[]> {
+): Promise<{ lines: BillLine[]; days?: BillDay[] }> {
   const period = monthPeriod(month);
   if (isOpenMonth(period, todayOf(deps))) {
     try {
-      return (await openMonthBill(deps, period)).lines;
+      return await openMonthBill(deps, period);
     } catch {
       // The report needs only the lines. A failed read of the days is an error
       // of the daily chart, so the lines are read on their own.
     }
   }
-  return cachedBill(deps, 'bill', period, isBillLines, billLines);
+  return {
+    lines: await cachedBill(deps, 'bill', period, isBillLines, billLines),
+  };
+}
+
+function isMachine({ service }: { service: string }): boolean {
+  return service === EC2_INSTANCES_SERVICE;
+}
+
+/**
+ * The bill's machines and the cluster over the same days. A closed month takes
+ * the month's average day, since its bill by day would be one more charged
+ * request. The bill of an open month lags and its last day can be partial, so
+ * only the days before that one count, and none without the bill by day.
+ */
+function sameDaysOf(options: {
+  bill: { lines: BillLine[]; days?: BillDay[] };
+  usageDays: DayUsage[];
+  usage: PeriodUsage;
+  periodDays: number;
+  open: boolean;
+}) {
+  const { bill, usageDays, usage, periodDays, open } = options;
+  if (!open) {
+    const machines = fromMicros(sumLines(bill.lines, isMachine));
+    return {
+      usage,
+      machinesUsd:
+        periodDays > 0 ? (machines * usage.clusterDays) / periodDays : 0,
+    };
+  }
+  const measured = new Set(usageDays.filter(isMeasured).map(({ day }) => day));
+  const billed = (bill.days ?? [])
+    .slice(0, -1)
+    .filter(({ date }) => measured.has(date));
+  const billedDates = new Set(billed.map(({ date }) => date));
+  return {
+    usage: combineDays(usageDays.filter(({ day }) => billedDates.has(day))),
+    machinesUsd: fromMicros(
+      sumMicros(
+        billed.flatMap(({ services }) =>
+          services.filter(isMachine).map(({ amount }) => amount),
+        ),
+      ),
+    ),
+  };
 }
 
 /** The account's bill by day and service, for any period. */
@@ -662,12 +710,13 @@ export async function fetchCostInputs(
   const periodDays =
     window.start < periodEnd ? daysBetween(window.start, periodEnd).length : 0;
 
-  const [lines, days] = await Promise.all([
-    monthBillLines(deps, month),
+  const [bill, days] = await Promise.all([
+    monthBill(deps, month),
     periodDays > 0
       ? store.getDays(window.start, periodEnd)
       : Promise.resolve<DayUsage[]>([]),
   ]);
+  const { lines } = bill;
   const usage = combineDays(days);
   const databaseApp = (datname: string) =>
     appFromDatabase(datname, config.environments, config.databaseTemplate);
@@ -683,24 +732,22 @@ export async function fetchCostInputs(
     (sum, cost) => sum + cost,
     0,
   );
-  const machines = sumLines(
-    lines,
-    line => line.service === EC2_INSTANCES_SERVICE,
-  );
   // The other metrics leave the fee of a Savings Plan or of a reservation out of
   // the machines, so a covered machine would look free.
   const machinesHaveTheirPrice = ['AmortizedCost', 'NetAmortizedCost'].includes(
     deps.costMetric,
   );
+  const compared = sameDaysOf({
+    bill,
+    usageDays: days,
+    usage,
+    periodDays,
+    open: isOpenMonth(monthPeriod(month), today),
+  });
   const priceFactor = clusterPriceFactor({
-    direct: usage.openCostDirect,
-    withIdle: usage.openCostWithIdle,
-    // The month's average, since the bill of those days alone would be one more
-    // charged request.
-    machinesUsd:
-      machinesHaveTheirPrice && periodDays > 0
-        ? (fromMicros(machines) * usage.clusterDays) / periodDays
-        : 0,
+    direct: compared.usage.openCostDirect,
+    withIdle: compared.usage.openCostWithIdle,
+    machinesUsd: machinesHaveTheirPrice ? compared.machinesUsd : 0,
   });
   const appCosts = (costs: Record<string, number>, factor: number) =>
     appTotals(costs, config.platformNamespaces, factor);
@@ -740,7 +787,7 @@ export async function fetchCostInputs(
   return {
     billTotal: sumMicros(lines.map(line => line.amount)),
     cluster: {
-      machines,
+      machines: sumLines(lines, isMachine),
       controlPlane: sumLines(lines, line =>
         EKS_SERVICES.includes(line.service),
       ),

@@ -10,6 +10,8 @@
   - The unassigned cost goes up by the same amount.
   - The bill total and the shares of the cluster's capacity stay as they are.
 
+  OpenCost's cost of the cluster also has volumes, load balancers and network, so the lines can go down at list price too. In the month in progress, only the days that are both on the bill and measured are compared.
+
   The report is computed when it is asked for, so past months change too. The lines keep OpenCost's price with any other metric, `UnblendedCost` (the default) included, when the bill has no cost for EC2 machines, or when the machines on the bill cost more than the cluster does in OpenCost.
 
   The in-cluster spend of yesterday and the 7-day cluster cost of an entity keep OpenCost's prices, and their cards now say so.

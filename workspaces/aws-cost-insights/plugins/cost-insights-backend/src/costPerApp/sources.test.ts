@@ -946,6 +946,61 @@ describe('the price of the cluster lines', () => {
     },
   );
 
+  describe('in the month in progress', () => {
+    /** The month's lines, and the machines of each day of November on the bill. */
+    function openReport(machinesByDay: number[], days: DayUsage[]) {
+      const EC2 = 'Amazon Elastic Compute Cloud - Compute';
+      const total = machinesByDay.reduce((sum, day) => sum + day, 0);
+      const send = jest.fn(async command => ({
+        ResultsByTime:
+          command.input.Granularity === 'DAILY'
+            ? machinesByDay.map((amount, index) => ({
+                TimePeriod: { Start: dayOf(index) },
+                Groups: [
+                  {
+                    Keys: [EC2],
+                    Metrics: { AmortizedCost: { Amount: String(amount) } },
+                  },
+                ],
+              }))
+            : [{ Groups: [billGroup(EC2, 'BoxUsage', String(total))] }],
+      }));
+      return createCostPerAppSource(
+        {
+          ...depsWith(send as unknown as jest.Mock, {}, NOVEMBER_10_MORNING),
+          costMetric: 'AmortizedCost',
+        },
+        memoryUsageStore(days),
+      ).getReport(MONTH);
+    }
+
+    const nineDays = Array.from({ length: 9 }, (_, index) =>
+      measuredDay(index, idleDay),
+    );
+
+    it('compares only the days that both have, without the last day of the bill', async () => {
+      // Two whole days at half of OpenCost's 7 dollars, and a third one that has just begun.
+      const report = await openReport([3.5, 3.5, 0.2], nineDays);
+
+      expect(clusterLines(report)).toEqual({
+        apps: { 'app-a': [4.5, 4.5], 'app-b': [9, 9] },
+        platform: 3.375,
+      });
+    });
+
+    it("keeps OpenCost's price when a late bill has no discount", async () => {
+      const report = await openReport([7, 7, 7], nineDays);
+
+      expect(clusterLines(report).apps['app-a']).toEqual([9, 9]);
+    });
+
+    it("keeps OpenCost's price while the bill has no whole day", async () => {
+      const report = await openReport([0.2], nineDays);
+
+      expect(clusterLines(report).apps['app-a']).toEqual([9, 9]);
+    });
+  });
+
   it('keeps a measured cluster with no cost at zero', async () => {
     const free = { 'app-a-dev/app-a': 0 };
     const report = await reportWith('105', [
