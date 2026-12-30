@@ -104,18 +104,21 @@ export const PendingChangesButton = ({
         initialFetchDone.current = true;
         return result;
       });
+      return !result.denied;
     } catch {
       // silently ignore fetch errors
+      return true;
     }
   }, [api]);
 
   useEffect(() => {
-    fetchData();
-    if (pollingIntervalMs > 0) {
-      const id = setInterval(fetchData, pollingIntervalMs);
-      return () => clearInterval(id);
-    }
-    return undefined;
+    let id: ReturnType<typeof setInterval> | undefined;
+    const poll = async () => {
+      if (!(await fetchData())) clearInterval(id);
+    };
+    if (pollingIntervalMs > 0) id = setInterval(poll, pollingIntervalMs);
+    poll();
+    return () => clearInterval(id);
   }, [fetchData, pollingIntervalMs]);
 
   const count = data?.count ?? 0;

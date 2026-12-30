@@ -3,7 +3,7 @@
 'devportal-pending-changes-dynamic': minor
 ---
 
-The texts of the pending-changes button follow the language of the portal, in English, German, Spanish, French, Italian and Japanese. To turn the translations on, add this to the configuration of the package:
+The texts of the pending-changes button follow the language of the portal, in English, German, Spanish, French, Italian, Japanese and Portuguese. To turn the translations on, add this to the configuration of the package:
 
 ```yaml
 dynamicPlugins:

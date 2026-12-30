@@ -19,11 +19,12 @@ const renderButton = (
   api: PendingChangesApi,
   language: string = 'en',
   resources = [pendingChangesTranslations],
+  pollingIntervalMs = 0,
 ) => {
   const app = createApp({
     apis: [createApiFactory(pendingChangesApiRef, api)],
     __experimentalTranslations: {
-      availableLanguages: ['en', 'de', 'es', 'fr', 'it', 'ja'],
+      availableLanguages: ['en', 'de', 'es', 'fr', 'it', 'ja', 'pt'],
       defaultLanguage: language,
       resources,
     },
@@ -31,7 +32,7 @@ const renderButton = (
   const Root = app.createRoot(
     <AppRouter>
       <div data-testid="header">
-        <PendingChangesButton pollingIntervalMs={0} />
+        <PendingChangesButton pollingIntervalMs={pollingIntervalMs} />
       </div>
     </AppRouter>,
   );
@@ -90,6 +91,11 @@ describe('PendingChangesButton', () => {
       '保留中の変更 2 件は再起動後に有効になります',
       ['インストール保留中', '削除保留中', 'Marketplace に移動'],
     ],
+    [
+      'pt',
+      '2 mudanças pendentes terão efeito após o reinício',
+      ['Instalação pendente', 'Remoção pendente', 'Ir para o Marketplace'],
+    ],
   ])('shows its texts in %s', async (language, summary, texts) => {
     renderButton(pending([INSTALL], [REMOVAL]), language);
 
@@ -133,4 +139,31 @@ describe('PendingChangesButton', () => {
     expect(await screen.findByTestId('header')).toBeEmptyDOMElement();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it.each([
+    [403, 'stops', 1],
+    [503, 'goes on', 3],
+  ])(
+    'after an answer %i it %s asking again',
+    async (status, _verb, minimumCalls) => {
+      const fetch = jest.fn().mockResolvedValue({ ok: false, status });
+      renderButton(
+        new PendingChangesClient({
+          discoveryApi: mockApis.discovery(),
+          fetchApi: { fetch },
+        }),
+        'en',
+        [],
+        50,
+      );
+
+      await waitFor(() =>
+        expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(minimumCalls),
+      );
+      if (status === 403) {
+        await new Promise(resolve => setTimeout(resolve, 400));
+        expect(fetch).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
 });

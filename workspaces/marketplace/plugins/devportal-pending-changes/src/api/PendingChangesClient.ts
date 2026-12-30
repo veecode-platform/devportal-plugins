@@ -28,6 +28,7 @@ export class PendingChangesClient implements PendingChangesApi {
         pendingInstalls: [],
         pendingRemovals: [],
         failedInstalls: [],
+        denied: response.status === 403,
       };
     }
 

@@ -66,7 +66,7 @@ stays hidden.
 
 ## Languages
 
-The pending-changes button has its texts in English, German, Spanish, French, Italian and Japanese.
+The pending-changes button has its texts in English, German, Spanish, French, Italian, Japanese and Portuguese.
 The portal loads them from the `translationResources` entry of the package:
 
 ```yaml

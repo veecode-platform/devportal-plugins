@@ -9,6 +9,7 @@ export const pendingChangesTranslations = createTranslationResource({
     fr: () => import('./fr'),
     it: () => import('./it'),
     ja: () => import('./ja'),
+    pt: () => import('./pt'),
   },
 });
 
