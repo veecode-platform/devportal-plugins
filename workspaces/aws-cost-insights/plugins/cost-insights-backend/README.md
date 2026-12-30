@@ -16,7 +16,8 @@ Cost per app:
   app, the platform and the unassigned cost. `sort` is `total` (the default) or
   `databaseAndFiles`. The table has `cluster`, what the bill charges for the EC2
   instances and EKS, and how the cluster's capacity was used. `usage` is null
-  when no day of the month was measured.
+  when no day of the month was measured. `missingSettings` names each setting
+  with no value and the lines that need it.
 - `GET /v1/cost-per-app/bill?from=YYYY-MM-DD&to=YYYY-MM-DD`: the bill by day and
   by service, for up to 366 days. The days add up to the bill of the table.
 - `GET /v1/cost-per-app/entity/:namespace/:kind/:name?month=YYYY-MM`: the owner
@@ -61,8 +62,10 @@ answer 503 with the code `opencost-not-configured`.
   `reloader`, `keda`, `cnpg-system`, `external-secrets` and
   `opentelemetry-operator-system`.
 - `aws.costInsights.thanos.baseUrl`: the Thanos Query API, read for the database
-  and volume usage. Without it, the cluster lines of the cost per app are
-  unmeasured too.
+  and volume usage. The backend calls it with no authentication headers.
+- The cluster, database and files lines of the cost per app need both
+  `opencost.baseUrl` and `thanos.baseUrl`. With only one of them, the lines are
+  unmeasured, and the startup log and the cost page name the missing setting.
 - `aws.costInsights.usage`: the rules that split database and file costs. The
   database line is unavailable without `databaseVcpus`.
 - `aws.costInsights.costExplorer.sharedServices`: the AWS service names whose cost

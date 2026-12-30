@@ -510,6 +510,29 @@ describe('applications', () => {
     ).toBeInTheDocument();
   });
 
+  it('names a setting that has no value, and the lines that need it', async () => {
+    await renderPage({
+      path,
+      months: {
+        '2026-11': reply({
+          ...NOVEMBER,
+          missingSettings: [
+            {
+              setting: 'aws.costInsights.thanos.baseUrl',
+              lines: ['cluster', 'database', 'files'],
+            },
+          ],
+        }),
+      },
+    });
+
+    expect(
+      await screen.findByText(
+        'The setting aws.costInsights.thanos.baseUrl has no value. Lines that need it: Cluster, Database, Files.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('states what is unassigned when the estimate exceeds the bill, and says why', async () => {
     await renderPage({
       path,

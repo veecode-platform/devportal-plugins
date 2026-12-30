@@ -36,6 +36,7 @@ import {
   ownerRouteEntityRef,
   setCostPerAppAccess,
 } from '../costPerApp/router';
+import { missingSettings } from '../costPerApp/missingSettings';
 import { createClusterCostRouter } from '../clusterCost/router';
 import { ClusterCostSource } from '../clusterCost/source';
 import { CostInsightsAwsConfig } from '../config';
@@ -210,7 +211,12 @@ export async function createRouter(
 
   if (costPerApp) {
     router.use(
-      createCostPerAppRouter({ source: costPerApp, catalog, httpAuth }),
+      createCostPerAppRouter({
+        source: costPerApp,
+        catalog,
+        httpAuth,
+        missingSettings: missingSettings(config.costPerApp),
+      }),
     );
   }
 

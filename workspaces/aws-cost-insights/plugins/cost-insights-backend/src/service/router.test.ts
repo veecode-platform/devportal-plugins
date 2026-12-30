@@ -372,6 +372,36 @@ describe('createRouter', () => {
       expect(getReport).toHaveBeenCalledWith('2026-11');
     });
   });
+  describe('GET /v1/cost-per-app with a source address missing', () => {
+    it('names each setting with no value and the lines that need it', async () => {
+      const app = await buildApp({
+        permissions: mockServices.permissions({
+          result: AuthorizeResult.ALLOW,
+        }),
+        costPerApp: {
+          getBill: async () => [],
+          getReport: async () => buildCostPerApp(fixtureInputs()),
+        },
+        opencostBaseUrl: 'http://opencost.example',
+      });
+
+      const response = await request(app).get(
+        '/v1/cost-per-app?month=2026-11',
+      );
+
+      expect(response.body.missingSettings).toEqual([
+        {
+          setting: 'aws.costInsights.thanos.baseUrl',
+          lines: ['cluster', 'database', 'files'],
+        },
+        {
+          setting: 'aws.costInsights.usage.databaseVcpus',
+          lines: ['database'],
+        },
+      ]);
+    });
+  });
+
   describe('GET /v1/cost-per-app/entity/:namespace/:kind/:name', () => {
     function fixtureSource() {
       return {

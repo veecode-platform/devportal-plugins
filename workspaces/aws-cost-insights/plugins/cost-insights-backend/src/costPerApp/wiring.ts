@@ -23,6 +23,7 @@ import { AWS_SDK_CUSTOM_USER_AGENT } from '@aws/aws-core-plugin-for-backstage-co
 import { CostInsightsAwsConfig } from '../config';
 import { CostPerAppSource } from './router';
 import { fetchDayUsage, usageSourceKey } from './dayFetch';
+import { missingSettings } from './missingSettings';
 import { refreshUsageDays } from './refresh';
 import { createCostPerAppSource } from './sources';
 import { EMPTY_USAGE_STORE, KnexUsageStore, UsageStore } from './usageStore';
@@ -43,6 +44,16 @@ async function usageStoreFor(
   config: CostInsightsAwsConfig['costPerApp'],
   { database, scheduler, logger }: CostPerAppServices,
 ): Promise<UsageStore> {
+  // With neither address, the cluster side of the cost per app is not in use.
+  if (config.opencostBaseUrl || config.thanosBaseUrl) {
+    for (const { setting, lines } of missingSettings(config)) {
+      logger.warn(
+        `cost per app: ${setting} is not set. Lines that need it: ${lines.join(
+          ', ',
+        )}`,
+      );
+    }
+  }
   if (!config.opencostBaseUrl || !config.thanosBaseUrl) {
     return EMPTY_USAGE_STORE;
   }

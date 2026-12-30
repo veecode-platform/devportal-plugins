@@ -107,11 +107,19 @@ export interface ClusterCost {
   } | null;
 }
 
+/** A backend setting with no value, and the lines that have no measurement without it. */
+export interface MissingSetting {
+  setting: string;
+  lines: Array<'cluster' | 'database' | 'files'>;
+}
+
 export interface CostPerAppTable {
   month: string;
   currency: string;
   /** Absent from backends before the daily store. */
   coverage?: Coverage;
+  /** Absent from backends before 0.18.0. */
+  missingSettings?: MissingSetting[];
   bill: number;
   rows: CostPerAppRow[];
   platform?: CostPerAppPlatform;
