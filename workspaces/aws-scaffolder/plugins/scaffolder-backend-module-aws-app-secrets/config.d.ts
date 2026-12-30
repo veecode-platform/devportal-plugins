@@ -88,7 +88,9 @@ export interface Config {
        */
       clientNamePattern?: string;
       /**
-       * Identity providers the clients sign in through. Defaults to ["Google"].
+       * Names of the identity providers the clients sign in through, as the
+       * user pool has them, such as Google. COGNITO stands for the users of the
+       * pool itself. Without it the login client action refuses to run.
        * @visibility backend
        */
       identityProviders?: string[];

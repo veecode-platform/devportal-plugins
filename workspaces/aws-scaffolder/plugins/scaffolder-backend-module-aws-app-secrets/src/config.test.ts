@@ -144,13 +144,13 @@ describe('readAppSecretsConfig', () => {
       expect(readWith({}).login).toBeUndefined();
     });
 
-    it('applies the defaults: the region of appSecrets, the client name and Google', () => {
+    it('applies the defaults: the region of appSecrets and the client name, and no identity provider', () => {
       expect(readLogin({}).login).toEqual({
         userPoolId: 'us-east-1_ExamplePool',
         region: 'us-east-1',
         appUrlPattern: 'https://{app}.example.test',
         clientNamePattern: '{app}.{environment}',
-        identityProviders: ['Google'],
+        identityProviders: undefined,
       });
     });
 
