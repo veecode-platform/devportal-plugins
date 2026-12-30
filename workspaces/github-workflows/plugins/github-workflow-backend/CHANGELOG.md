@@ -25,4 +25,4 @@
 
 - Updated dependencies [af38546]
 - Updated dependencies [c1edecc]
-  - @veecode-platform/github-workflows-common@1.4.0
+  - @veecode-platform/github-workflows-common@1.5.0
