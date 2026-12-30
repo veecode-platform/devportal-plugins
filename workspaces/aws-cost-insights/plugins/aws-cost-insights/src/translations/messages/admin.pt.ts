@@ -72,7 +72,7 @@ export const adminPtMessages = {
   'adminCost.line.idle': 'Capacidade ociosa',
   'adminCost.platform': 'Plataforma',
   'adminCost.platformHelp':
-    'Serviços da plataforma e serviços AWS compartilhados. Não são divididos entre as apps.',
+    'Serviços da plataforma e serviços AWS compartilhados. Não são divididos entre as apps. Os serviços da plataforma são o custo do cluster nos namespaces da plataforma, com o mesmo preço usado no custo das apps no cluster.',
   'adminCost.unassigned': 'Não atribuído',
   'adminCost.unassignedNote':
     '{{amount}} da fatura não está ligado a nenhuma aplicação nem à plataforma.',
@@ -91,7 +91,7 @@ export const adminPtMessages = {
     'Não foi possível carregar o custo por aplicação.',
   'globalCluster.title': 'Gasto no cluster ontem',
   'globalCluster.subtitle':
-    'O que o OpenCost alocou aos namespaces do cluster ontem, incluindo os da plataforma.',
+    'O que o OpenCost alocou aos namespaces do cluster ontem, incluindo os da plataforma, pelos preços do OpenCost.',
   'globalCluster.spend': 'Gasto de ontem',
   'globalCluster.efficiency': 'Eficiência de ontem',
   'globalCluster.error': 'Não foi possível ler o gasto no cluster de ontem.',

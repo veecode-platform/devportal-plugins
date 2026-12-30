@@ -56,7 +56,10 @@ The package exports these components from `src/index.ts`:
 - `EntityClusterCostCard`: the 7-day cluster cost of one entity. It reads
   `GET /v1/cluster-cost/entity/:namespace/:kind/:name`.
 
-Both cluster cards have the same states:
+Both cluster cards show the cost at OpenCost's own prices, which can differ from
+what the bill charges for the machines.
+
+They have the same states:
 
 - Off: the backend has no OpenCost address. The card says the cost is off, with
   no retry.

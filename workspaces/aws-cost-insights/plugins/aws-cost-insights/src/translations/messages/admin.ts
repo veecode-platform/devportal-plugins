@@ -89,7 +89,7 @@ export const adminMessages = {
     },
     platform: 'Platform',
     platformHelp:
-      'Platform services and shared AWS services. They are not divided among the apps.',
+      'Platform services and shared AWS services. They are not divided among the apps. Platform services are the cluster cost of the platform’s namespaces, priced like the cluster cost of the apps.',
     unassigned: 'Unassigned',
     unassignedNote:
       '{{amount}} of the bill is not matched to any app or to the platform.',
@@ -108,7 +108,7 @@ export const adminMessages = {
   globalCluster: {
     title: 'In-cluster spend yesterday',
     subtitle:
-      "What OpenCost allocated to the cluster's namespaces yesterday, the platform's included.",
+      "What OpenCost allocated to the cluster's namespaces yesterday, the platform's included, at OpenCost's prices.",
     spend: 'Spend yesterday',
     efficiency: 'Efficiency yesterday',
     error: 'Could not read the in-cluster spend for yesterday.',

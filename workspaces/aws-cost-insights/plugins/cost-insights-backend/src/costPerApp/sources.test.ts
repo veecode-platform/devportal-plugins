@@ -50,7 +50,10 @@ const dayOf = (index: number) => utcDay(Date.UTC(2026, 10, 1 + index));
 function billGroup(service: string, usageType: string, amount: string) {
   return {
     Keys: [service, usageType],
-    Metrics: { UnblendedCost: { Amount: amount } },
+    Metrics: {
+      UnblendedCost: { Amount: amount },
+      AmortizedCost: { Amount: amount },
+    },
   };
 }
 
@@ -815,6 +818,154 @@ describe('the cluster in the report', () => {
       usage: null,
     });
   });
+});
+
+describe('the price of the cluster lines', () => {
+  /**
+   * A day of 7 dollars at OpenCost's price: app-a 1 used and 1 idle, app-b 2
+   * and 2, the platform 0.75, unlabelled 0.25. The __idle__ bucket repeats
+   * idle that is already shared in. A 30-day month is 210 dollars.
+   */
+  const idleDay = {
+    openCostDirect: DAY_COST,
+    openCostWithIdle: {
+      ...DAY_COST,
+      'app-a-dev/app-a': 2,
+      'app-b-dev/app-b': 4,
+    },
+  };
+
+  /** 50 dollars of other services, 6 of them shared, plus the EC2 machines when the bill has them. */
+  function reportWith(
+    machines: string | null,
+    days: DayUsage[],
+    costMetric = 'AmortizedCost',
+  ) {
+    const groups = [
+      billGroup('Amazon Elastic Load Balancing', 'LoadBalancerUsage', '6'),
+      billGroup('EC2 - Other', 'EBS:VolumeUsage', '44'),
+    ];
+    if (machines !== null) {
+      groups.push(
+        billGroup(
+          'Amazon Elastic Compute Cloud - Compute',
+          'BoxUsage',
+          machines,
+        ),
+      );
+    }
+    return createCostPerAppSource(
+      {
+        ...depsWith(
+          jest.fn().mockResolvedValue({ ResultsByTime: [{ Groups: groups }] }),
+        ),
+        costMetric,
+      },
+      memoryUsageStore(days),
+    ).getReport(MONTH);
+  }
+
+  type Report = Awaited<ReturnType<typeof reportWith>>;
+
+  /** The cluster lines in dollars; a line with no measurement is null. */
+  function clusterLines(report: Report) {
+    const dollars = (line: Report['platform']['services']) =>
+      line.status === 'ok' ? line.amount / 1e6 : null;
+    return {
+      apps: Object.fromEntries(
+        report.rows.map(({ app, amounts }) => [
+          app,
+          [dollars(amounts.clusterDirect), dollars(amounts.idle)],
+        ]),
+      ),
+      platform: dollars(report.platform.services),
+    };
+  }
+
+  function sumOfParts(report: Report) {
+    return [...report.rows, report.platform, report.unassigned].reduce(
+      (sum, part) => sum + (part.total ?? NaN),
+      0,
+    );
+  }
+
+  const atOpenCostPrice = {
+    apps: { 'app-a': [30, 30], 'app-b': [60, 60] },
+    platform: 22.5,
+  };
+
+  it('follows the bill when its machines cost less than OpenCost says, and leaves the difference in not assigned', async () => {
+    const report = await reportWith(
+      '105',
+      fullMonth(() => idleDay),
+    );
+
+    expect(clusterLines(report)).toEqual({
+      apps: { 'app-a': [15, 15], 'app-b': [30, 30] },
+      platform: 11.25,
+    });
+    expect(report.bill).toBe(toMicros(155));
+    // 155 less the apps' 90, the platform's 11.25 and the shared 6.
+    expect(report.unassigned.total).toBe(toMicros(47.75));
+  });
+
+  it('compares the measured days with their part of the machines, not with the whole month', async () => {
+    const report = await reportWith(
+      '105',
+      Array.from({ length: 10 }, (_, index) => measuredDay(index, idleDay)),
+    );
+
+    expect(clusterLines(report)).toEqual({
+      apps: { 'app-a': [5, 5], 'app-b': [10, 10] },
+      platform: 3.75,
+    });
+  });
+
+  it.each([
+    ['the bill has no EC2 machine', null],
+    ['the account also runs machines outside the cluster', '500'],
+  ])("keeps OpenCost's price when %s", async (_, machines) => {
+    const report = await reportWith(
+      machines,
+      fullMonth(() => idleDay),
+    );
+
+    expect(clusterLines(report)).toEqual(atOpenCostPrice);
+  });
+
+  it.each(['UnblendedCost', 'NetUnblendedCost', 'BlendedCost'])(
+    "keeps OpenCost's price with %s, which leaves plan fees out of the machines",
+    async costMetric => {
+      const report = await reportWith(
+        '105',
+        fullMonth(() => idleDay),
+        costMetric,
+      );
+
+      expect(clusterLines(report)).toEqual(atOpenCostPrice);
+    },
+  );
+
+  it('keeps a measured cluster with no cost at zero', async () => {
+    const free = { 'app-a-dev/app-a': 0 };
+    const report = await reportWith('105', [
+      measuredDay(0, { openCostDirect: free, openCostWithIdle: free }),
+    ]);
+
+    expect(clusterLines(report).apps['app-a']).toEqual([0, 0]);
+  });
+
+  it.each([null, '33.333333', '105', '500'])(
+    'adds up to the bill to the micro with machines at %s',
+    async machines => {
+      const report = await reportWith(
+        machines,
+        fullMonth(() => idleDay),
+      );
+
+      expect(sumOfParts(report)).toBe(report.bill);
+    },
+  );
 });
 
 describe('getBill', () => {

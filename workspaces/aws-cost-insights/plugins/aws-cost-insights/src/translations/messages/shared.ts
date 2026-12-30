@@ -12,8 +12,8 @@ export const sharedMessages = {
     },
     lineHelp: {
       clusterDirect:
-        'Cluster cost that OpenCost allocates to the app’s own workloads.',
-      idle: 'The part of the cluster’s idle capacity that OpenCost assigns to the app.',
+        'Cluster cost that OpenCost allocates to the app’s own workloads, at OpenCost’s price or, when the portal reads the amortized bill and it is lower, at the price of the EC2 machines on the bill.',
+      idle: 'The part of the cluster’s idle capacity that OpenCost assigns to the app, at OpenCost’s price or, when the portal reads the amortized bill and it is lower, at the price of the EC2 machines on the bill.',
       database:
         'The app’s part of the database server, by the load of its queries, plus its part of the other RDS charges, by the size of its database.',
       files: 'The app’s part of the EFS charges, by the space its files use.',

@@ -44,8 +44,8 @@ AWS cost from Cost Explorer:
 of them `R<count>`.
 
 Both cluster routes need the cost read permission. Each read is reduced to the
-fields the cluster cards show. Without a configured OpenCost address, the routes
-answer 503 with the code `opencost-not-configured`.
+fields the cluster cards show, at OpenCost's own prices. Without a configured
+OpenCost address, the routes answer 503 with the code `opencost-not-configured`.
 
 ## Configuration
 
@@ -128,6 +128,38 @@ aws:
   `databaseTemplate`, list of environments or storage class makes the plugin read
   the days again, as far back as 28 days; the days before them count as not
   measured while that setting is in place.
+
+## How the cluster lines are priced
+
+OpenCost prices the machines at list price. The bill can charge less for them,
+for example with Savings Plans or Spot. When
+`aws.costInsights.costExplorer.costMetric` is `AmortizedCost` or
+`NetAmortizedCost`, the cluster and idle lines of each app and the platform
+services line are OpenCost's cost multiplied by one factor for the month:
+
+```text
+factor = machines on the bill x measured days / days of the period
+         / OpenCost's cost of the whole cluster on the measured days
+```
+
+- The machines on the bill are the charges of the AWS service
+  `Amazon Elastic Compute Cloud - Compute`. The bill is read by month, so the
+  measured days take an average day of the period.
+- The cost of the whole cluster is OpenCost's total: the machines, idle capacity
+  included, and what OpenCost adds for volumes, load balancers and network. A
+  cluster with large volumes gets a lower factor.
+- The factor is never above 1, so the lines never go above OpenCost's price.
+- With any other `costMetric`, `UnblendedCost` (the default) included, the lines
+  keep OpenCost's price. Those metrics put the fee of a Savings Plan outside the
+  machines, so a machine that the plan covers would look free.
+- The lines also keep OpenCost's price when the bill has no EC2 machine, as with
+  Fargate or machines billed in another account.
+- Every EC2 machine on the bill counts as a machine of the cluster. If the nodes
+  are billed elsewhere and the account runs a few other machines, the factor is
+  too low: keep another `costMetric` there.
+
+The factor moves cost between these lines and the unassigned cost. The bill total
+and the shares of the cluster's capacity do not depend on it.
 
 ## Limits of the database line
 

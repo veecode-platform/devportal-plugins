@@ -22,7 +22,7 @@ import {
 import { CacheService } from '@backstage/backend-plugin-api';
 import { CostInsightsAwsConfigCostPerApp } from '../config/types';
 import { fromMicros, Micros, sumMicros, toMicros } from './allocate';
-import { clusterUsage } from './clusterUsage';
+import { clusterPriceFactor, clusterUsage } from './clusterUsage';
 import { buildCostPerApp, CostInputs } from './costPerApp';
 import { DatabaseServerSplit, splitDatabaseServer } from './databaseServer';
 import {
@@ -460,11 +460,13 @@ function sumByApp(
 /**
  * Cost per app from OpenCost's namespace/app keys. OpenCost's own buckets
  * start with __, and a workload in a platform namespace is already in the
- * platform services line, whatever its app label says.
+ * platform services line, whatever its app label says. Each cost is multiplied
+ * by the price factor.
  */
 function appTotals(
   totals: Record<string, number>,
   platformNamespaces: readonly string[],
+  priceFactor: number,
 ): Record<string, Micros> {
   const usd: Record<string, number> = Object.create(null);
   for (const [key, cost] of Object.entries(totals)) {
@@ -474,7 +476,10 @@ function appTotals(
     }
   }
   return Object.fromEntries(
-    Object.entries(usd).map(([app, cost]) => [app, toMicros(cost)]),
+    Object.entries(usd).map(([app, cost]) => [
+      app,
+      toMicros(cost * priceFactor),
+    ]),
   );
 }
 
@@ -678,10 +683,27 @@ export async function fetchCostInputs(
     (sum, cost) => sum + cost,
     0,
   );
-  const clusterDirect = appTotals(
-    usage.openCostDirect,
-    config.platformNamespaces,
+  const machines = sumLines(
+    lines,
+    line => line.service === EC2_INSTANCES_SERVICE,
   );
+  // The other metrics leave the fee of a Savings Plan or of a reservation out of
+  // the machines, so a covered machine would look free.
+  const machinesHaveTheirPrice = ['AmortizedCost', 'NetAmortizedCost'].includes(
+    deps.costMetric,
+  );
+  const priceFactor = clusterPriceFactor({
+    direct: usage.openCostDirect,
+    withIdle: usage.openCostWithIdle,
+    // The month's average, since the bill of those days alone would be one more
+    // charged request.
+    machinesUsd:
+      machinesHaveTheirPrice && periodDays > 0
+        ? (fromMicros(machines) * usage.clusterDays) / periodDays
+        : 0,
+  });
+  const appCosts = (costs: Record<string, number>, factor: number) =>
+    appTotals(costs, config.platformNamespaces, factor);
 
   // The size of a database is its byte-hours over the hours it was measured.
   const databaseHours = usage.databaseDays * HOURS_PER_DAY;
@@ -718,24 +740,24 @@ export async function fetchCostInputs(
   return {
     billTotal: sumMicros(lines.map(line => line.amount)),
     cluster: {
-      machines: sumLines(lines, line => line.service === EC2_INSTANCES_SERVICE),
+      machines,
       controlPlane: sumLines(lines, line =>
         EKS_SERVICES.includes(line.service),
       ),
       usage: clusterUsage({
         direct: usage.openCostDirect,
         withIdle: usage.openCostWithIdle,
-        apps: fromMicros(sumMicros(Object.values(clusterDirect))),
+        // A share of OpenCost's capacity, so at OpenCost's own price.
+        apps: fromMicros(
+          sumMicros(Object.values(appCosts(usage.openCostDirect, 1))),
+        ),
         platformByNamespace,
       }),
     },
     clusterAvailable: usage.clusterDays > 0,
-    clusterDirect,
-    clusterWithIdle: appTotals(
-      usage.openCostWithIdle,
-      config.platformNamespaces,
-    ),
-    platformServices: toMicros(platformUsd),
+    clusterDirect: appCosts(usage.openCostDirect, priceFactor),
+    clusterWithIdle: appCosts(usage.openCostWithIdle, priceFactor),
+    platformServices: toMicros(platformUsd * priceFactor),
     database: {
       instance: rdsInstance,
       storage: (rdsTotal - rdsInstance) as Micros,
