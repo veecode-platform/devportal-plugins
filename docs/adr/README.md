@@ -19,15 +19,11 @@ Cite these as `plugins ADR-NNNN` outside this repository.
 | [0011](0011-ci-gates-are-the-standards-versioning-by-changesets.md) | CI gates are the standards; versions come from changesets | Accepted 2026-09-17; amended 2026-09-22 (§2, §3) |
 | [0012](0012-workspaces-are-scaffolded-from-a-template-dummy-is-its-proof.md) | Workspaces are scaffolded from a template | Accepted 2026-09-17; superseded in part 2026-09-21; §3 implemented 2026-09-22; amended 2026-09-22 (§1, template location) |
 
-The numbers are those of the series that started in `devportal-plugins-parent`; these
-eight moved here on 2026-09-22. The gaps are records that stay with the program there:
-[0001](https://github.com/veecode-platform/devportal-plugins-parent/blob/main/docs/adr/0001-record-architecture-decisions.md)
-(how ADRs are written),
-[0002](https://github.com/veecode-platform/devportal-plugins-parent/blob/main/docs/adr/0002-planning-lives-outside-the-monorepo.md)
-(superseded) and
-[0007](https://github.com/veecode-platform/devportal-plugins-parent/blob/main/docs/adr/0007-rules-live-with-the-code-parent-keeps-business-decisions.md)
-(which decisions live where). 0005 became `kong-tools` PDR-026. New ADRs continue the
-series from 0013; never reuse or renumber.
+The numbers are those of the series that started in the program's planning repository;
+these eight moved here on 2026-09-22. The gaps are records that stay with the program
+there: 0001 (how ADRs are written), 0002 (superseded) and 0007 (which decisions live
+where). 0005 became `kong-tools` PDR-026. New ADRs continue the series from 0013; never
+reuse or renumber.
 
 ## Plugin decision records (PDR)
 
@@ -48,5 +44,5 @@ decision in place beyond status and dated amendment notes.
 
 | Series | Cite as | Where |
 |--------|---------|-------|
-| Plugins program (business, roadmap, repo boundaries) | `parent ADR-NNNN` | [`devportal-plugins-parent/docs/adr/`](https://github.com/veecode-platform/devportal-plugins-parent/tree/main/docs/adr) |
-| DevPortal platform (image, chart, runner, packaging) | `devportal-planning ADR-NNN` | `veecode-platform/devportal-planning`, `docs/adr/` |
+| Plugins program (business, roadmap, repo boundaries) | `parent ADR-NNNN` | The program's planning repository, not public |
+| DevPortal platform (image, chart, runner, packaging) | `platform ADR-NNN` (`devportal-planning ADR-NNN` in older text) | The platform's planning repository, not public |

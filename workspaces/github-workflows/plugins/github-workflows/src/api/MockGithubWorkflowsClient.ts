@@ -191,7 +191,7 @@ export class MockGithubWorkflowsClient implements GithubWorkflowsApi {
       run_started_at: '2024-06-15T12:00:00Z',
       created_at: '2024-06-15T11:59:50Z',
       updated_at: '2024-06-15T12:05:00Z',
-      actor: { id: 1, login: 'mock-user', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' },
+      actor: { id: 1, login: 'mock-user', avatar_url: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E' },
       head_sha: 'abc1234567890',
       repository: { id: 100, name: 'mock-repo', full_name: 'mock-org/mock-repo' },
     };

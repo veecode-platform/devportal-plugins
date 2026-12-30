@@ -335,8 +335,8 @@ dependency visible and the failure mode actionable instead of silent.
 
 The finalizer's `awaiting-deploy → applying` transition (design 02: "wait for
 the merged deploy to succeed; never assume merge means applied") was keyed on
-a *pipeline* with `status=success` for a commit at or after the merge. First
-live promotion (2026-09-15): the golden-path pipeline carries a manual
+a *pipeline* with `status=success` for a commit at or after the merge. A
+live promotion showed the problem: the golden-path pipeline carries a manual
 `destroy` job with `allow_failure: false` — deliberately, so a refused destroy
 cannot leave the pipeline green — and GitLab reports such a pipeline as
 `manual` (blocked) forever, never `success`. The deploy job had succeeded, the
@@ -376,8 +376,8 @@ route), so between that deploy and the next finalizer tick the ingress
 controller got a `409` uniqueness violation creating the code-owned plugin;
 on a db-backed Kong that failure aborts the whole configuration sync, not
 just the one plugin, and the dataplane keeps serving the last good config
-until someone deletes the experiment by hand. Observed in production
-(2026-09-15) as a route returning 504 — the same incident PDR-019 documents
+until someone deletes the experiment by hand. Observed on a live
+gateway as a route returning 504 — the case PDR-019 documents
 from the other side, where the finalizer stayed parked because pipeline
 status never turned green and so never reached its delete step at all.
 
@@ -434,7 +434,7 @@ Promotion records are keyed by (instance, route, plugin type), not by Kong
 plugin id (PDR-012). A terminal record (`codified`, `failed`) therefore stays
 attached to the *type* after the plugin it describes is gone: the code-owned
 plugin removed from the chart, or the experiment deleted at merge (PDR-020).
-Observed 2026-09-16: after the promoted `rate-limiting` was dropped from a
+Observed on a live service: after the promoted `rate-limiting` was dropped from a
 service's chart, a fresh `rate-limiting` experiment on the same route rendered
 as "Codificado · 16h" and lost its Promote button.
 
@@ -509,7 +509,7 @@ The finalizer aborted an open promotion only when the GitLab project was
 archived or deleted. M20 design 01 later re-based the portal teardown on the
 lifecycle reconciler: it removes `catalog-info.yaml` from the default branch
 and lets discovery drop the entity — the project stays active and unarchived.
-Live on 2026-09-16 (acceptance item 6): destroy + unregister with an MR open
+In a live acceptance run (item 6), destroy + unregister with an MR open
 left the record in `mr-open` and the MR open forever; the experiment was gone
 only because the route went with the helm release.
 
@@ -697,7 +697,7 @@ branch convention ever changes, the orphan probe silently stops finding MRs.
 
 ## PDR-026: Two Write Paths for Kong — Direct Admin API and Declarative Export, With No Default
 
-Moved from devportal-plugins-parent ADR-0005 (2026-09-17); the parent record is retired.
+Moved from ADR-0005 of the plugins program (2026-09-17); that record is retired.
 
 **Date:** 2026-09-17
 
@@ -824,7 +824,7 @@ diverge for real, with no benefit given the active-per-route index).
 
 A promotion can stay open after its route is gone from Kong. The cause is inferred,
 not proven: the route was most likely removed when its app and repository were
-deleted while the promotion's merge request was open. On 2026-11-23 a live portal
+deleted while the promotion's merge request was open. A live portal
 logged the same 404 for one such promotion on every reconcile tick, with no end.
 
 Decision:

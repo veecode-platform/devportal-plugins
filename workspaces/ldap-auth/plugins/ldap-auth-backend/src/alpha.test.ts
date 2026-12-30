@@ -22,14 +22,14 @@ describe('ldapProvider new backend system', () => {
                 uidNumber: 'test',
                 gidNumber: '42423',
                 homeDirectory: '/home',
-                mail: 'test@gmail.com',
+                mail: 'test@example.com',
                 sn: 'mock',
             })
         );
 
         let authHandlerMock = jest.fn(() =>
             Promise.resolve({
-                email: 'test@gmail.com',
+                email: 'test@example.com',
                 displayName: 'test',
             })
         );

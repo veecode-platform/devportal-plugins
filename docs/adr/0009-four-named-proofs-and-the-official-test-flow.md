@@ -5,7 +5,7 @@
 - **Deciders**: Giovani Corrêa (decision), André Fernandes (ratification)
 - **Supersedes**: — (amends [0003](0003-dummy-workspace-is-the-reference-implementation.md) §3: the harness is sized to the package roles, §5 below, instead of "hosting app by default")
 - **Superseded by**: —
-- **Moved**: from `devportal-plugins-parent` `docs/adr/` to this repository on 2026-09-22, under [parent ADR-0007](https://github.com/veecode-platform/devportal-plugins-parent/blob/main/docs/adr/0007-rules-live-with-the-code-parent-keeps-business-decisions.md) §1 (a rule lives in the repository whose code it governs). Number kept, so `plugins ADR-NNNN` citations stay valid; history before the move is in [the parent](https://github.com/veecode-platform/devportal-plugins-parent/blob/47ab25b/docs/adr).
+- **Moved**: from the program's planning repository to this one on 2026-09-22, because a rule lives in the repository whose code it governs. Number kept, so `plugins ADR-NNNN` citations stay valid.
 
 ## Context
 
@@ -37,7 +37,7 @@ dev app, no code tests.
    Proof 1 in the workspace, proof 2 in the runner, proof 3 in the overlay, proof 4 back in
    the runner with the published artifact.
 3. **`devportal-local` is the only runner for proofs 2 and 4** (platform side in
-   `devportal-planning` ADR-013). Each workspace gains `yarn dev:dynamic`, which exports
+   platform ADR-013). Each workspace gains `yarn dev:dynamic`, which exports
    with `plugin export --dev --dynamic-plugins-root $DEVPORTAL_LOCAL_DIR/dynamic-plugins-root`
    and prints the compose command; `DEVPORTAL_LOCAL_DIR` comes from the environment or
    from the `devportal-context` skill. The per-workspace composes are removed. Exception:
