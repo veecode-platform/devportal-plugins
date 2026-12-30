@@ -40,11 +40,14 @@ import {
 import { defaultCheckUserExists, defaultLDAPAuthentication } from './ldap';
 
 function isRefusedToken(error: unknown): boolean {
+    if (!(error instanceof Error)) return false;
+    const { code } = error as { code?: unknown };
     return (
-        error instanceof Error &&
-        (error.name === 'AuthenticationError' ||
-            error.message === JWT_EXPIRED_TOKEN ||
-            error.message === JWT_INVALID_TOKEN)
+        error.name === 'AuthenticationError' ||
+        error.message === JWT_EXPIRED_TOKEN ||
+        error.message === JWT_INVALID_TOKEN ||
+        // The auth service lets the errors of jose for a malformed token through.
+        (typeof code === 'string' && /^ERR_JW[ST]_/.test(code))
     );
 }
 

@@ -413,6 +413,30 @@ describe('LdapAuthProvider session cookie verification', () => {
         expect(resMock.clearCookie).toHaveBeenCalledWith(COOKIE_FIELD_KEY);
     });
 
+    it('a malformed cookie is refused like any invalid one', async () => {
+        const { provider, token } = createProvider();
+        jest.spyOn(auth, 'authenticate').mockRejectedValue(
+            Object.assign(new Error('Failed to parse the decoded payload'), {
+                name: 'JWTInvalid',
+                code: 'ERR_JWT_INVALID',
+            })
+        );
+        const reqMock = {
+            body: {},
+            cookies: { [COOKIE_FIELD_KEY]: token },
+            method: 'POST',
+        };
+        const resMock: any = resMockFor();
+        resMock.status.mockReturnValue(resMock);
+
+        await expect(
+            provider.refresh(reqMock as any, resMock as any)
+        ).rejects.toThrow(JWT_INVALID_TOKEN);
+        await provider.logout(reqMock as any, resMock as any);
+        expect(resMock.status).toHaveBeenCalledWith(200);
+        jest.restoreAllMocks();
+    });
+
     describe('when the store of ended sessions does not answer', () => {
         function withoutStore() {
             const created = createProvider();
