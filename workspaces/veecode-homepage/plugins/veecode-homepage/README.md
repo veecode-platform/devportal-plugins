@@ -1,14 +1,13 @@
 # VeeCode Homepage Plugin
 
-A comprehensive homepage plugin for Backstage that provides a customizable landing page with greeting components, content sections, and header functionality. This plugin serves as the main entry point for users accessing your developer portal.
+A homepage plugin for Backstage with a greeting, catalog totals, visited and starred pages, and quick links. It is the first page that users see in your developer portal.
 
 ## What it does
 
 The VeeCode Homepage plugin creates a modern, responsive homepage that includes:
 
-- **Header Component**: Customizable header with navigation and branding
-- **Home Greeting**: Personalized welcome section for users
-- **Home Content**: Flexible content area for displaying relevant information, metrics, and quick access to tools
+- **Home Greeting**: Welcome section with the name and avatar of the signed-in user
+- **Home Content**: Catalog totals, recently and top visited pages, starred entities, and a toolkit card with links
 - **Visit Tracking**: Built-in API for tracking user visits and popular content
 
 The plugin integrates seamlessly with Backstage's core components and theming system, providing a cohesive user experience.
@@ -30,24 +29,24 @@ Then add it to your app by importing it in your `App.tsx`:
 import { VeecodeHomepagePage } from '@veecode-platform/plugin-veecode-homepage';
 
 // In your routes
-<Route path="/" element={<VeecodeHomepagePage />} />
+<Route path="/" element={<VeecodeHomepagePage />} />;
 ```
 
 ### Dynamic Plugin Installation
 
-This plugin also supports dynamic loading and comes with a `-dynamic` version for Red Hat Developer Hub and other dynamic plugin environments.
+For VeeCode DevPortal, Red Hat Developer Hub and other portals that load dynamic plugins, the plugin is published as an OCI image. Add it to `dynamic-plugins.yaml`:
 
-Install the dynamic version:
-
-```bash
-yarn add @veecode-platform/plugin-veecode-homepage-dynamic
+```yaml
+plugins:
+  - package: oci://quay.io/veecode/veecode-platform-plugin-veecode-homepage:<tag>
+    disabled: false
 ```
 
 ## Configuration
 
-### Basic Configuration
+### Route and visit recorder
 
-Add the following to your `app-config.yaml`:
+In a portal that loads dynamic plugins, add the following to your `app-config.yaml`:
 
 ```yaml
 dynamicPlugins:
@@ -56,47 +55,38 @@ dynamicPlugins:
       dynamicRoutes:
         - path: /
           importName: VeecodeHomepagePage
-          config:
-            props:
-              width: 1500
-              height: 800
+      mountPoints:
+        - mountPoint: application/listener
+          importName: VisitListener
 ```
 
-### Advanced Configuration
+`VisitListener` records the visits that the "Recently Visited" and "Top Visited" cards show.
 
-You can customize various aspects of the homepage:
+### Colors
+
+The greeting background goes from `headerColor1` to `headerColor2`. The catalog totals and the "Top Visited" chart use shades of `headerColor1`. Both keys are optional:
 
 ```yaml
-homepage:
-  # Enable/disable components
-  components:
-    header: true
-    greeting: true
-    content: true
-  
-  # Customize greeting
-  greeting:
-    title: "Welcome to Your Developer Portal"
-    subtitle: "Everything you need to build great software"
-  
-  # Content sections
-  content:
-    showMetrics: true
-    showQuickAccess: true
-    showRecentActivity: true
+app:
+  branding:
+    theme:
+      light:
+        headerColor1: '#45556D'
+        headerColor2: '#86F4CE'
+      dark:
+        headerColor1: '#45556D'
+        headerColor2: '#86F4CE'
 ```
 
 ## Development
 
 ### Local Development
 
-You can serve the plugin in isolation by running:
+Run the development app from the workspace root, `workspaces/veecode-homepage`. It opens the homepage at `/`:
 
 ```bash
 yarn start
 ```
-
-This provides quicker iteration speed and faster startup with hot reloads. The development setup can be found in the [/dev](./dev) directory.
 
 ### Testing
 
