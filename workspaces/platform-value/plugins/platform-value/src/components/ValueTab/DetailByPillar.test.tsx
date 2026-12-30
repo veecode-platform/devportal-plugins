@@ -175,7 +175,7 @@ function overview(overrides: Partial<ValueOverview> = {}): ValueOverview {
     {
       pillar: 'loss-avoided',
       state: 'connected',
-      headline: headline(INCIDENT_LOSS, { status: 'ok', value: 141.61 }),
+      headline: headline(INCIDENT_LOSS, { status: 'ok', value: 120.25 }),
       supporting: [result(ROLLBACKS_AVOIDED, { status: 'ok', value: 3 })],
       more: [],
     },
@@ -300,7 +300,7 @@ describe('DetailByPillar', () => {
     const rows = within(table).getAllByRole('row');
 
     expect(rows.slice(1).map(cellTexts)).toEqual([
-      ['Incident loss', 'US$ 141.61', 'Measured', 'Prometheus'],
+      ['Incident loss', 'US$ 120.25', 'Measured', 'Prometheus'],
       ['Rollbacks avoided', '3', 'Measured', 'Loki'],
     ]);
   });

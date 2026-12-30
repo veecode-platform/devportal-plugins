@@ -3,16 +3,16 @@
 - **Status**: Accepted (owner decision, 2026-09-10)
 - **Date**: 2026-09-10
 - **Deciders**: André Fernandes (program owner)
-- **Migrated**: restated in `devportal-plugins` `CONTRIBUTING.md` (Host Backstage version) and enforced by `scripts/ci/check-backstage-version.js` — 2026-09-18, per [0007](https://github.com/veecode-platform/devportal-plugins-parent/blob/47ab25b/docs/adr/0007-rules-live-with-the-code-parent-keeps-business-decisions.md) §5
+- **Migrated**: restated in `devportal-plugins` `CONTRIBUTING.md` (Host Backstage version) and enforced by `scripts/ci/check-backstage-version.js` — 2026-09-18, per parent ADR-0007 §5
 - **Supersedes**: —
 - **Superseded by**: —
-- **Moved**: from `devportal-plugins-parent` `docs/adr/` to this repository on 2026-09-22, under [parent ADR-0007](https://github.com/veecode-platform/devportal-plugins-parent/blob/main/docs/adr/0007-rules-live-with-the-code-parent-keeps-business-decisions.md) §1 (a rule lives in the repository whose code it governs). Number kept, so `plugins ADR-NNNN` citations stay valid; history before the move is in [the parent](https://github.com/veecode-platform/devportal-plugins-parent/blob/47ab25b/docs/adr).
+- **Moved**: from the program's planning repository to this one on 2026-09-22, because a rule lives in the repository whose code it governs. Number kept, so `plugins ADR-NNNN` citations stay valid.
 
 ## Context
 
 Plugins built in `devportal-plugins` are loaded into one host: the DevPortal image built
 from `veecode-platform/devportal-core` (the RHDH fork). A dynamic artifact is only proven
-against the Backstage release that host ships (`devportal-planning` ADR-004, artifact
+against the Backstage release that host ships (platform ADR-004, artifact
 self-containment against the host contract).
 
 Today nothing ties the workspaces to that release:
@@ -73,5 +73,5 @@ to every workspace and fixes the source of truth.
 - **Pin a version by hand in the monorepo** (a root file with the target) — a second copy
   of the truth that nobody bumps; the host repo already declares it.
 - **Track the RHDH upstream release line instead of the fork** — the fork can re-anchor
-  independently (`devportal-planning` ADR-002 moved to `main`/1.52 before RHDH cut its
+  independently (platform ADR-002 moved to `main`/1.52 before RHDH cut its
   release branch); the fork is what we ship into.

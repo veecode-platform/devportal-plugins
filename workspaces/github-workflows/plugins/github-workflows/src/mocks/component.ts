@@ -26,12 +26,12 @@ export const entityMock = {
         'github.com/project-slug': 'mock-org/mock-repo',
         'backstage.io/techdocs-ref': 'dir:.',
         'argocd/app-name': 'mock-repo',
-        'github.com/workflows': 'nextjs.yml,nextjs.yml,nextjs.yml'
+        'github.com/workflows': 'ci.yml'
       },
     },
     spec: {
       type: 'website',
       lifecycle: 'experimental',
-      owner: 'group:default/admin',
+      owner: 'group:default/admins',
     },
   };

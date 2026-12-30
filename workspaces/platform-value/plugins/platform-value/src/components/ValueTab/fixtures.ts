@@ -232,8 +232,8 @@ export function lossAvoidedPillar(): PillarView {
     state: 'connected',
     headline: headline(
       idleSpend,
-      ok(141.61),
-      weeklyBuckets([20.11, 41.5, NOT_COLLECTED, 60, 20]),
+      ok(120.25),
+      weeklyBuckets([18.25, 36.5, NOT_COLLECTED, 45, 20.5]),
       COMPARISON_UNAVAILABLE,
     ),
     supporting: [],

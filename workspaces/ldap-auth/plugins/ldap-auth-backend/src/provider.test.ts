@@ -28,7 +28,7 @@ export function createProvider() {
     }));
     const findCatalogUser = jest.fn(async ({}) => ({
         profile: {
-            email: 'myemail@mail.com',
+            email: 'myemail@example.com',
             displayName: 'John Doeh',
         },
     }));

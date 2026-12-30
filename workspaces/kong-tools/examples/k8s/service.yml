@@ -6,6 +6,7 @@ metadata:
     konghq.com/path: "/ws"
 spec:
   type: ExternalName
+  # ViaCEP is a public postal code API. Use the host of your own service here.
   externalName: viacep.com.br
   ports:
   - protocol: TCP

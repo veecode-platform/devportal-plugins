@@ -11,7 +11,7 @@ packages in this workspace.
 The lifecycle reconciler consumes a teardown operation by deleting the catalog
 descriptor file from the project's default branch through the GitLab Files
 API. That deletion is an ordinary commit on the default branch, so it starts
-the project's own pipeline. First live teardown (2026-09-15): the pipeline
+the project's own pipeline. In a live teardown, the pipeline
 triggered by the unregister commit ran its `deploy` job and reinstalled the
 service the `destroy` job had removed two minutes earlier.
 
