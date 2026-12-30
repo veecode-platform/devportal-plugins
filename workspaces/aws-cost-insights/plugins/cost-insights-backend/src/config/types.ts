@@ -27,7 +27,8 @@ export type CostInsightsAwsConfigCostPerApp = {
   platformNamespaces: string[];
   thanosBaseUrl: string | undefined;
   environments: string[];
-  volumeStorageClass: string;
+  /** The storage class of the apps' volumes. Unset leaves the files line unmeasured. */
+  volumeStorageClass: string | undefined;
   databaseVcpus: number | undefined;
   databaseIdle: DatabaseIdleRule;
   /** Label matchers that name one server's database metrics, such as job="...". Empty for every server. */

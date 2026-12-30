@@ -71,6 +71,15 @@ describe('database settings of the cost per app', () => {
   });
 });
 
+describe('platform defaults of the cost per app', () => {
+  it('counts only kube-system as the platform, and names no storage class', () => {
+    expect(costPerAppWith({})).toMatchObject({
+      platformNamespaces: ['kube-system'],
+      volumeStorageClass: undefined,
+    });
+  });
+});
+
 describe('linked account of the cost per app', () => {
   it('reads the linked account apart from the credentials account', () => {
     const config = costExplorerWith({

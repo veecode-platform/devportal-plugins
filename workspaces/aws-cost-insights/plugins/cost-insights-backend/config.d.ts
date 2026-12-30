@@ -18,7 +18,9 @@ export interface Config {
          */
         labelKey?: string;
         /**
-         * Namespaces of the platform itself. Their cost is the platform line, not divided among apps.
+         * Namespaces of the platform itself, such as the ones of the ingress, the monitoring
+         * and the operators. Their cost is the platform line, not divided among apps.
+         * Default: kube-system.
          * @visibility backend
          */
         platformNamespaces?: string[];
@@ -42,7 +44,8 @@ export interface Config {
          */
         environments?: string[];
         /**
-         * Storage class of the EFS volumes measured per app.
+         * Storage class of the EFS volumes measured per app. Without it the
+         * files line is not measured.
          * @visibility backend
          */
         volumeStorageClass?: string;

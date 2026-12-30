@@ -34,20 +34,9 @@ export function readCostInsightsAwsConfig(
   };
 }
 
-// Provisional defaults: the rules a platform team can change in the portal config.
-const DEFAULT_PLATFORM_NAMESPACES = [
-  'kong',
-  'observability',
-  'kube-system',
-  'platform',
-  'platform-db',
-  'karpenter',
-  'reloader',
-  'keda',
-  'cnpg-system',
-  'external-secrets',
-  'opentelemetry-operator-system',
-];
+// Every cluster has this namespace; the others of a platform come from the config.
+const DEFAULT_PLATFORM_NAMESPACES = ['kube-system'];
+// Service names of the AWS bill, the same for every account.
 const DEFAULT_SHARED_SERVICES = [
   'Amazon Elastic Container Service for Kubernetes',
   'Amazon Elastic Load Balancing',
@@ -92,8 +81,8 @@ function readEnvironments(environments: string[]): string[] {
   return environments;
 }
 
-function readStorageClass(name: string): string {
-  if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(name)) {
+function readStorageClass(name: string | undefined): string | undefined {
+  if (name !== undefined && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(name)) {
     throw new Error(
       'Invalid config value for aws.costInsights.usage.volumeStorageClass. Accepted value: a Kubernetes storage class name',
     );
@@ -145,7 +134,7 @@ function readCostInsightsAwsConfigCostPerApp(
       usage?.getOptionalStringArray('environments') ?? ['dev'],
     ),
     volumeStorageClass: readStorageClass(
-      usage?.getOptionalString('volumeStorageClass') ?? 'efs-apps',
+      usage?.getOptionalString('volumeStorageClass'),
     ),
     databaseVcpus: readDatabaseVcpus(usage?.getOptionalNumber('databaseVcpus')),
     databaseIdle: readDatabaseIdle(usage?.getOptionalString('databaseIdle')),

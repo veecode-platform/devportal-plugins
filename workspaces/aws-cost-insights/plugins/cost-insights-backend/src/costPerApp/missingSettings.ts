@@ -42,5 +42,11 @@ export function missingSettings(
       lines: ['database'],
     });
   }
+  if (!config.volumeStorageClass) {
+    missing.push({
+      setting: 'aws.costInsights.usage.volumeStorageClass',
+      lines: ['files'],
+    });
+  }
   return missing;
 }

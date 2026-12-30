@@ -57,10 +57,11 @@ answer 503 with the code `opencost-not-configured`.
 - `aws.costInsights.opencost.labelKey`: the label whose value names the app on
   each pod. Default: `app.kubernetes.io/part-of`.
 - `aws.costInsights.opencost.platformNamespaces`: the namespaces of the platform.
-  Their cost is the platform line, not divided among apps. Default: `kong`,
-  `observability`, `kube-system`, `platform`, `platform-db`, `karpenter`,
-  `reloader`, `keda`, `cnpg-system`, `external-secrets` and
-  `opentelemetry-operator-system`.
+  Their cost is the platform line, not divided among apps. Default: `kube-system`.
+  List here the namespaces of the ingress, the monitoring and the operators too:
+  a workload outside the list counts for the app that its label names, or for no
+  app. The report is computed when it is asked for, so a change applies to past
+  months too.
 - `aws.costInsights.thanos.baseUrl`: the Thanos Query API, read for the database
   and volume usage. The backend calls it with no authentication headers.
 - The cluster, database and files lines of the cost per app need both
@@ -68,6 +69,9 @@ answer 503 with the code `opencost-not-configured`.
   unmeasured, and the startup log and the cost page name the missing setting.
 - `aws.costInsights.usage`: the rules that split database and file costs. The
   database line is unavailable without `databaseVcpus`.
+- `aws.costInsights.usage.volumeStorageClass`: the storage class of the EFS
+  volumes measured per app. It has no default. Without it, the files line is not
+  measured and the EFS cost stays unassigned.
 - `aws.costInsights.costExplorer.sharedServices`: the AWS service names whose cost
   is the platform's shared line, not divided among apps. Default: Amazon Elastic
   Container Service for Kubernetes, Amazon Elastic Load Balancing, Amazon

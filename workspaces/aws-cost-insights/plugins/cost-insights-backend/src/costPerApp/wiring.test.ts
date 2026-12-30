@@ -32,7 +32,10 @@ const MONTH = '2026-11';
 function configWith(
   costExplorer: Record<string, string>,
   sources: { opencost?: boolean; thanos?: boolean } = {},
-  usage: Record<string, string | number> = { databaseVcpus: 2 },
+  usage: Record<string, string | number> = {
+    databaseVcpus: 2,
+    volumeStorageClass: 'efs-example',
+  },
 ) {
   const { opencost = true, thanos = true } = sources;
   return readCostInsightsAwsConfig(
@@ -291,7 +294,7 @@ describe('createCostPerAppSourceFromConfig', () => {
     const { services } = servicesWith({ getClient: async () => knex });
 
     await createCostPerAppSourceFromConfig(
-      configWith({}, {}, {}),
+      configWith({}, {}, { volumeStorageClass: 'efs-example' }),
       credentialsStub() as unknown as AwsCredentialsManager,
       services,
     );
@@ -299,6 +302,22 @@ describe('createCostPerAppSourceFromConfig', () => {
     expect(services.logger.warn).toHaveBeenCalledTimes(1);
     expect(services.logger.warn).toHaveBeenCalledWith(
       'cost per app: aws.costInsights.usage.databaseVcpus is not set. Lines that need it: database',
+    );
+  });
+
+  it('names the storage class in the log when it is not set, since the files line needs it', async () => {
+    const knex = await databases.init('SQLITE_3');
+    const { services } = servicesWith({ getClient: async () => knex });
+
+    await createCostPerAppSourceFromConfig(
+      configWith({}, {}, { databaseVcpus: 2 }),
+      credentialsStub() as unknown as AwsCredentialsManager,
+      services,
+    );
+
+    expect(services.logger.warn).toHaveBeenCalledTimes(1);
+    expect(services.logger.warn).toHaveBeenCalledWith(
+      'cost per app: aws.costInsights.usage.volumeStorageClass is not set. Lines that need it: files',
     );
   });
 

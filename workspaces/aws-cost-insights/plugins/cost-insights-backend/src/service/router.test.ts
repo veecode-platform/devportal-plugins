@@ -398,6 +398,10 @@ describe('createRouter', () => {
           setting: 'aws.costInsights.usage.databaseVcpus',
           lines: ['database'],
         },
+        {
+          setting: 'aws.costInsights.usage.volumeStorageClass',
+          lines: ['files'],
+        },
       ]);
     });
   });

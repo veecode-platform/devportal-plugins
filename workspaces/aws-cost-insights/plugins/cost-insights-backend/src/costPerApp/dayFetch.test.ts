@@ -11,6 +11,7 @@
  * limitations under the License.
  */
 
+import { createHash } from 'crypto';
 import { costPerAppConfig } from './fixtures';
 import { databaseLoadQuery } from './databaseLoad';
 import { fetchDayUsage, usageSourceKey } from './dayFetch';
@@ -136,6 +137,28 @@ describe('fetchDayUsage', () => {
     expect(volume.searchParams.get('query')).toBe(
       volumeBytesQuery('efs-apps', '86399s'),
     );
+  });
+
+  it('asks for no volumes without a storage class, and marks the files of the day as not measured', async () => {
+    const { getter, onThanos } = dayGetter({
+      volumes: [{ metric: { namespace: 'app-a-dev' }, value: [0, '4000'] }],
+    });
+
+    const usage = await fetchDayUsage(
+      costPerAppConfig({ volumeStorageClass: undefined }),
+      DAY,
+      getter,
+    );
+
+    expect(
+      onThanos().filter(url =>
+        url.searchParams.get('query')?.includes('kubelet_volume'),
+      ),
+    ).toEqual([]);
+    expect(usage).toMatchObject({
+      volumesMeasured: false,
+      volumeByteHours: {},
+    });
   });
 
   it('asks Thanos for one active-session point per hour, from an hour after the day starts up to its end', async () => {
@@ -288,6 +311,25 @@ describe('usageSourceKey', () => {
 
     expect(key).toMatch(/^[0-9a-f]{64}$/);
     expect(usageSourceKey(costPerAppConfig())).toBe(key);
+  });
+
+  it('keeps the days that an install with no storage class already stored', () => {
+    const stored = createHash('sha256')
+      .update(
+        JSON.stringify([
+          'http://opencost.example',
+          'http://thanos.example',
+          'app.kubernetes.io/part-of',
+          ['dev'],
+          '',
+          'efs-apps',
+        ]),
+      )
+      .digest('hex');
+
+    expect(
+      usageSourceKey(costPerAppConfig({ volumeStorageClass: undefined })),
+    ).toBe(stored);
   });
 
   it.each([
