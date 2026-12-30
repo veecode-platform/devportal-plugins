@@ -28,8 +28,16 @@ export function validateConfigurationFormat(
     throw new ConfigFormatError(
       "Invalid installation configuration, 'plugins' field must be a list",
     );
+  const packageNames = new Set<string>();
   for (const item of plugins.items) {
     validatePackageFormat(item);
+    const packageName = item.get('package') as string;
+    if (packageNames.has(packageName)) {
+      throw new ConfigFormatError(
+        `Invalid installation configuration, package '${packageName}' is listed more than once`,
+      );
+    }
+    packageNames.add(packageName);
   }
 }
 
@@ -126,4 +134,33 @@ export function findYamlSyntaxError(text: string): string | undefined {
   const { line, col } = lineCounter.linePos(offset);
   const reason = error.message.split(' at line ')[0];
   return `Invalid YAML at line ${line}, column ${col}: ${reason}`;
+}
+
+/**
+ * Parses the text of the installation file. The backend later writes the whole
+ * file again, so anything that cannot be read is an error that names the file
+ * and the problem. The error goes to the log, so it leaves out the reason of
+ * the parser, which can repeat a value of the file.
+ */
+export function parseInstallationFile(text: string, file: string) {
+  const fail = (problem: string) =>
+    new ConfigFormatError(
+      `Cannot read the installation file ${file}: ${problem}`,
+    );
+
+  const syntaxError = findYamlSyntaxError(text);
+  if (syntaxError) throw fail(syntaxError.split(': ')[0]);
+
+  const doc = parseDocument(text);
+  try {
+    validateConfigurationFormat(doc);
+  } catch (e) {
+    throw fail((e as Error).message);
+  }
+  try {
+    doc.toJS();
+  } catch {
+    throw fail('Invalid YAML, an alias cannot be resolved');
+  }
+  return doc;
 }

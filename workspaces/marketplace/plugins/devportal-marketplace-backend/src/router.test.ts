@@ -25,6 +25,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import request from 'supertest';
+import { parse, stringify } from 'yaml';
 
 import { InstallationDataService } from './installation/InstallationDataService';
 import { createRouter } from './router';
@@ -566,6 +567,87 @@ describe('POST /plugin/:namespace/:name/configuration', () => {
       expect(stored.body.configYaml ?? '').not.toContain('sonarqube');
     },
   );
+});
+
+describe('an installation file that cannot be read', () => {
+  it('leaves the portal running and answers a change with the reason', async () => {
+    const config = withInstallationFile() as {
+      extensions: { installation: { saveToSingleFile: { file: string } } };
+    };
+    const { file } = config.extensions.installation.saveToSingleFile;
+    const content = `plugins:\n  - package: "${INSTALLED_NOW}\n`;
+    fs.writeFileSync(file, content);
+
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [], config });
+
+    await request(app).get('/loaded-plugins').expect(200);
+    const response = await request(app)
+      .patch('/package/default/example-fresh/configuration/disable')
+      .send({ disabled: false });
+    expect(response.status).toBe(500);
+    expect(response.text).toContain('Cannot read the installation file');
+    expect(fs.readFileSync(file, 'utf-8')).toBe(content);
+  });
+});
+
+describe('enabling a package that is already stored', () => {
+  it.each([
+    '/package/default/example-editor/configuration/disable',
+    '/plugin/default/example-editor/configuration/disable',
+  ])('keeps every stored field after PATCH %s', async url => {
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+    const stored = {
+      package: EDITOR,
+      disabled: false,
+      integrity: 'sha512-example',
+      pullPolicy: 'Always',
+      pluginConfig: { sonarqube: { baseUrl: 'https://sonar.example.com' } },
+    };
+    await request(app)
+      .post('/package/default/example-editor/configuration')
+      .send({ configYaml: stringify(stored) })
+      .expect(200);
+
+    for (const disabled of [true, false]) {
+      await request(app).patch(url).send({ disabled }).expect(200);
+
+      const answer = await request(app).get(
+        '/package/default/example-editor/configuration',
+      );
+      expect(parse(answer.body.configYaml)).toEqual([{ ...stored, disabled }]);
+    }
+  });
+
+  it('adds the example configuration next to the stored fields', async () => {
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+    await request(app)
+      .post('/package/default/example-editor/configuration')
+      .send({
+        configYaml: stringify({
+          package: EDITOR,
+          disabled: true,
+          integrity: 'sha512-example',
+        }),
+      })
+      .expect(200);
+
+    await request(app)
+      .patch('/package/default/example-editor/configuration/disable')
+      .send({ disabled: false })
+      .expect(200);
+
+    const answer = await request(app).get(
+      '/package/default/example-editor/configuration',
+    );
+    expect(parse(answer.body.configYaml)).toEqual([
+      {
+        package: EDITOR,
+        disabled: false,
+        integrity: 'sha512-example',
+        pluginConfig: { sonarqube: { baseUrl: '${SONARQUBE_URL}' } },
+      },
+    ]);
+  });
 });
 
 describe('extensions.installation.enabled', () => {

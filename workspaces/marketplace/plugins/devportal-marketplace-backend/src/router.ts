@@ -775,8 +775,9 @@ export async function createRouter(
   const changedThisSession = new Set<string>();
 
   /**
-   * Builds a YAML string for a single package entry, optionally including
-   * pluginConfig from the Package entity's appConfigExamples[0].content.
+   * Builds a YAML string for a single package entry with the fields already
+   * stored for it, optionally including pluginConfig from the Package entity's
+   * appConfigExamples[0].content.
    *
    * Always returns a YAML map (not sequence), because
    * updatePackageConfig → validatePackageFormat expects isMap(contents).
@@ -793,25 +794,21 @@ export async function createRouter(
     },
     existingConfig: string | undefined,
   ): string => {
-    // Extract existing pluginConfig if present.
     // getPackageConfig returns a YAML sequence: "- package: ...\n  pluginConfig: ..."
-    // We parse it and pull pluginConfig from the first (only) map item.
-    let existingPluginConfig: unknown | undefined;
+    // The first (only) item is the stored entry.
+    let stored: Record<string, unknown> = {};
     if (existingConfig) {
       try {
-        const doc = parseDocument(existingConfig);
-        const seq = doc.contents as any;
-        const firstItem = seq?.items?.[0];
-        if (firstItem?.has?.('pluginConfig')) {
-          existingPluginConfig = firstItem.toJSON?.().pluginConfig;
-        }
+        stored = parseDocument(existingConfig).toJS()?.[0] ?? {};
       } catch {
         // If parsing fails, treat as no existing config
       }
     }
+    const { pluginConfig: existingPluginConfig, ...storedFields } = stored;
 
     // Always build a fresh document (single map, not sequence)
     const entry: Record<string, unknown> = {
+      ...storedFields,
       package: dynamicArtifact,
       disabled,
     };

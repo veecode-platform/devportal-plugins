@@ -1,5 +1,12 @@
 # devportal-marketplace-backend
 
+## 0.4.1
+
+### Patch Changes
+
+- The backend leaves the file of `extensions.installation.saveToSingleFile.file` untouched when it cannot read all of it into an empty database: YAML with a syntax error, a file without a `plugins` list, an entry that is not a map or has an invalid field, or a package listed twice. The portal starts with plugin installation turned off, and the backend log and the answer of the installation routes name the file and the problem. Correct the file and restart the portal to turn installation on. A missing or empty file is a normal first start, and YAML aliases in the file are stored with their values.
+- Enabling a package keeps every field stored for it, such as `integrity`. Only `package` and `disabled` change, and the first `appConfigExamples` entry is still added when there is no `pluginConfig`.
+
 ## 0.4.0
 
 ### Minor Changes
