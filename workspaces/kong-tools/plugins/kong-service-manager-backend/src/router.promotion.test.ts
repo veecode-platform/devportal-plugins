@@ -439,7 +439,7 @@ describe('promote to code (Task P3)', () => {
         expect(gitlabClient.deleteBranch).not.toHaveBeenCalled();
         expect(gitlabClient.commitEdits).not.toHaveBeenCalled();
         // The refusal ends the record, so the route can be promoted again later.
-        expect(promotionStore.transition).toHaveBeenLastCalledWith(draftRow().id, 'failed', {
+        expect(promotionStore.transition).toHaveBeenLastCalledWith(draftRow().id, 'discarded', {
           detail: res.body.error.message,
         });
       } finally {
@@ -1523,7 +1523,7 @@ describe('delete to code / demote (issue #3)', () => {
       expect(res.status).toBe(409);
       expect(res.body.error.message).toMatch(/Another promotion of 'rate-limiting' is open/);
       expect(gitlabClient.commitEdits).not.toHaveBeenCalled();
-      expect(promotionStore.transition).toHaveBeenLastCalledWith(draftRow().id, 'failed', {
+      expect(promotionStore.transition).toHaveBeenLastCalledWith(draftRow().id, 'discarded', {
         detail: res.body.error.message,
       });
     } finally {

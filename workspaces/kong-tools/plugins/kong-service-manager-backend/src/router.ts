@@ -1156,7 +1156,7 @@ export async function createRouter({
           // This route has nothing in GitLab, so its record ends here and it
           // can be promoted once the other merge request is merged or closed.
           const message = `Another promotion of '${adapter.pluginType}' is open in this repository (${mr.webUrl}); merge or close it first`;
-          await promotionStore.transition(promotion.id, 'failed', { detail: message });
+          await promotionStore.transition(promotion.id, 'discarded', { detail: message });
           throw new ConflictError(message);
         }
         if (!mr) {
@@ -1517,7 +1517,7 @@ export async function createRouter({
           // This route has nothing in GitLab, so its record ends here and it
           // can be promoted once the other merge request is merged or closed.
           const message = `Another promotion of '${adapter.pluginType}' is open in this repository (${mr.webUrl}); merge or close it first`;
-          await promotionStore.transition(promotion.id, 'failed', { detail: message });
+          await promotionStore.transition(promotion.id, 'discarded', { detail: message });
           throw new ConflictError(message);
         }
         if (!mr) {
