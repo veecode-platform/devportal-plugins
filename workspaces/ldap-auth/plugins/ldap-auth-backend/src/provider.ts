@@ -16,7 +16,12 @@ import {
 } from '@backstage/plugin-auth-node';
 
 import { AuthenticationError } from '@backstage/errors';
-import { AUTH_MISSING_CREDENTIALS, JWT_INVALID_TOKEN } from './errors';
+import type { AuthService } from '@backstage/backend-plugin-api';
+import {
+    AUTH_MISSING_CREDENTIALS,
+    JWT_EXPIRED_TOKEN,
+    JWT_INVALID_TOKEN,
+} from './errors';
 
 import {
     parseJwtPayload,
@@ -34,6 +39,18 @@ import {
 
 import { defaultCheckUserExists, defaultLDAPAuthentication } from './ldap';
 
+function isRefusedToken(error: unknown): boolean {
+    if (!(error instanceof Error)) return false;
+    const { code } = error as { code?: unknown };
+    return (
+        error.name === 'AuthenticationError' ||
+        error.message === JWT_EXPIRED_TOKEN ||
+        error.message === JWT_INVALID_TOKEN ||
+        // The auth service lets the errors of jose for a malformed token through.
+        (typeof code === 'string' && /^ERR_JW[ST]_/.test(code))
+    );
+}
+
 export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
     private readonly checkUserExists: typeof defaultCheckUserExists;
     private readonly ldapAuthentication: typeof defaultLDAPAuthentication;
@@ -43,6 +60,7 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
     private readonly jwtValidator: TokenValidator;
     private readonly ldapAuthenticationOptions: AuthenticationOptions;
     private readonly cookies: CookiesOptions;
+    private readonly auth?: AuthService;
 
     constructor(options: ProviderConstructor) {
         this.authHandler = options.authHandler;
@@ -53,6 +71,7 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
         this.ldapAuthenticationOptions = options.ldapAuthenticationOptions;
         this.cookies = options.cookies as CookiesOptions;
         this.jwtValidator = options.tokenValidator || new TokenValidatorNoop();
+        this.auth = options.auth;
     }
 
     // must keep this methods for the interface
@@ -74,6 +93,34 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
         if (!exists) throw new Error(JWT_INVALID_TOKEN);
     }
 
+    // Returns the user of a session the auth backend signed and that is still
+    // valid. isValid also rejects a session that was logged out or refreshed.
+    // A failure that says nothing about the token, such as a store that does not
+    // answer, is thrown.
+    private async verifyCookie(
+        token: string
+    ): Promise<{ uid: string; userEntityRef: string } | undefined> {
+        if (!this.auth) return undefined;
+        try {
+            const credentials = await this.auth.authenticate(token);
+            if (
+                !this.auth.isPrincipal(credentials, 'user') ||
+                credentials.principal.actor
+            ) {
+                return undefined;
+            }
+            const { userEntityRef } = credentials.principal;
+            if (!(await this.jwtValidator.isValid(token))) return undefined;
+
+            // user is in format `[<kind>:][<namespace>/]<username>`
+            const uid = userEntityRef.split(':').at(-1)!.split('/').at(-1)!;
+            return { uid, userEntityRef };
+        } catch (error) {
+            if (isRefusedToken(error)) return undefined;
+            throw error;
+        }
+    }
+
     async refresh(req: Request, res: Response): Promise<void> {
         try {
             if (req.method !== 'POST') {
@@ -82,8 +129,16 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
             const { username, password } = req.body;
             const ctx = this.resolverContext;
             const token = req.cookies?.[this.cookies.field];
+            const session = token
+                ? await this.verifyCookie(token as string).catch(error => {
+                      // The password proves who the user is without the cookie.
+                      if (username && password) return undefined;
+                      throw error;
+                  })
+                : undefined;
 
             let result: UserIdentityId;
+            let restoredUser: string | undefined;
 
             if (username && password) {
                 const { uid } = await this.ldapAuthentication(
@@ -94,22 +149,21 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
                 );
                 result = { uid: uid as string };
             } else if (token) {
-                // this throws if the token is invalid or expired
-                await this.jwtValidator.isValid(token as string);
+                if (!session) {
+                    throw new AuthenticationError(JWT_INVALID_TOKEN);
+                }
+                await this.check(session.uid);
 
-                const { sub } = parseJwtPayload(token as string);
-
-                // user is in format `[<kind>:][<namespace>/]<username>`
-                const uid = sub.split(':').at(-1)!.split('/').at(-1);
-                await this.check(uid as string);
-
-                result = { uid: uid as string };
+                result = { uid: session.uid };
+                restoredUser = session.userEntityRef;
             } else {
                 throw new AuthenticationError(AUTH_MISSING_CREDENTIALS);
             }
 
-            // invalidate old token
-            if (token) await this.jwtValidator.invalidateToken(token);
+            // invalidate old token, only when it is a session we issued
+            if (session) {
+                await this.jwtValidator.invalidateToken(token as string);
+            }
 
             // This is used to return a backstage formated profile object
             const { profile } = await this.authHandler(
@@ -123,6 +177,15 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
                 ctx
             );
 
+            const { sub, exp } = parseJwtPayload(
+                backstageIdentity.token as string
+            );
+            // The uid has no kind or namespace, so the resolver can find another
+            // entity with the same name.
+            if (restoredUser && sub !== restoredUser) {
+                throw new AuthenticationError(JWT_INVALID_TOKEN);
+            }
+
             const response = {
                 providerInfo: {},
                 profile,
@@ -132,7 +195,6 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
                     prepareBackstageIdentityResponse(backstageIdentity),
             };
 
-            const { exp } = parseJwtPayload(backstageIdentity.token as string);
             // maxAge value should be relative to now()
             // if it's negative it's expired already
             // should not happen but in case it will trigger browser for login page
@@ -157,13 +219,18 @@ export class ProviderLdapAuthProvider implements AuthProviderRouteHandlers {
     }
 
     async logout(req: Request, res: Response): Promise<void> {
-        const token = req.cookies?.[this.cookies.field];
-        // this throws if the token is invalid
-        await this.jwtValidator.isValid(token as string);
-
-        this.jwtValidator.logout(token, normalizeTime(Date.now()));
-
+        // Set before the session is recorded as ended, so an error there still
+        // clears the cookie.
         res.clearCookie(this.cookies.field);
+
+        const token = req.cookies?.[this.cookies.field];
+        if (token && (await this.verifyCookie(token as string))) {
+            await this.jwtValidator.logout(
+                token as string,
+                normalizeTime(Date.now())
+            );
+        }
+
         res.status(200).end();
     }
 }
@@ -172,17 +239,28 @@ export const ldap = {
     create(options: ProviderCreateOptions) {
         return (factoryOptions: {
             config: ConfigLike;
+            // address of the auth plugin as the browser sees it
+            baseUrl?: string;
             logger?: { warn(message: string): void };
             resolverContext: AuthResolverContext;
         }) => {
-            const { config, logger, resolverContext } = factoryOptions;
+            const { config, baseUrl, logger, resolverContext } = factoryOptions;
             const cnf = resolveProviderConfig(config, {
                 warn: message => logger?.warn(message),
             });
 
+            if (!options.auth) {
+                logger?.warn(
+                    'ldap-auth: session cookies are refused because no auth service was given; pass { auth: coreServices.auth } to ldap.create'
+                );
+            }
+
             cnf.cookies = {
                 field: cnf?.cookies?.field || COOKIE_FIELD_KEY,
-                secure: cnf?.cookies?.secure || false,
+                secure:
+                    cnf?.cookies?.secure ??
+                    baseUrl?.startsWith('https:') ??
+                    false,
             };
 
             const authHandler =
@@ -215,6 +293,7 @@ export const ldap = {
                 ldapAuthentication,
                 resolverContext,
                 tokenValidator: options.tokenValidator,
+                auth: options.auth,
             });
         };
     },

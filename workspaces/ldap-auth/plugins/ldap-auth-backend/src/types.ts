@@ -97,7 +97,10 @@ import type { TokenValidator } from './jwt';
 import type { AuthResolverContext } from '@backstage/plugin-auth-node';
 import type { AuthenticationOptions } from 'ldap-authentication';
 import type { ProfileInfo } from '@backstage/core-plugin-api';
-import type { RootConfigService } from '@backstage/backend-plugin-api';
+import type {
+    AuthService,
+    RootConfigService,
+} from '@backstage/backend-plugin-api';
 import { defaultAuthHandler, defaultSigninResolver } from './auth';
 import { defaultCheckUserExists, defaultLDAPAuthentication } from './ldap';
 
@@ -148,6 +151,8 @@ export type ProviderCreateOptions = {
     resolvers?: Resolvers;
     // Custom validator function for the JWT token if needed
     tokenValidator?: TokenValidator;
+    // Backstage auth service, used to verify the session cookie
+    auth?: AuthService;
 };
 
 export type ProviderConstructor = {
@@ -159,4 +164,5 @@ export type ProviderConstructor = {
     ldapAuthentication: typeof defaultLDAPAuthentication;
     resolverContext: AuthResolverContext;
     tokenValidator?: TokenValidator;
+    auth?: AuthService;
 };

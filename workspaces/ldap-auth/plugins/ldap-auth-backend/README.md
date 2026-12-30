@@ -45,6 +45,8 @@ This plugin works in conjunction with:
   - [Installation](#installation)
   - [Configuration](#configuration)
     - [LDAP Connection](#ldap-connection)
+    - [Session Cookie](#session-cookie)
+    - [Catalog Users](#catalog-users)
     - [Backend Registration](#backend-registration)
     - [Token Storage (Optional)](#token-storage-optional)
   - [Custom LDAP Logic](#custom-ldap-logic)
@@ -86,10 +88,6 @@ auth:
     ldap:
       # Environment-specific configuration (e.g., development, production)
       development:
-        cookies:
-          secure: false # Set to true for HTTPS
-          field: 'backstage-token'
-
         ldapAuthenticationOptions:
           userSearchBase: 'ou=People,dc=example,dc=com' # REQUIRED
           usernameAttribute: 'uid' # User unique identifier attribute
@@ -100,19 +98,48 @@ auth:
           adminPassword: '${LDAP_SECRET}'
           
           ldapOpts:
-            url: '${LDAP_URL}' # e.g., 'ldap://localhost:389' or 'ldaps://ldap.example.com:636'
+            url: '${LDAP_URL}' # e.g., 'ldaps://ldap.example.com:636'
+            # Milliseconds for each LDAP operation. Without it, there is no limit.
+            timeout: 10000
             tlsOptions:
-              rejectUnauthorized: false # Set to true in production
+              # Refuses a server whose certificate cannot be verified.
+              rejectUnauthorized: true
+              # Certificate of a private CA, in PEM format:
+              # ca:
+              #   $file: ./ldap-ca.crt
 ```
 
 **Environment Variables:**
 
 ```bash
-export LDAP_URL="ldap://localhost:389"
+export LDAP_URL="ldaps://ldap.example.com:636"
 export LDAP_SECRET="admin-password"
 ```
 
+With an `ldap://` address, the sign-in is encrypted only when `ldapAuthenticationOptions.starttls` is `true`. Otherwise the passwords travel in plain text, which is acceptable only for a local test server.
+
 > **Note:** This plugin uses [`ldap-authentication`](https://github.com/shaozi/ldap-authentication) for LDAP operations. The `ldapOpts` are passed to [`ldapjs`](https://github.com/ldapjs/node-ldapjs).
+
+The plugin declares `adminPassword` as a secret in its configuration schema, so Backstage hides the value in the logs and in `backstage-cli config:print`. This works with the options directly under `ldap` and under an environment.
+
+### Session Cookie
+
+The session is kept in an `HttpOnly` cookie. Both settings are optional and go next to `ldapAuthenticationOptions` (under the environment, when you use one):
+
+| Setting | Description | Default |
+|---------|-------------|---------|
+| `cookies.secure` | The browser sends the cookie only over `https` | `true` when `backend.baseUrl` starts with `https`, otherwise `false` |
+| `cookies.field` | Name of the cookie | `backstage-token` |
+
+Behind a proxy that ends TLS, `backend.baseUrl` is the `https` address that the browser uses, so the default is `true`. Set `cookies.secure: false` when `backend.baseUrl` starts with `https` and users also open the portal over plain `http`: without it, the browser drops the cookie there and asks for the password on every reload.
+
+The cookie has no `SameSite` attribute, so the browser applies its own default.
+
+### Catalog Users
+
+The default resolvers sign in the `User` in the `default` namespace whose `metadata.name` equals the value of the `usernameAttribute` of the LDAP entry. Without `adminDn`, that attribute also builds the DN used to sign in.
+
+To match users by another name, by an annotation or in another namespace, register your own `authHandler`, `signIn` resolver and `checkUserExists` through `ldapAuthExtensionPoint`. At sign-in, `authHandler` and the `signIn` resolver receive the value of `usernameAttribute` as `uid`. When a session is restored or refreshed, all three receive the name of the catalog entity instead, so they must accept both. The `signIn` resolver must then return the entity of the session: with any other one, the session is refused.
 
 ### Backend Registration
 
@@ -143,10 +170,34 @@ That's it! The plugin automatically:
 - Registers `/api/auth/ldap/refresh` endpoint (login & token refresh)
 - Registers `/api/auth/ldap/logout` endpoint (invalidate token)
 - Uses in-memory token storage by default
+- Accepts a session cookie only when the auth backend signed it, its token has not expired, and the session has not been logged out or refreshed since
+
+The cookie can hold any user token that the portal issued, whichever provider signed the user in, while that user exists in LDAP. Password login does not depend on the cookie: an invalid or expired cookie is ignored when a username and password are sent.
+
+### Calling `ldap.create` yourself
+
+When you create the provider with `ldap.create()`, pass the auth service so the plugin can verify session cookies:
+
+```typescript
+import { coreServices } from '@backstage/backend-plugin-api';
+
+// in registerInit, with `auth: coreServices.auth` and
+// `tokenValidator: tokenValidatorRef` listed in deps
+providers.registerProvider({
+  providerId: 'ldap',
+  factory: ldap.create({
+    auth,
+    tokenValidator,
+    // ...your other options
+  }),
+});
+```
+
+Without `auth`, password login still works, session cookies are refused, and the log warns at startup. `tokenValidatorRef` is exported by this package and gives the validator described below. Without `tokenValidator`, a logout clears the cookie of the browser and records nothing.
 
 ### Token Storage (Optional)
 
-By default, tokens are stored **in-memory**. For production or multi-instance deployments, use **PostgreSQL**:
+By default, the list of ended sessions lives **in memory**: after a restart, or in another replica, an ended session is accepted again, and can be renewed, while its token has not expired. For production or multi-instance deployments, use **PostgreSQL**:
 
 ```typescript
 import { createBackend } from '@backstage/backend-defaults';
@@ -178,15 +229,18 @@ backend.start();
 
 ## Custom LDAP Logic
 
-You can customize the authentication flow and user validation logic using backend modules.
+You can customize the authentication flow and user validation logic using backend modules. `ldapAuth.set` replaces everything set before, so pass all your resolvers in one call.
 
 ### Custom Authentication Function
 
-Override the default LDAP authentication logic:
+Wrap the default authentication, which binds to the LDAP server with the username and the password that the user typed. This example accepts a username in upper or lower case:
 
 ```typescript
-import { coreServices, createBackendModule } from '@backstage/backend-plugin-api';
-import { ldapAuthExtensionPoint } from '@veecode-platform/backstage-plugin-ldap-auth-backend';
+import { createBackendModule } from '@backstage/backend-plugin-api';
+import {
+  defaultLDAPAuthentication,
+  ldapAuthExtensionPoint,
+} from '@veecode-platform/backstage-plugin-ldap-auth-backend';
 
 export default createBackendModule({
   pluginId: 'auth',
@@ -194,10 +248,9 @@ export default createBackendModule({
   register(reg) {
     reg.registerInit({
       deps: {
-        config: coreServices.rootConfig,
         ldapAuth: ldapAuthExtensionPoint,
       },
-      async init({ config, ldapAuth }) {
+      async init({ ldapAuth }) {
         ldapAuth.set({
           resolvers: {
             async ldapAuthentication(
@@ -206,14 +259,13 @@ export default createBackendModule({
               ldapOptions,
               authFunction
             ) {
-              // Customize LDAP options or authentication logic
-              console.log(`Authenticating user: ${username}`);
-              
-              // Call the default auth function with modified options
-              const user = await authFunction(ldapOptions);
-              
-              // Return user identifier
-              return { uid: user.uid };
+              // Throws when the LDAP server refuses the username or the password
+              return defaultLDAPAuthentication(
+                username.toLowerCase(),
+                password,
+                ldapOptions,
+                authFunction
+              );
             },
           },
         });
@@ -231,34 +283,34 @@ backend.add(import('./modules/ldap-custom'));
 
 ### Custom User Existence Check
 
-Customize how the plugin validates if a user exists in LDAP (used for JWT token validation):
+Wrap the check that the user still exists in LDAP, which runs when a session is restored or refreshed, and not at sign-in. This example also refuses usernames that start with `svc-`; for the sign-in, put the same rule in `ldapAuthentication`:
 
 ```typescript
+import { createBackendModule } from '@backstage/backend-plugin-api';
+import {
+  defaultCheckUserExists,
+  ldapAuthExtensionPoint,
+} from '@veecode-platform/backstage-plugin-ldap-auth-backend';
+
 export default createBackendModule({
   pluginId: 'auth',
   moduleId: 'ldap-custom',
   register(reg) {
     reg.registerInit({
       deps: {
-        config: coreServices.rootConfig,
         ldapAuth: ldapAuthExtensionPoint,
       },
-      async init({ config, ldapAuth }) {
+      async init({ ldapAuth }) {
         ldapAuth.set({
           resolvers: {
             async checkUserExists(
               ldapAuthOptions,
               searchFunction
             ) {
-              const { username } = ldapAuthOptions;
-              
-              // Add custom validation logic
-              console.log(`Checking if user exists: ${username}`);
-              
-              // Use the default search function or implement your own
-              const exists = await searchFunction(ldapAuthOptions);
-              
-              return exists;
+              if (ldapAuthOptions.username?.startsWith('svc-')) {
+                return false;
+              }
+              return defaultCheckUserExists(ldapAuthOptions, searchFunction);
             },
           },
         });

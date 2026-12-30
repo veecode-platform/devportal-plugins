@@ -160,6 +160,20 @@ describe('Token Validator', () => {
         }
     });
 
+    it('should logout in the second the token was issued', async () => {
+        jest.useFakeTimers();
+        const validator = new JWTTokenValidator(new Keyv());
+        const token = jwt.sign(payload, 'secret', {
+            expiresIn: '1min',
+        });
+
+        await validator.logout(token, normalizeTime(Date.now()));
+
+        await expect(validator.isValid(token)).rejects.toEqual(
+            new Error(JWT_EXPIRED_TOKEN)
+        );
+    });
+
     it('should logout', async () => {
         const timer = jest.useFakeTimers();
         const validator = new JWTTokenValidator(new Keyv());

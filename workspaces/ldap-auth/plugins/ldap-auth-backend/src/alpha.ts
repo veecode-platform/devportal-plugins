@@ -103,8 +103,9 @@ export default createBackendModule({
             deps: {
                 providers: authProvidersExtensionPoint,
                 tokenValidator: tokenValidatorRef,
+                auth: coreServices.auth,
             },
-            async init({ providers, tokenValidator }) {
+            async init({ providers, tokenValidator, auth }) {
                 providers.registerProvider({
                     providerId: 'ldap',
                     factory: ldap.create({
@@ -113,6 +114,7 @@ export default createBackendModule({
                         authHandler: ldapAuthSetter.authHandler,
                         resolvers: ldapAuthSetter.resolvers,
                         signIn: ldapAuthSetter.signInResolver,
+                        auth,
                     }),
                 });
             },

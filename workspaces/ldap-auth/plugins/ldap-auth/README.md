@@ -24,7 +24,7 @@ Original plugin created by the amazing team at [ImmobiliareLabs](https://github.
 - **Custom Login Page**: Material-UI based LDAP authentication form
 - **Token Management**: Automatic token refresh and session handling
 - **Customizable UI**: Pass children components to customize the look and feel
-- **Password Validation**: Built-in username and password validation
+- **Custom Validation**: Optional rules for the username and the password
 - **Session Persistence**: Cookie-based session storage
 
 ## Prerequisites
@@ -129,8 +129,10 @@ const app = createApp({
 | `usernameLabel` | `string` | Label for username field | `'LDAP Name'` |
 | `helperTextUsername` | `string` | Helper text below username field | `undefined` |
 | `helperTextPassword` | `string` | Helper text below password field | `undefined` |
-| `validateUsername` | `(usr: string) => boolean` | Custom username validation | Min 4 chars, max 40, no spaces |
-| `validatePassword` | `(pwd: string) => boolean` | Custom password validation | Min 4 chars, no spaces |
+| `validateUsername` | `(usr: string) => boolean` | Rule for the username | Not empty, spaces aside |
+| `validatePassword` | `(pwd: string) => boolean` | Rule for the password | Not empty |
+
+The form sends the username and the password exactly as typed, and the LDAP server decides whether they are valid. When a rule refuses a field, the form marks it and sends nothing.
 
 ### Custom Children
 
