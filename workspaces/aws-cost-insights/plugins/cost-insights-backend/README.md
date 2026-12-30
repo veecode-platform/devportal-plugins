@@ -129,6 +129,24 @@ aws:
   the days again, as far back as 28 days; the days before them count as not
   measured while that setting is in place.
 
+## Limits of the database line
+
+The database line is made for one PostgreSQL server that the apps share:
+
+- Every RDS charge of `costExplorer.linkedAccountId`, or of the whole bill when
+  that key is unset, is split among the databases of that server.
+- Only the usage types with `InstanceUsage` in the name count as the cost of the
+  server. Every other RDS charge is split by the size of the databases. A Multi-AZ
+  instance may be billed under another usage type, and then its cost is split by
+  size too.
+- `usage.databaseVcpus` is the number of vCPUs of that one server.
+- The load and the size come from two metrics of postgres_exporter:
+  `pg_stat_activity_count` and `pg_database_size_bytes`.
+
+Several database servers, Aurora Serverless and other engines, such as MySQL, are
+not supported. With `usage.databaseVcpus` unset, the database line shows as not
+measured, and the RDS charges stay unassigned.
+
 ## Versions
 
 - Backend 0.16.0 added the cluster routes. The cluster cards need 0.16.0 or later,
