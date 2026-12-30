@@ -47,6 +47,18 @@ Both cluster routes need the cost read permission. Each read is reduced to the
 fields the cluster cards show, at OpenCost's own prices. Without a configured
 OpenCost address, the routes answer 503 with the code `opencost-not-configured`.
 
+## Actions
+
+The plugin registers one action in the actions registry:
+
+- `get-cost-insights-aws-history`: the AWS cost of the tags of one catalog
+  entity, by day or by month.
+
+The action needs the `cost-insights-aws.cost.read` permission. The owner of the
+entity needs it too. A caller without it gets a `NotAllowedError`, and the action
+reads nothing. With the permission framework disabled, the action and the `/v1`
+routes answer every authenticated caller.
+
 ## Configuration
 
 - `aws.costInsights.opencost.baseUrl`: the OpenCost API, reachable from the

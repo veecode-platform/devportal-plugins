@@ -1,5 +1,11 @@
 # Change Log
 
+## 0.18.1
+
+### Patch Changes
+
+- The action `get-cost-insights-aws-history` needs the `cost-insights-aws.cost.read` permission, as the `/v1` routes do. A caller without it gets a `NotAllowedError`. Give the permission to the users that run the action, and to the services whose access is restricted. With the permission framework disabled, the action answers every authenticated caller, as the routes do.
+
 ## 0.18.0
 
 ### Minor Changes

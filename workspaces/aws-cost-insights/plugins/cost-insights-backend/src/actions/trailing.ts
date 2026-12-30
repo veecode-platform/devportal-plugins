@@ -11,16 +11,22 @@
  * limitations under the License.
  */
 
+import { PermissionsService } from '@backstage/backend-plugin-api';
 import { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
+import { NotAllowedError } from '@backstage/errors';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
+import { costInsightsAwsReadPermission } from '@aws/cost-insights-plugin-for-backstage-common';
 import { CostInsightsAwsService } from '../service';
 import { DateTime, Duration as LuxonDuration } from 'luxon';
 
 export const createGetTrailingCostsAction = ({
   costInsightsAwsService,
   actionsRegistry,
+  permissions,
 }: {
   costInsightsAwsService: CostInsightsAwsService;
   actionsRegistry: ActionsRegistryService;
+  permissions: PermissionsService;
 }) => {
   actionsRegistry.register({
     name: `get-cost-insights-aws-history`,
@@ -69,6 +75,14 @@ Each entity is identified by a unique entity reference, which is a string of the
       output: z => z.object({}).passthrough(),
     },
     action: async ({ input, credentials }) => {
+      const [decision] = await permissions.authorize(
+        [{ permission: costInsightsAwsReadPermission }],
+        { credentials },
+      );
+      if (decision.result !== AuthorizeResult.ALLOW) {
+        throw new NotAllowedError();
+      }
+
       const duration = {
         months: LuxonDuration.fromObject({ months: input.intervalCount - 1 }),
         days: LuxonDuration.fromObject({ days: input.intervalCount }),
