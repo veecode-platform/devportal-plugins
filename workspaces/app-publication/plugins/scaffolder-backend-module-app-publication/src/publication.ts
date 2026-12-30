@@ -487,7 +487,7 @@ async function observeDefaultBranch(
               state: 'merged',
               pipeline: out,
               followedCommit,
-              nextStep: S.MERGED(route),
+              nextStep: noDeployJobSentence(ctx, route),
             }
           : deploying(out);
       }
@@ -529,12 +529,22 @@ async function observeDefaultBranch(
         pipeline: out,
         followedCommit,
         deploy: step.deploy,
-        nextStep: S.SENTENCE.published,
+        nextStep:
+          step.deploy.code === 'ok'
+            ? S.SENTENCE.published
+            : S.SENTENCE.publishedNotVerified,
       };
     }
     return deployFailure(ctx, pipeline, followedCommit, step);
   }
   return deploying();
+}
+
+function noDeployJobSentence(ctx: FailureContext, route: S.Route): string {
+  if (ctx.pieces.size > 0 || ctx.settings.acceptDeployWithoutResult) {
+    return S.MERGED_NO_DEPLOY_JOB(ctx.settings.deployJobName, route);
+  }
+  return ctx.noPieceName ? S.MERGED_NO_PIECE_NAME(route) : S.MERGED(route);
 }
 
 function deployFailure(

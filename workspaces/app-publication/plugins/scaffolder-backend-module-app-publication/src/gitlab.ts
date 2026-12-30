@@ -113,19 +113,25 @@ export class GitlabClient {
     return unavailableIfReadFails(() => readTail(response, maxBytes));
   }
 
-  /** One artifact file, as text, or undefined when it is missing, expired or larger than `maxBytes`. */
+  /**
+   * One artifact file. `missing` is true when GitLab has no such file, or it
+   * expired. A file larger than `maxBytes` is there, but has no `text`.
+   */
   async artifact(
     jobId: number,
     artifactPath: string,
     maxBytes: number,
-  ): Promise<string | undefined> {
+  ): Promise<{ missing: boolean; text?: string }> {
     const encoded = artifactPath.split('/').map(encodeURIComponent).join('/');
     const response = await this.get(`/jobs/${jobId}/artifacts/${encoded}`);
     if (response.status === 404) {
       await discard(response);
-      return undefined;
+      return { missing: true };
     }
-    return unavailableIfReadFails(() => readCapped(response, maxBytes));
+    return {
+      missing: false,
+      text: await unavailableIfReadFails(() => readCapped(response, maxBytes)),
+    };
   }
 }
 

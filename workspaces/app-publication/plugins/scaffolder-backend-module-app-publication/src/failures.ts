@@ -46,6 +46,10 @@ export interface FailureContext {
   /** The project's own web address, the prefix every link the module shows must start with. */
   projectWebUrl: string;
   pieces: ReadonlySet<string>;
+  /** True when the app has Components and none of their names is a piece name. */
+  noPieceName: boolean;
+  /** Logs an environment a result file names that is not in the settings. */
+  reportUnknownEnvironment(environment: string): void;
 }
 
 /** The request whose pipeline failed: its number, and its GitLab diff, read once when first needed. */
@@ -223,7 +227,7 @@ async function describeContract(
   pipeline: FailedPipeline,
   entry: FailedJob,
 ): Promise<Described | undefined> {
-  const text = await ctx.gitlab.artifact(
+  const { text } = await ctx.gitlab.artifact(
     job.id,
     ctx.settings.contractResultArtifact,
     ctx.settings.maxArtifactBytes,
@@ -536,7 +540,9 @@ export type DeployStep =
 /**
  * Reads the deploy job of one default-branch pipeline. Its smoke file is used
  * only when it passes every check against this job and this commit; otherwise
- * the failure is "no detail", with the end of the log.
+ * the failure is "no detail", with the end of the log. With
+ * acceptDeployWithoutResult, a job that succeeded and left no file is published
+ * with no detail.
  */
 export async function readDeployStep(
   ctx: FailureContext,
@@ -545,12 +551,18 @@ export async function readDeployStep(
   route: () => Promise<S.Route>,
 ): Promise<DeployStep> {
   const link = linkText(ctx.projectWebUrl, job.web_url);
-  const text = await ctx.gitlab.artifact(
+  const { missing, text } = await ctx.gitlab.artifact(
     job.id,
     ctx.settings.deployResultArtifact,
     ctx.settings.maxArtifactBytes,
   );
   const parsed = parseFile(text, SMOKE_RESULT);
+  if (
+    parsed !== undefined &&
+    !ctx.settings.environments.includes(parsed.environment)
+  ) {
+    ctx.reportUnknownEnvironment(parsed.environment);
+  }
   const file =
     parsed !== undefined &&
     smokeIsConsistent(parsed, {
@@ -572,6 +584,22 @@ export async function readDeployStep(
       deploy: deployOf(file, pipeline.sha),
     };
   }
+  if (
+    job.status === 'success' &&
+    missing &&
+    ctx.settings.acceptDeployWithoutResult
+  ) {
+    return {
+      kind: 'published',
+      commit: pipeline.sha,
+      deploy: {
+        commit: pipeline.sha,
+        result: 'passed',
+        code: 'no_detail',
+        pieces: [],
+      },
+    };
+  }
   if (job.status === 'failed' && file !== undefined && file.code !== 'ok') {
     const sentence = await deploySentence(file, link, route);
     if (sentence !== undefined) {
@@ -585,7 +613,14 @@ export async function readDeployStep(
       };
     }
   }
-  return noDetailStep(ctx, job, pipeline);
+  return noDetailStep(
+    ctx,
+    job,
+    pipeline,
+    job.status === 'success' && file === undefined
+      ? S.DEPLOY_NOT_CONFIRMED(link)
+      : S.DEPLOY_NO_DETAIL(link),
+  );
 }
 
 /**
@@ -597,8 +632,8 @@ export async function noDetailStep(
   ctx: FailureContext,
   job: JobShape,
   pipeline: { sha: string },
+  sentence: string,
 ): Promise<Extract<DeployStep, { kind: 'failed' }>> {
-  const sentence = S.DEPLOY_NO_DETAIL(linkText(ctx.projectWebUrl, job.web_url));
   const deploy = noDetailDeploy(pipeline.sha);
   if (job.status !== 'failed') {
     return {

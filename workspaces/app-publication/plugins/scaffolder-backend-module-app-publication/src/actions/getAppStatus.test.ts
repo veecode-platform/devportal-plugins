@@ -928,6 +928,10 @@ describe('get-app-status: a failed route lookup, and the not-published wording',
     expect(output.nextStep).toContain(
       'Push a change to the default branch to publish it.',
     );
+    expect(output.nextStep).toContain(
+      'The pipeline needs the deploy job `deploy`',
+    );
+    expect(output.nextStep).toContain('`appPublication.deployJobName`');
     expect(output.nextStep).not.toContain('Merge a change');
   });
 });

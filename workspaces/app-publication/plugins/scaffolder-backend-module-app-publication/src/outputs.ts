@@ -172,7 +172,7 @@ export function waitOutput(z: Zod) {
       .array(addressOutput(z))
       .optional()
       .describe(
-        "The app's addresses from its catalog entry, present when the app is published. An empty list means the app has no address of its own.",
+        "The app's addresses from its catalog entry, present when the app is published. An empty list means the catalog entry lists no address for the app.",
       ),
     nextStep: z.string(),
   });

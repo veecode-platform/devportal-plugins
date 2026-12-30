@@ -9,6 +9,7 @@ import { type AutoMergeSettings, PROJECT_PATH_PATTERN } from './config';
 import type { Clock, GitlabIntegrations } from './dependencies';
 import type { FetchFunction } from './gitlab';
 import { discard, readBody, readOk, sendToGitlab } from './gitlabRequest';
+import { branchForSentence } from './sentences';
 
 /** The states GitLab reports while it prepares a request, when a merge may still be refused with a 405. */
 export const PREPARING_STATUSES: readonly string[] = [
@@ -39,7 +40,8 @@ export interface MergeRequestAddress {
 export interface AutoMergeRequest {
   target: MergeRequestAddress;
   sourceBranch: string;
-  targetBranch: string;
+  /** Absent: the project's default branch, as GitLab reports it. */
+  targetBranch?: string;
   removeSourceBranch: boolean;
   expectedHeadSha?: string;
 }
@@ -72,7 +74,11 @@ const requestShape = z
   .passthrough();
 
 const projectShape = z
-  .object({ id: z.number().int(), path_with_namespace: z.string() })
+  .object({
+    id: z.number().int(),
+    path_with_namespace: z.string(),
+    default_branch: z.string().nullish(),
+  })
   .passthrough();
 
 const commitListShape = z.array(
@@ -118,8 +124,17 @@ export async function armAutoMerge(
 
   const userId = await readUserId(deps, apiBase, token);
   let body = await readRequest(deps, token, requestUrl);
-  await refuseUnlistedProject(deps, token, projectUrl, body);
-  refuseUnlessOwnRequest(body, userId, request, deps.autoMerge);
+  const project = await readListedProject(deps, token, projectUrl, body);
+  const targetBranch = request.targetBranch ?? project.default_branch;
+  if (!targetBranch) {
+    throw refusal(
+      "GitLab did not report the project's default branch, and the template step gives no targetBranch.",
+    );
+  }
+  // A branch name that GitLab reported is shown only in the safe form.
+  const shownBranch = request.targetBranch ?? branchForSentence(targetBranch);
+  const expected = { ...request, targetBranch, shownBranch };
+  refuseUnlessOwnRequest(body, userId, expected, deps.autoMerge);
   const headSha = body.sha;
   if (
     request.expectedHeadSha !== undefined &&
@@ -163,7 +178,7 @@ export async function armAutoMerge(
     }
     if (response.status === 401 || response.status === 403) {
       throw new NotAllowedError(
-        `The portal's GitLab token cannot merge into ${request.targetBranch}, so auto-merge was not set. Tell the platform team.`,
+        `The portal's GitLab token cannot merge into ${shownBranch}, so auto-merge was not set. Tell the platform team.`,
       );
     }
     if (response.status !== 405) {
@@ -173,7 +188,7 @@ export async function armAutoMerge(
     }
 
     body = await readRequest(deps, token, requestUrl);
-    refuseUnlessOwnRequest(body, userId, request, deps.autoMerge);
+    refuseUnlessOwnRequest(body, userId, expected, deps.autoMerge);
     if (body.sha !== headSha) {
       throw new ConflictError(
         'The merge request changed while GitLab prepared it, so auto-merge was not set. Nothing was merged.',
@@ -287,12 +302,13 @@ async function readRequest(
   return readOk(response, requestShape);
 }
 
-async function refuseUnlistedProject(
+/** The request's project, refused unless it is on the auto-merge list. */
+async function readListedProject(
   deps: AutoMergeDependencies,
   token: string,
   projectUrl: string,
   body: MergeRequestBody,
-): Promise<void> {
+): Promise<z.infer<typeof projectShape>> {
   const project = await readGitlab(
     deps,
     token,
@@ -308,6 +324,7 @@ async function refuseUnlistedProject(
       "The merge request's project is not on the portal's auto-merge list (appPublication.autoMerge.allowedProjects), or the portal could not confirm it.",
     );
   }
+  return project;
 }
 
 async function refuseUnlessOneCommit(
@@ -350,7 +367,7 @@ async function refuseUnlessOneCommit(
 function refuseUnlessOwnRequest(
   body: MergeRequestBody,
   userId: number,
-  request: AutoMergeRequest,
+  request: AutoMergeRequest & { targetBranch: string; shownBranch: string },
   settings: AutoMergeSettings,
 ): void {
   if (body.state !== 'opened') {
@@ -376,7 +393,7 @@ function refuseUnlessOwnRequest(
     );
   }
   if (body.target_branch !== request.targetBranch) {
-    throw refusal(`The merge request does not target ${request.targetBranch}.`);
+    throw refusal(`The merge request does not target ${request.shownBranch}.`);
   }
   if (body.source_project_id !== body.target_project_id) {
     throw refusal('The merge request comes from a fork of the project.');

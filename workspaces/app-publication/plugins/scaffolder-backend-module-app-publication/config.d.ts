@@ -13,7 +13,7 @@ export interface Config {
     projectPathPrefix: string;
     /**
      * Environments a deploy file may name. A file for any other environment is
-     * treated as unreadable. Default: dev.
+     * treated as unreadable, and the backend log names it. Default: dev.
      * @visibility backend
      */
     environments?: string[];
@@ -37,6 +37,14 @@ export interface Config {
      * @visibility backend
      */
     deployResultArtifact?: string;
+    /**
+     * Whether a deploy job that succeeds and leaves no result file counts as
+     * published. The answer then says that the smoke check was not verified. A
+     * file that is there but is not a valid result never counts.
+     * Default: false.
+     * @visibility backend
+     */
+    acceptDeployWithoutResult?: boolean;
     /**
      * Name of the merge-request job that checks platform-owned files.
      * Default: contract.

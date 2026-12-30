@@ -45,7 +45,7 @@ Input:
 
 - `mergeRequestUrl` (required): the `mergeRequestUrl` output of `publish:gitlab:merge-request` in the same run.
 - `sourceBranch` (required): the branch the run opened the merge request from.
-- `targetBranch` (default `main`): the branch the merge request targets.
+- `targetBranch` (default: the project's default branch in GitLab): the branch the merge request targets.
 - `removeSourceBranch` (default `true`): whether GitLab deletes the source branch after the merge.
 - `expectedHeadSha` (optional): the full commit SHA the run pushed. When it is given, the request's head must be this commit.
 
@@ -152,6 +152,86 @@ the form above on a host with a GitLab integration, that the project sits direct
 `appPublication.commitChecks.allowedGroups`, and that the caller has the Developer role or higher in it, directly or
 through a group. The caller's GitLab user id comes from the `<host>/user-id` annotation of their User entity, as for the
 initiator-maintainer action. The reasons are in [DECISIONS.md](DECISIONS.md) (PDR-018).
+
+## What the status actions expect
+
+- **Merge requests merge by auto-merge.** `get-app-status`, `wait-for-app-publication` and `get-commit-checks` assume that
+  every merge request merges by GitLab's auto-merge, set with the push option `merge_request.auto_merge`. Where a person
+  merges by hand, `wait-for-app-publication` and `get-commit-checks` report a request whose checks passed as `blocked`, and
+  the next step they give is a push with that option. A flow with a manual merge is not supported.
+- **Job logs reach the app's owner.** The log lines in `untrustedJobOutput` are read with the portal's GitLab token, so the
+  app's owner receives them without access to the project in GitLab. Only e-mail addresses are replaced. Declare every
+  secret that a job uses as a masked CI/CD variable, and print no credential in a job.
+- **Each piece keeps its config in `<piece>/config/<environment>.yaml`.** When the deploy job or the `render` job reports a
+  refused config, the next step names that file. The `render` job reports one with a log line `refused <piece> <environment>`.
+- **A Component is a piece of the app only if its name fits.** Its name, without the `<app>-` prefix, must match
+  `^[a-z][a-z0-9-]{0,30}$`. The status actions leave out any other Component, and the backend log names it. When none is
+  left, the next step says that no Component name fits.
+- **A result file names a configured environment.** `appPublication.environments` lists them, `dev` by default. A deploy
+  whose result file names another environment does not count as published, and the backend log gives that environment and
+  the name of the setting.
+- **The deploy job leaves a result file.** A deploy counts as published only when the deploy job succeeds and leaves a valid
+  result file. A job that succeeds without one gives the state `failed` and a next step that says publication cannot be
+  confirmed, unless `appPublication.acceptDeployWithoutResult` is `true`.
+
+### The deploy result file
+
+The job named in `appPublication.deployJobName` (`deploy` by default) writes the artifact named in
+`appPublication.deployResultArtifact` (`smoke-result.json` by default). Both names are configurable; the format is not:
+
+```json
+{
+  "schema": 2,
+  "job": "deploy",
+  "result": "passed",
+  "code": "ok",
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "environment": "dev",
+  "chart": null,
+  "pieces": [
+    {
+      "piece": "back",
+      "result": "passed",
+      "code": "ok",
+      "checks": [
+        {
+          "target": "service",
+          "path": "/ready",
+          "status": 200,
+          "ok": true,
+          "attempts": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `job` and `commit` are the name and the commit of the GitLab job that wrote the file.
+- `environment` is one of `appPublication.environments`, and each `piece` is a piece of the app, listed once.
+- `code` is `ok`, `validate_failed`, `install_failed`, `path_failed` or `not_run`, for the file and for each piece. The file
+  can also have `platform_failed`, or `superseded` with the result `skipped` and no pieces.
+- `result` is `passed` for `ok` and `failed` for a failure. A piece the job did not reach has `not_attempted`.
+- A file with the code `ok` lists at least one piece, and every piece in it has the code `ok`.
+- After it writes a failure code, the job must end with an error. The failure code of a job that succeeded is not used.
+- A file with the code `validate_failed`, `install_failed`, `path_failed` or `not_run` lists at least one piece with the same
+  code. For `path_failed`, that piece has a check with `ok` set to `false`.
+- A check's `target` is `service`, and its `path` is `/ready` or `/health`. `status` is `null` when nothing answered.
+- `chart` is optional: `null`, or the `version` and the `sha256` `digest` of the chart. A piece may name its `release`. A file
+  with any other key is not used.
+
+A pipeline that writes no result file can set:
+
+```yaml
+appPublication:
+  acceptDeployWithoutResult: true # false by default
+```
+
+A deploy job that succeeds and leaves no file then counts as published. Its `deploy` has the result `passed` and the code
+`no_detail`, and the next step says that the smoke check was not verified. It counts for an app without a piece too:
+`get-app-status` then gives the state of the last deploy, not `no_pieces`.
+`get-app-status` lists no environment for it, because only the file names one. GitLab answers for an expired artifact as it
+does for a missing one, so both read as no file. A file that is there but is not valid never counts as published.
 
 ## Configuration
 
