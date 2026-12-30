@@ -58,7 +58,7 @@ const extensionsTranslationIt = createTranslationMessages({
     'emptyState.noPluginsDescription':
       'Si è verificato un errore durante il caricamento dei plugin. Per risolvere il problema, controllare la configurazione o consultare la documentazione del plugin. È anche possibile verificare gli altri plugin disponibili.',
     'emptyState.configureBackend':
-      "Configura il plugin '@red-hat-developer-hub/backstage-plugin-extensions-backend'.",
+      "Configura il plugin 'devportal-marketplace-backend'.",
 
     // Alerts and warnings
     'alert.productionDisabled':
@@ -260,6 +260,10 @@ const extensionsTranslationIt = createTranslationMessages({
     'install.errors.failedToSave': 'Impossibile salvare',
     'install.errors.invalidYaml':
       'YAML non valido alla riga {{line}}, colonna {{column}}: {{reason}}',
+    'install.warnings.missingEnvironmentVariables':
+      "{{name}} legge variabili d'ambiente che il portale non ha: {{names}}.",
+    'install.warnings.missingInstallationFile':
+      '{{key}} non è impostato. La modifica viene salvata nel database e non viene scritto alcun file di installazione.',
     loading: 'Caricamento...',
     error: 'Si è verificato un errore',
     retry: 'Riprovare',

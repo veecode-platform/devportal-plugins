@@ -5,6 +5,8 @@ export interface PendingChangesResponse {
   pendingInstalls: string[];
   pendingRemovals: string[];
   failedInstalls: string[];
+  /** True when the user may not read the pending changes. */
+  denied?: boolean;
 }
 
 export interface PendingChangesApi {

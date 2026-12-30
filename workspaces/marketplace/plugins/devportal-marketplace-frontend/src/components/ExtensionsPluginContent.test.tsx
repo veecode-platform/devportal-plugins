@@ -19,14 +19,14 @@ import { BrowserRouter } from 'react-router-dom';
 
 import { mockApis, MockErrorApi, TestApiProvider } from '@backstage/test-utils';
 
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { ExtensionsPluginContent } from './ExtensionsPluginContent';
 import { extensionsApiRef } from '../api';
 import { usePluginConfigurationPermissions } from '../hooks/usePluginConfigurationPermissions';
 import { usePlugin } from '../hooks/usePlugin';
 import { usePluginPackages } from '../hooks/usePluginPackages';
 import { ExtensionsPluginInstallStatus } from '@red-hat-developer-hub/backstage-plugin-extensions-common';
-import { errorApiRef } from '@backstage/core-plugin-api';
+import { alertApiRef, errorApiRef } from '@backstage/core-plugin-api';
 import { translationApiRef } from '@backstage/core-plugin-api/alpha';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../queryclient';
@@ -79,6 +79,7 @@ beforeEach(() => {
 
 const mockExtensionsApi = {
   getPluginPackages: jest.fn(),
+  disablePlugin: jest.fn(),
 };
 
 afterEach(() => {
@@ -90,6 +91,7 @@ const renderWithProviders = (ui: ReactNode) =>
     <TestApiProvider
       apis={[
         [extensionsApiRef, mockExtensionsApi],
+        [alertApiRef, { post: jest.fn(), alert$: jest.fn() }],
         [errorApiRef, new MockErrorApi()],
         [translationApiRef, mockApis.translation()],
       ]}
@@ -274,5 +276,37 @@ describe('ExtensionsPluginContent', () => {
 
     expect(getByTestId('actions-button')).toBeInTheDocument();
     expect(getByTestId('disable-plugin')).toBeInTheDocument();
+  });
+
+  it('should show why the backend refused to enable the plugin', async () => {
+    usePluginPackagesMock.mockReturnValue({ isLoading: false, data: packages });
+    mockExtensionsApi.disablePlugin.mockResolvedValue({
+      error: {
+        name: 'NotAllowedError',
+        message:
+          "Plugin installation is disabled: 'extensions.installation.enabled' is false",
+      },
+    });
+    const disabledPlugin = {
+      ...plugin,
+      spec: {
+        ...plugin.spec,
+        installStatus: ExtensionsPluginInstallStatus.Disabled,
+      },
+    };
+
+    const { getByTestId, findByRole, queryByTestId } = renderWithProviders(
+      <ExtensionsPluginContent plugin={disabledPlugin} />,
+    );
+    fireEvent.click(getByTestId('plugin-actions'));
+    fireEvent.click(getByTestId('enable-plugin'));
+
+    expect(await findByRole('alert')).toHaveTextContent(
+      "'extensions.installation.enabled' is false",
+    );
+    // The plugin was not enabled, so the menu still offers to enable it.
+    await waitFor(() => expect(queryByTestId('enable-plugin')).toBeNull());
+    fireEvent.click(getByTestId('plugin-actions'));
+    expect(getByTestId('enable-plugin')).toBeInTheDocument();
   });
 });

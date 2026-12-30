@@ -20,6 +20,7 @@ import {
   LinkButton,
   MarkdownContent,
 } from '@backstage/core-components';
+import { configApiRef, useApi } from '@backstage/core-plugin-api';
 import { CatalogFilterLayout } from '@backstage/plugin-catalog-react';
 
 import Card from '@mui/material/Card';
@@ -40,9 +41,13 @@ import { InstalledPluginsDialog } from './InstalledPluginsDialog';
 import notFoundImag from '../assets/notfound.png';
 import { BackendRestartAlert } from './SharedAlerts';
 import { useTranslation } from '../hooks/useTranslation';
+import { PLUGIN_LIST_URL, PLUGINS_DOCS_URL } from '../consts';
 
 const EmptyState = ({ isError }: { isError?: boolean }) => {
   const { t } = useTranslation();
+  const documentationUrl = useApi(configApiRef).getOptionalString(
+    'extensions.documentationUrl',
+  );
 
   return (
     <Content>
@@ -69,7 +74,7 @@ const EmptyState = ({ isError }: { isError?: boolean }) => {
                   <LinkButton
                     variant="contained"
                     color="primary"
-                    to="https://developers.redhat.com/products/rhdh/plugins#communitypreinstalled"
+                    to={documentationUrl ?? PLUGIN_LIST_URL}
                     endIcon={<Launch />}
                   >
                     {t('button.viewAll')}
@@ -80,7 +85,7 @@ const EmptyState = ({ isError }: { isError?: boolean }) => {
                 <LinkButton
                   variant="outlined"
                   color="primary"
-                  to="https://docs.redhat.com/en/documentation/red_hat_developer_hub/"
+                  to={documentationUrl ?? PLUGINS_DOCS_URL}
                   endIcon={<Launch />}
                 >
                   {t('button.viewDocumentation')}

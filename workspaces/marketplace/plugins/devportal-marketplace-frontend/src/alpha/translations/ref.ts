@@ -71,8 +71,7 @@ export const extensionsMessages = {
     mustEnableBackend: 'Must enable the Extensions backend plugin',
     noPluginsDescription:
       'There was an error with loading plugins. Check your configuration or review plugin documentation to resolve. You can also explore other available plugins.',
-    configureBackend:
-      "Configure the '@red-hat-developer-hub/backstage-plugin-extensions-backend' plugin.",
+    configureBackend: "Configure the 'devportal-marketplace-backend' plugin.",
   },
 
   // Alerts and warnings
@@ -325,6 +324,12 @@ export const extensionsMessages = {
       failedToSave: 'Failed to save',
       invalidYaml:
         'Invalid YAML at line {{line}}, column {{column}}: {{reason}}',
+    },
+    warnings: {
+      missingEnvironmentVariables:
+        '{{name}} reads environment variables that the portal does not have: {{names}}.',
+      missingInstallationFile:
+        '{{key}} is not set. The change is stored in the database, and no installation file is written.',
     },
   },
 

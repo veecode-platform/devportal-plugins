@@ -57,7 +57,7 @@ const extensionsTranslationEs = createTranslationMessages({
     'emptyState.noPluginsDescription':
       'Se produjo un error al cargar los complementos. Verifique su configuración o revise la documentación del complemento para resolverlo. También puede explorar otros complementos disponibles.',
     'emptyState.configureBackend':
-      "Configure el complemento '@red-hat-developer-hub/backstage-plugin-extensions-backend'.",
+      "Configure el complemento 'devportal-marketplace-backend'.",
     'alert.productionDisabled':
       'La instalación del complemento está deshabilitada en el entorno de producción.',
     'alert.installationDisabled':
@@ -259,6 +259,10 @@ const extensionsTranslationEs = createTranslationMessages({
     'install.errors.failedToSave': 'No se pudo guardar',
     'install.errors.invalidYaml':
       'YAML no válido en la línea {{line}}, columna {{column}}: {{reason}}',
+    'install.warnings.missingEnvironmentVariables':
+      '{{name}} lee variables de entorno que el portal no tiene: {{names}}.',
+    'install.warnings.missingInstallationFile':
+      '{{key}} no está definido. El cambio se guarda en la base de datos y no se escribe ningún archivo de instalación.',
     loading: 'Cargando...',
     error: 'Ocurrió un error',
     retry: 'Reintentar',

@@ -57,7 +57,7 @@ const extensionsTranslationFr = createTranslationMessages({
     'emptyState.noPluginsDescription':
       "Une erreur s'est produite lors du chargement des plugins. Vérifiez votre configuration ou consultez la documentation du plugin pour résoudre le problème. Vous pouvez également explorer d’autres plugins disponibles.",
     'emptyState.configureBackend':
-      "Configurez le plugin '@red-hat-developer-hub/backstage-plugin-extensions-backend'.",
+      "Configurez le plugin 'devportal-marketplace-backend'.",
     'alert.productionDisabled':
       "L'installation du plugin est désactivée dans l'environnement de production.",
     'alert.installationDisabled': "L'installation du plugin est désactivée.",
@@ -257,6 +257,10 @@ const extensionsTranslationFr = createTranslationMessages({
     'install.errors.failedToSave': 'Échec de la sauvegarde',
     'install.errors.invalidYaml':
       'YAML non valide à la ligne {{line}}, colonne {{column}} : {{reason}}',
+    'install.warnings.missingEnvironmentVariables':
+      "{{name}} lit des variables d'environnement que le portail n'a pas : {{names}}.",
+    'install.warnings.missingInstallationFile':
+      "{{key}} n'est pas défini. La modification est enregistrée dans la base de données et aucun fichier d'installation n'est écrit.",
     loading: 'Chargement en cours...',
     error: "Une erreur s'est produite",
     retry: 'Réessayer',

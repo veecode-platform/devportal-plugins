@@ -57,7 +57,7 @@ const extensionsTranslationDe = createTranslationMessages({
     'emptyState.noPluginsDescription':
       'Beim Laden der Plugins ist ein Fehler aufgetreten. Überprüfen Sie die Konfiguration, oder lesen Sie die Plugin-Dokumentation, um das Problem zu beheben. Sie können sich auch andere verfügbare Plugins ansehen.',
     'emptyState.configureBackend':
-      "Konfigurieren Sie das Plugin '@red-hat-developer-hub/backstage-plugin-extensions-backend'.",
+      "Konfigurieren Sie das Plugin 'devportal-marketplace-backend'.",
     'alert.productionDisabled':
       'Die Plugin-Installation ist in der Produktionsumgebung deaktiviert.',
     'alert.installationDisabled': 'Die Plugin-Installation ist deaktiviert.',
@@ -257,6 +257,10 @@ const extensionsTranslationDe = createTranslationMessages({
     'install.errors.failedToSave': 'Speichern fehlgeschlagen',
     'install.errors.invalidYaml':
       'Ungültiges YAML in Zeile {{line}}, Spalte {{column}}: {{reason}}',
+    'install.warnings.missingEnvironmentVariables':
+      '{{name}} liest Umgebungsvariablen, die das Portal nicht hat: {{names}}.',
+    'install.warnings.missingInstallationFile':
+      '{{key}} ist nicht gesetzt. Die Änderung ist in der Datenbank gespeichert, und es wird keine Installationsdatei geschrieben.',
     loading: 'Ladevorgang läuft...',
     error: 'Es ist ein Fehler aufgetreten',
     retry: 'Wiederholen',

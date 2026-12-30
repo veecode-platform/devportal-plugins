@@ -15,6 +15,10 @@ import {
 import { DatabaseService, LoggerService } from '@backstage/backend-plugin-api';
 import { ConfigFormatError } from '../errors/ConfigFormatError';
 
+/** The setting with the path of the file that the plugin installer reads. */
+export const INSTALLATION_FILE_CONFIG_KEY =
+  'extensions.installation.saveToSingleFile.file';
+
 export class InstallationDataService {
   private constructor(
     private readonly extensionsApi: ExtensionsApi,
@@ -62,9 +66,7 @@ export class InstallationDataService {
       );
     };
 
-    const yamlFilePath = config.getOptionalString(
-      'extensions.installation.saveToSingleFile.file',
-    );
+    const yamlFilePath = config.getOptionalString(INSTALLATION_FILE_CONFIG_KEY);
 
     // Try database-backed storage first
     try {
@@ -78,6 +80,11 @@ export class InstallationDataService {
       logger.info(
         'Marketplace installation service initialized (database-backed)',
       );
+      if (!yamlFilePath) {
+        logger.warn(
+          `'${INSTALLATION_FILE_CONFIG_KEY}' is not set: the marketplace stores the installations in the database and writes no installation file for the plugin installer`,
+        );
+      }
       return new InstallationDataService(extensionsApi, storage);
     } catch (dbError) {
       logger.warn(
@@ -147,9 +154,7 @@ export class InstallationDataService {
     return this.installationStorage.getPackage(packageDynamicArtifact);
   }
 
-  async getPluginConfig(
-    plugin: ExtensionsPlugin,
-  ): Promise<string | undefined> {
+  async getPluginConfig(plugin: ExtensionsPlugin): Promise<string | undefined> {
     const dynamicArtifacts = await this.getPluginDynamicArtifacts(plugin);
     return this.installationStorage.getPackages(dynamicArtifacts);
   }

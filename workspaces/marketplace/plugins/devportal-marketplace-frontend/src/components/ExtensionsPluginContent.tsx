@@ -274,6 +274,7 @@ export const ExtensionsPluginContent = ({
   const { t } = useTranslation();
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [isPluginEnabled, setIsPluginEnabled] = useState<boolean>(false);
+  const [toggleError, setToggleError] = useState<string | null>(null);
   const open = Boolean(anchorEl);
   const { installedPlugins, setInstalledPlugins } = useInstallationContext();
   const packages = usePluginPackages(
@@ -311,7 +312,7 @@ export const ExtensionsPluginContent = ({
   );
   const pluginConfigPerm = usePluginConfigurationPermissions(
     params.namespace,
-    isPackage ? (plugin.spec?.partOf?.[0] ?? '') : params.name,
+    isPackage ? plugin.spec?.partOf?.[0] ?? '' : params.name,
   );
 
   const { mutateAsync: enablePlugin } = useEnablePlugin(isPackage);
@@ -332,7 +333,17 @@ export const ExtensionsPluginContent = ({
   const handleToggle = async () => {
     const newValue = !isPluginEnabled;
     setIsPluginEnabled(newValue);
+    setToggleError(null);
     const subString: string = isPackage ? 'Package' : 'Plugin';
+    const showError = (message: unknown) => {
+      setIsPluginEnabled(!newValue);
+      setToggleError(
+        typeof message === 'string'
+          ? message
+          : t('install.errors.failedToSave'),
+      );
+      handleClose();
+    };
 
     try {
       const res = await enablePlugin({
@@ -347,6 +358,7 @@ export const ExtensionsPluginContent = ({
           `[${subString} Toggle] ${subString} toggle responded with non-OK status:`,
           (res as any)?.error?.message ?? res,
         );
+        showError((res as any)?.error?.message);
       } else {
         let message = '';
         if (isPluginEnabled && isPackage) {
@@ -373,6 +385,7 @@ export const ExtensionsPluginContent = ({
         `[${subString} Toggle] Failed to toggle ${subString.toLowerCase()}:`,
         err?.error?.message ?? err,
       );
+      showError(err?.error?.message ?? err?.message);
     }
   };
 
@@ -384,9 +397,9 @@ export const ExtensionsPluginContent = ({
   const displayName = plugin.metadata.title ?? plugin.metadata.name;
   const about = isPackage
     ? ''
-    : (plugin.spec?.description ?? plugin.metadata.description ?? '');
+    : plugin.spec?.description ?? plugin.metadata.description ?? '';
 
-  const highlights = isPackage ? [] : (plugin.spec?.highlights ?? []);
+  const highlights = isPackage ? [] : plugin.spec?.highlights ?? [];
 
   const missingDynamicArtifact = isExtensionsPackage(plugin)
     ? !plugin.spec?.dynamicArtifact
@@ -552,6 +565,11 @@ export const ExtensionsPluginContent = ({
 
   return (
     <Content>
+      {toggleError && (
+        <Alert severity="error" sx={{ mb: '1rem' }}>
+          {toggleError}
+        </Alert>
+      )}
       <Stack direction="column" gap={4}>
         <Stack direction="row" spacing={2} alignItems="center">
           {!isPackage && <PluginIcon plugin={plugin} size={80} />}

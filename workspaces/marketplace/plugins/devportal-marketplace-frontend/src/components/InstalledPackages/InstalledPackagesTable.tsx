@@ -293,8 +293,9 @@ export const InstalledPackagesTable = () => {
       return { data: [], totalCount: 0, page: 0 };
     }
   };
-  if (error) {
-    return <ResponseErrorPanel error={error} />;
+  const loadError = error ?? installedQuery.error;
+  if (loadError) {
+    return <ResponseErrorPanel error={loadError} />;
   }
 
   // Conditional empty message based on search state
@@ -317,7 +318,9 @@ export const InstalledPackagesTable = () => {
         <SearchTextField variant="search" />
       </div>
       <Table
-        key={`${installedQuery.data?.length ?? 0}-${packagesQuery.data?.items?.length ?? 0}-${fullTextSearch.current || ''}`}
+        key={`${installedQuery.data?.length ?? 0}-${
+          packagesQuery.data?.items?.length ?? 0
+        }-${fullTextSearch.current || ''}`}
         title={t('installedPackages.table.title' as any, {
           count: filteredCount.toString(),
         })}

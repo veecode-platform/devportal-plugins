@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { Link as BackstageLink } from '@backstage/core-components';
 import { useApi } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 
 import Badge from '@mui/material/Badge';
 import Box from '@mui/material/Box';
@@ -22,6 +23,7 @@ import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 
 import { pendingChangesApiRef, PendingChangesResponse } from '../../api';
+import { pendingChangesTranslationRef } from '../../translations';
 
 export interface PendingChangesButtonProps {
   color?:
@@ -55,6 +57,8 @@ const extractPluginName = (pkg: string): string => {
   // Local path: ./dynamic-plugins/dist/package-name
   const lastSlash = name.lastIndexOf('/');
   if (lastSlash !== -1) name = name.substring(lastSlash + 1);
+  // Image tag or digest: package-name@sha256:...
+  name = name.replace(/[:@].*$/, '');
   // Strip -dynamic suffix
   name = name.replace(/-dynamic$/, '');
   // Strip everything before "-plugin-" (covers all vendor prefixes)
@@ -74,9 +78,6 @@ const extractPluginName = (pkg: string): string => {
   return name;
 };
 
-const pendingMessage = (count: number) =>
-  `${count} pending change${count !== 1 ? 's' : ''} will take effect after restart`;
-
 export const PendingChangesButton = ({
   color = 'inherit',
   size = 'small',
@@ -86,6 +87,7 @@ export const PendingChangesButton = ({
   pollingIntervalMs = 30000,
 }: PendingChangesButtonProps) => {
   const api = useApi(pendingChangesApiRef);
+  const { t } = useTranslationRef(pendingChangesTranslationRef);
   const [data, setData] = useState<PendingChangesResponse | null>(null);
   const [snackbarOpen, setSnackbarOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
@@ -104,22 +106,25 @@ export const PendingChangesButton = ({
         initialFetchDone.current = true;
         return result;
       });
+      return !result.denied;
     } catch {
       // silently ignore fetch errors
+      return true;
     }
   }, [api]);
 
   useEffect(() => {
-    fetchData();
-    if (pollingIntervalMs > 0) {
-      const id = setInterval(fetchData, pollingIntervalMs);
-      return () => clearInterval(id);
-    }
-    return undefined;
+    let id: ReturnType<typeof setInterval> | undefined;
+    const poll = async () => {
+      if (!(await fetchData())) clearInterval(id);
+    };
+    if (pollingIntervalMs > 0) id = setInterval(poll, pollingIntervalMs);
+    poll();
+    return () => clearInterval(id);
   }, [fetchData, pollingIntervalMs]);
 
   const count = data?.count ?? 0;
-  const tooltipText = pendingMessage(count);
+  const tooltipText = t('summary', { count });
   const popoverOpen = Boolean(anchorEl);
 
   return (
@@ -166,7 +171,7 @@ export const PendingChangesButton = ({
                       variant: 'body2',
                       noWrap: true,
                     }}
-                    secondary="Pending install"
+                    secondary={t('pendingInstall')}
                     secondaryTypographyProps={{ variant: 'caption' }}
                   />
                 </ListItem>
@@ -182,7 +187,7 @@ export const PendingChangesButton = ({
                       variant: 'body2',
                       noWrap: true,
                     }}
-                    secondary="Pending removal"
+                    secondary={t('pendingRemoval')}
                     secondaryTypographyProps={{ variant: 'caption' }}
                   />
                 </ListItem>
@@ -196,7 +201,7 @@ export const PendingChangesButton = ({
                 to={to}
                 onClick={() => setAnchorEl(null)}
               >
-                Go to Marketplace
+                {t('goToMarketplace')}
               </Button>
             </Box>
           </Popover>

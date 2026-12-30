@@ -59,7 +59,7 @@ const extensionsTranslationJa = createTranslationMessages({
     'emptyState.noPluginsDescription':
       'プラグインの読み込み中にエラーが発生しました。解決するには、設定を確認するか、プラグインのドキュメントを確認してください。利用可能な他のプラグインを探すこともできます。',
     'emptyState.configureBackend':
-      "'@red-hat-developer-hub/backstage-plugin-extensions-backend' プラグインを設定してください。",
+      "'devportal-marketplace-backend' プラグインを設定してください。",
     'alert.productionDisabled':
       '実稼働環境ではプラグインのインストールが無効になっています。',
     'alert.installationDisabled':
@@ -258,6 +258,10 @@ const extensionsTranslationJa = createTranslationMessages({
     'install.errors.failedToSave': '保存に失敗しました',
     'install.errors.invalidYaml':
       '{{line}} 行目、{{column}} 列目の YAML が無効です: {{reason}}',
+    'install.warnings.missingEnvironmentVariables':
+      '{{name}} は、ポータルにない環境変数を読み取ります: {{names}}。',
+    'install.warnings.missingInstallationFile':
+      '{{key}} が設定されていません。変更はデータベースに保存され、インストールファイルは書き込まれません。',
     loading: '読み込み中...',
     error: 'エラーが発生しました',
     retry: '再試行',
