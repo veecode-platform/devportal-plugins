@@ -1,5 +1,17 @@
 # @veecode-platform/plugin-veecode-homepage
 
+## 1.2.0
+
+### Minor Changes
+
+- 5feb0b1: Add the optional key `veecodeHomepage.toolkit` to `app-config.yaml`: the list of links of the toolkit card, each with a `label`, a `url` and an optional `icon`. An empty list hides the card. Without the key, the card shows the same links as before.
+
+### Patch Changes
+
+- c8e59a2: The README lists only the settings that the home page reads: the route, the visit recorder and the `headerColor1` and `headerColor2` colors. The `homepage.components`, `homepage.greeting` and `homepage.content` keys have no effect and can be removed from `app-config.yaml`.
+- 957253f: The "Resources" total on the home page counts the catalog entities of kind `Resource`. The number is lower on portals that have components, systems, domains or templates, because the total included them.
+- The totals of the home page show a dash until the catalog answers, and when it cannot be read. They showed 0.
+
 ## 1.0.4
 
 ### Patch Changes

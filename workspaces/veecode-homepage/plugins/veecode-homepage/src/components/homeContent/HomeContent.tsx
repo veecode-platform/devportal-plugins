@@ -6,6 +6,7 @@ import {
 } from '@backstage/plugin-home';
 import { SearchContextProvider } from '@backstage/plugin-search-react';
 import { Content } from '@backstage/core-components';
+import { configApiRef, useApi } from '@backstage/core-plugin-api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Communitylogo from '../../assets/Community';
@@ -17,29 +18,43 @@ import PieAnimation from './VisitedCharts';
 import Summary from './Summary';
 import { useTranslation } from '../../hooks/useTranslation';
 
+const toolkitIcons: Record<string, JSX.Element> = {
+  docs: <DocsLogo />,
+  community: <Communitylogo />,
+  website: <WebsiteLogo />,
+  support: <SupportLogo />,
+};
+
 export const HomeContent = () => {
   const { t } = useTranslation();
+  const configuredTools = useApi(configApiRef)
+    .getOptionalConfigArray('veecodeHomepage.toolkit')
+    ?.map(tool => ({
+      url: tool.getString('url'),
+      label: tool.getString('label'),
+      icon: toolkitIcons[tool.getOptionalString('icon') ?? 'website'],
+    }));
 
-  const tools = [
+  const tools = configuredTools ?? [
     {
       url: 'https://docs.platform.vee.codes/',
       label: t('toolkit.docs'),
-      icon: <DocsLogo />,
+      icon: toolkitIcons.docs,
     },
     {
       url: 'https://github.com/orgs/veecode-platform/discussions',
       label: t('toolkit.community'),
-      icon: <Communitylogo />,
+      icon: toolkitIcons.community,
     },
     {
       url: 'https://platform.vee.codes/',
       label: t('toolkit.website'),
-      icon: <WebsiteLogo />,
+      icon: toolkitIcons.website,
     },
     {
       url: 'https://veecode-suporte.freshdesk.com/support/login',
       label: t('toolkit.support'),
-      icon: <SupportLogo />,
+      icon: toolkitIcons.support,
     },
   ];
 
@@ -69,7 +84,7 @@ export const HomeContent = () => {
             </Box>
             <Box sx={{ display: 'grid', gap: 2, alignContent: 'start' }}>
               <PieAnimation />
-              <HomePageToolkit tools={tools} />
+              {tools.length > 0 && <HomePageToolkit tools={tools} />}
             </Box>
           </Box>
           {/* Footer */}
