@@ -6,6 +6,7 @@ import { promisify } from 'util';
 import { join, resolve, relative, normalize, dirname } from 'path';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
+import { redactCredentials } from './kongConfig';
 
 const execAsync = promisify(exec);
 
@@ -62,10 +63,12 @@ export function createDeckGenerateAction(options: { config: Config }) {
         openapiSpec, 
         outputPath = 'kong.yaml', 
         deckCommand = 'deck file openapi2kong', 
-        deckFlags = '',
+        deckFlags: rawDeckFlags = '',
         deckTag,
         removePathEOLAnchor = false
       } = ctx.input;
+      const redact = (text: string) =>
+        redactCredentials(text, '', `${deckCommand} ${rawDeckFlags}`);
       
       // Validate deckCommand to prevent command injection
       // Read allowed commands from config or use default
@@ -82,11 +85,10 @@ export function createDeckGenerateAction(options: { config: Config }) {
         throw new Error('Invalid tag format. Only alphanumeric characters, dots, hyphens, and underscores are allowed.');
       }
 
-      // Validate deckFlags to prevent command injection - block shell metacharacters
-      if (deckFlags && deckFlags.trim() !== '') {
-        if (/[;|&$`()<>]/.test(deckFlags)) {
-          throw new Error('deckFlags contains forbidden shell metacharacters (;|&$`()<>)');
-        }
+      // Validate deckFlags to prevent command injection - block shell metacharacters and line breaks
+      const deckFlags = rawDeckFlags.trim();
+      if (/[;|&$`()<>\r\n]/.test(deckFlags)) {
+        throw new Error('deckFlags contains forbidden shell metacharacters (;|&$`()<>) or a line break');
       }
 
       // Validate outputPath to prevent path traversal
@@ -126,21 +128,22 @@ export function createDeckGenerateAction(options: { config: Config }) {
         const tagFlag = deckTag ? `--select-tag ${deckTag}` : '';
         const fullCommand = `${deckCommand} -s ${tempInputPath} -o ${tempOutputPath} ${tagFlag} ${deckFlags}`.trim();
         
-        ctx.logger.info(`Executing deck command: ${fullCommand}`);
+        ctx.logger.info(redact(`Executing deck command: ${fullCommand}`));
         
         // Execute deck command
         try {
           const { stdout, stderr } = await execAsync(fullCommand);
           
           if (stdout) {
-            ctx.logger.info(`deck stdout: ${stdout}`);
+            ctx.logger.info(redact(`deck stdout: ${stdout}`));
           }
           if (stderr) {
-            ctx.logger.warn(`deck stderr: ${stderr}`);
+            ctx.logger.warn(redact(`deck stderr: ${stderr}`));
           }
         } catch (error: any) {
-          ctx.logger.error(`deck command failed: ${error.message}`);
-          throw new Error(`Failed to execute deck command: ${error.message}`);
+          const message = redact(error.message);
+          ctx.logger.error(`deck command failed: ${message}`);
+          throw new Error(`Failed to execute deck command: ${message}`);
         }
 
         // Ensure the output directory exists
@@ -165,7 +168,7 @@ export function createDeckGenerateAction(options: { config: Config }) {
 
         ctx.logger.info('Kong YAML configuration generated successfully');
         ctx.logger.info('Generated Kong configuration:');
-        ctx.logger.info(kongConfig);
+        ctx.logger.info(redact(kongConfig));
 
         // Set output
         ctx.output('kongConfigPath', normalizedOutputPath);

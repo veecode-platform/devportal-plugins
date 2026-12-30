@@ -134,7 +134,8 @@ when each path applies.
 | `kongServiceManagerApiRef` | ApiRef | API reference for dependency injection. |
 | `KongServiceManagerClient` | Class | Default API client implementation. |
 | `useEntityAnnotations` | Hook | Reads Kong annotations from the current entity. |
-| `kongServiceManagerTranslations` | TranslationResource | Translation resource for the plugin (English default, `pt-BR` bundled). |
+| `kongServiceManagerTranslations` | TranslationResource | Translation resource for the plugin (English default, `pt` and `pt-BR` bundled). |
+| `kongServiceManagerTranslationRef` | TranslationRef | Ref of the texts, for `translationResources` and for a portal's own texts. |
 
 ## Dynamic Plugin Wiring
 
@@ -151,6 +152,10 @@ plugins:
       dynamicPlugins:
         frontend:
           veecode-platform.backstage-plugin-kong-service-manager:
+            # Optional: the texts in Portuguese (`pt` or `pt-BR`), when the portal offers it.
+            translationResources:
+              - importName: kongServiceManagerTranslations
+                ref: kongServiceManagerTranslationRef
             entityTabs:
               - path: /kong
                 title: Kong

@@ -123,6 +123,38 @@ default (`{{ .Values.image.tag | default .Chart.AppVersion }}`) and keep the
 relies on: values that only CI overrides never influence the rendered
 `KongPlugin` objects — only those are compared.
 
+**The target chart must attach the plugin to the route.** Promote generates the
+`KongPlugin` as `<release name>-<plugin type>`. A `KongPlugin` acts only where
+another resource names it, so the check also looks in the rendered chart for:
+
+- an entry that ends in `-<plugin type>` in a `konghq.com/plugins` annotation; or
+- an `ExtensionRef` filter of an `HTTPRoute` that names such a `KongPlugin`.
+
+Without one, preview and promote are refused and the experimental plugin stays.
+For example, this Ingress template attaches the rate limit once the promotion
+adds its values:
+
+```yaml
+metadata:
+  annotations:
+    {{- if (.Values.kongPlugins).rateLimiting }}
+    konghq.com/plugins: {{ .Release.Name }}-rate-limiting
+    {{- end }}
+```
+
+If the attachment is outside the chart, or depends on values that only the
+deploy provides, turn this part of the check off:
+
+```yaml
+kong:
+  promotion:
+    requireAttachment: false # default: true
+```
+
+The check accepts the annotation on any resource. On a `Service` it attaches the
+plugin to the service, not to the route, and the finalizer reads the route: such
+a promotion ends as `failed` even with the plugin active on the service.
+
 **The deploy job must declare a GitLab `environment:`.** The promotion
 finalizer decides "the merge was deployed" from the GitLab *deployments* API
 (a successful deployment of the default branch created at or after the merge —
@@ -145,8 +177,20 @@ finalizer therefore removes the experiment at merge and never recreates it:
 | `applying` | Deployed; waiting for the code-owned plugin to match the promoted config. |
 | `codified` | The code-owned plugin converged. Terminal. Shown only while the live plugin is code-owned; a portal-managed plugin of the same type appearing later is a new experiment (PDR-021). When the live plugin also carries the Kong Ingress Controller's ownership tag, the frontend renders it as code-owned **and editable** — the "Edit in code" action, not a bare terminal badge (PDR-021 Refinement, PDR-024). |
 | `failed` | `applyTimeoutMinutes` elapsed without convergence, or the route answered 404 for longer than the confirmation window and the instance still lists its routes (PDR-028). Terminal, and nothing is restored — the record's `detail` says what to check. Fix the chart, revert the merge request, or check that the route still exists and that the instance's base URL is right. |
-| `aborted-teardown` | The service was torn down mid-promotion: project archived, deleted, or unregistered (`catalog-info.yaml` gone from the default branch, PDR-023). Leftover experiment removed (nothing to remove when the route itself is gone, PDR-028), merge request closed, branch deleted. Terminal. |
+| `aborted-teardown` | The service was torn down mid-promotion: project archived, deleted, or unregistered (`catalog-info.yaml` was at the root of the default branch when the promotion was opened, and is gone; PDR-023, PDR-029). Leftover experiment removed (nothing to remove when the route itself is gone, PDR-028), merge request closed, branch deleted. Terminal. |
 | `discarded` | The merge request was closed without merging (or the promotion discarded from the UI): the plugin is a plain experiment again and the promotion branch is deleted (PDR-022). Terminal. |
+
+**The teardown signal is `catalog-info.yaml` at the root of the repository.**
+A repository that keeps its catalog file elsewhere, or under another name, can
+promote plugins as any other. The finalizer cannot see when such a service is
+unregistered: close the merge request by hand if that happens while it is open.
+The same applies when GitLab did not answer about the file as the promotion was
+opened; the backend log has a warning for it.
+An archived or deleted project still ends the promotion.
+
+Moving or renaming a `catalog-info.yaml` that is at the root also ends a
+promotion in progress, even after the merge. Do it once the promotion is
+`codified`, or discard the promotion first while its merge request is open.
 
 Where pipelines are fast, lower `kong.promotion.reconcileIntervalSeconds`
 (e.g. `30`): a deploy that lands before the finalizer has seen the merge
@@ -250,6 +294,20 @@ spec:
   type: service
   owner: team-a
 ```
+
+Promote, edit in code, remove from code and their previews write to the repository
+of the entity that the request names, so they check it first:
+
+- `kong-manager/service-name` names the Kong service in the request.
+- `kong-manager/instance`, when the entity has it, lists the Kong instance. An
+  entity without it covers every configured instance. Set it when two instances
+  have different services with the same name.
+- The route belongs to that service in Kong.
+
+The check trusts the catalog. A user who can register an entity can give it any
+annotation, so restrict who registers entities (`catalog.rules`, the
+`catalog.location.create` permission) as you restrict `kong.plugin.promote`.
+Discarding a promotion names no entity, and needs only `kong.plugin.promote`.
 
 ## API endpoints
 

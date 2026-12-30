@@ -42,10 +42,14 @@ export const KongServiceManagerContent = kongServiceManagerPlugin.provide(
 );
 
 /**
- * Translation resource for the kong-service-manager plugin (English default,
- * pt-BR lazily loaded). The hosting app registers this via its own
- * `__experimentalTranslations.resources` to activate pt-BR.
+ * Translation resource and ref of the kong-service-manager plugin (English
+ * default, `pt` and `pt-BR` lazily loaded). The hosting app registers the
+ * resource via its own `__experimentalTranslations.resources`, or both names in
+ * the `translationResources` entry of a dynamic plugin.
  *
  * @public
  */
-export { kongServiceManagerTranslations } from './translations';
+export {
+  kongServiceManagerTranslationRef,
+  kongServiceManagerTranslations,
+} from './translations';

@@ -149,14 +149,14 @@ export function RoutePluginsDrawer({
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   const entityRef = useMemo(() => stringifyEntityRef(entity), [entity]);
-  // Pure-route (no owning repo) takes priority — helm availability is moot
-  // when there's nowhere to promote to. Otherwise, an unavailable helm
-  // prerequisite reuses the backend's own actionable message verbatim.
-  const promoteDisabledReason = !entity.metadata.annotations?.[GITLAB_PROJECT_SLUG_ANNOTATION]
-    ? t('routePluginsDrawer.noOwningRepoReason')
-    : promotionCapabilities && !promotionCapabilities.helm.available
+  // A backend that cannot promote comes first, with its own message: naming the
+  // missing annotation would send the user to a change that enables nothing.
+  const promoteDisabledReason =
+    promotionCapabilities && !promotionCapabilities.helm.available
       ? promotionCapabilities.helm.error
-      : undefined;
+      : !entity.metadata.annotations?.[GITLAB_PROJECT_SLUG_ANNOTATION]
+        ? t('routePluginsDrawer.noOwningRepoReason')
+        : undefined;
 
   useEffect(() => {
     if (open && route && instance && serviceName) {

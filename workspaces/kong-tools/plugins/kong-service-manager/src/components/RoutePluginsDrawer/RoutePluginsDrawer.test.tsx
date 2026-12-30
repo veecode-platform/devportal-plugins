@@ -303,7 +303,7 @@ describe('RoutePluginsDrawer', () => {
     expect(mockPromotePlugin).toHaveBeenCalledWith('route-1', 'plugin-1', expect.any(String), undefined);
   });
 
-  it('disables promote with a reason when the entity has no owning repo (pure route)', () => {
+  it('disables promote and names the missing annotation when the entity has no GitLab project (pure route)', () => {
     mockEntity = { kind: 'Component', metadata: { name: 'my-service' } };
     render(
       <RoutePluginsDrawer
@@ -317,7 +317,27 @@ describe('RoutePluginsDrawer', () => {
     );
 
     expect(screen.getByRole('button', { name: /Promote to code/i })).toBeDisabled();
-    expect(screen.getByText(/no linked repository/)).toBeInTheDocument();
+    expect(screen.getByText(/no gitlab\.com\/project-slug annotation/)).toBeInTheDocument();
+  });
+
+  it('says that the backend cannot promote before naming a missing annotation', () => {
+    mockEntity = { kind: 'Component', metadata: { name: 'my-service' } };
+    mockPromotionCapabilities = {
+      helm: { available: false, path: 'helm', error: 'promotion is not enabled' },
+    };
+    render(
+      <RoutePluginsDrawer
+        open
+        route={mockRoute}
+        onClose={jest.fn()}
+        onEnablePlugin={jest.fn()}
+        onEditPlugin={jest.fn()}
+        canPromote
+      />,
+    );
+
+    expect(screen.getByText(/promotion is not enabled/)).toBeInTheDocument();
+    expect(screen.queryByText(/no gitlab\.com\/project-slug annotation/)).not.toBeInTheDocument();
   });
 
   it('fetches promotion capabilities once when opened', () => {

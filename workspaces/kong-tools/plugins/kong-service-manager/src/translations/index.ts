@@ -10,6 +10,7 @@ import { kongServiceManagerTranslationRef } from './ref';
 export const kongServiceManagerTranslations = createTranslationResource({
   ref: kongServiceManagerTranslationRef,
   translations: {
+    pt: () => import('./pt-BR'),
     'pt-BR': () => import('./pt-BR'),
   },
 });

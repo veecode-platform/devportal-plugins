@@ -5,7 +5,9 @@ import { createTranslationRef } from '@backstage/core-plugin-api/alpha';
 export const kongServiceManagerMessages = {
   homepage: {
     intro:
-      "Manage this service's Kong API-gateway configuration: its routes and the plugins that shape traffic. A plugin takes effect in the gateway immediately; on a route, you can promote it to code — a merge request into the service's chart — to manage it from Git instead.",
+      "Manage this service's Kong API-gateway configuration: its routes and the plugins that shape traffic. A plugin takes effect in the gateway immediately.",
+    introPromotion:
+      "On a route, you can promote a plugin to code — a merge request into the service's chart — to manage it from Git instead.",
     tabs: {
       service: 'Service',
       plugins: 'Plugins',
@@ -138,7 +140,7 @@ export const kongServiceManagerMessages = {
     editDescription:
       "This opens a merge request in the service's repository with the edited configuration. This plugin is already managed by the Kong Ingress Controller from the chart — no experiment is created, tagged, or removed.",
     promoteDescription:
-      "This opens a merge request in the service's repository with the equivalent chart configuration. Once it merges and deploys, the portal verifies the code-owned plugin and removes this experiment.",
+      "This opens a merge request in the service's repository with the equivalent chart configuration. When it merges, the portal removes this experiment, and the route runs without this plugin until the chart is deployed. The portal then verifies the code-owned plugin.",
     liveConfigCurrent: 'Live config (current)',
     liveConfig: 'Live config',
     editedConfig: 'Edited config',
@@ -158,7 +160,8 @@ export const kongServiceManagerMessages = {
   },
   routePluginsDrawer: {
     title: 'Plugins for route: {{routeLabel}}',
-    noOwningRepoReason: 'This service has no linked repository to open a merge request against.',
+    noOwningRepoReason:
+      'This entity has no gitlab.com/project-slug annotation. Promotion to code opens a merge request in GitLab only.',
     noAdapterReason: "This plugin type can't be promoted to code yet.",
     searchPlaceholder: 'Search plugins...',
     noPluginsFiltered: 'No plugins match "{{search}}". Try a different search term.',

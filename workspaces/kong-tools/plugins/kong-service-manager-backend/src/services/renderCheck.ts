@@ -107,18 +107,32 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function hasPluginAnnotation(doc: Record<string, unknown>, pluginName: string): boolean {
+/** The plugin names a rendered resource lists in its `konghq.com/plugins` annotation. */
+function annotatedPlugins(doc: Record<string, unknown>): string[] {
   const metadata = isPlainObject(doc.metadata) ? doc.metadata : undefined;
   const annotations = metadata && isPlainObject(metadata.annotations) ? metadata.annotations : undefined;
   const raw = annotations?.['konghq.com/plugins'];
-  return typeof raw === 'string' && raw.split(',').some(value => value.trim() === pluginName);
+  return typeof raw === 'string' ? raw.split(',').map(value => value.trim()) : [];
 }
 
+/** The KongPlugin names an HTTPRoute references through `ExtensionRef` filters. */
+function filteredPlugins(doc: Record<string, unknown>): string[] {
+  if (doc.kind !== 'HTTPRoute') return [];
+  const { rules } = (doc.spec ?? {}) as {
+    rules?: Array<{ filters?: Array<{ extensionRef?: { kind?: string; name?: string } }> }>;
+  };
+  return (rules ?? [])
+    .flatMap(rule => rule.filters ?? [])
+    .filter(filter => filter.extensionRef?.kind === 'KongPlugin')
+    .map(filter => filter.extensionRef?.name ?? '');
+}
 
 export interface EquivalenceResult {
   equal: boolean;
   /** Human-readable diff, present whenever `equal` is false. */
   diff?: string;
+  /** The config matches and only the attachment is missing (PDR-030): `diff` is the whole reason. */
+  unattached?: boolean;
 }
 
 /**
@@ -147,6 +161,12 @@ export async function renderCheck(params: {
    * config to reproduce, only an absence to confirm.
    */
   expectAbsent?: boolean;
+  /**
+   * Also require a rendered resource that attaches the plugin (PDR-030). The
+   * attached name only has to end in the plugin type: a chart may build it from
+   * a value other than the release name, which here is a placeholder.
+   */
+  requireAttachment?: boolean;
 }): Promise<EquivalenceResult> {
   const {
     repoDir,
@@ -157,6 +177,7 @@ export async function renderCheck(params: {
     helmPath = 'helm',
     helmTimeoutSeconds = 60,
     expectAbsent = false,
+    requireAttachment = false,
   } = params;
 
   await applyFileEdits(repoDir, edits);
@@ -197,7 +218,7 @@ export async function renderCheck(params: {
     .filter((doc): doc is Record<string, unknown> => isPlainObject(doc));
   const manifests = documents.filter(doc => doc.kind === 'KongPlugin' && doc.plugin === adapter.pluginType);
   const generatedPluginName = `${releaseName}-${adapter.pluginType}`;
-  const attachmentReferences = documents.filter(doc => hasPluginAnnotation(doc, generatedPluginName));
+  const attachmentReferences = documents.filter(doc => annotatedPlugins(doc).includes(generatedPluginName));
 
   if (expectAbsent) {
     // Delete-in-code (issue #3): the removal succeeds exactly when the type no
@@ -243,6 +264,22 @@ export async function renderCheck(params: {
 
   const rendered = adapter.fromRendered(manifest);
   if (isDeepStrictEqual(rendered, liveConfig)) {
+    const attached =
+      !requireAttachment ||
+      documents
+        .flatMap(doc => [...annotatedPlugins(doc), ...filteredPlugins(doc)])
+        .some(name => name.endsWith(`-${adapter.pluginType}`));
+    if (!attached) {
+      return {
+        equal: false,
+        unattached: true,
+        diff:
+          `No resource in the rendered chart attaches the KongPlugin. Add '<release name>-${adapter.pluginType}' to the ` +
+          `konghq.com/plugins annotation of the route's Ingress or HTTPRoute, or to an ExtensionRef filter of the ` +
+          `HTTPRoute. If the attachment is outside the chart, or depends on values that only the deploy provides, ` +
+          `set kong.promotion.requireAttachment to false`,
+      };
+    }
     return { equal: true };
   }
 

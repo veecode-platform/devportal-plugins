@@ -6,7 +6,9 @@ const kongServiceManagerTranslationPtBR = createTranslationMessages({
   full: true,
   messages: {
     'homepage.intro':
-      'Gerencie a configuração do gateway Kong deste serviço: suas rotas e os plugins que moldam o tráfego. Um plugin passa a valer no gateway imediatamente; numa rota, você pode promovê-lo para código — uma merge request no chart do serviço — e gerenciá-lo pelo Git.',
+      'Gerencie a configuração do gateway Kong deste serviço: suas rotas e os plugins que moldam o tráfego. Um plugin passa a valer no gateway imediatamente.',
+    'homepage.introPromotion':
+      'Numa rota, você pode promover um plugin para código — uma merge request no chart do serviço — e gerenciá-lo pelo Git.',
     'homepage.tabs.service': 'Serviço',
     'homepage.tabs.plugins': 'Plugins',
     'homepage.tabs.routes': 'Rotas',
@@ -128,7 +130,7 @@ const kongServiceManagerTranslationPtBR = createTranslationMessages({
     'promotionReviewDialog.editDescription':
       'Isso abre uma merge request no repositório do serviço com a configuração editada. Este plugin já é gerenciado pelo Kong Ingress Controller a partir do chart — nenhum experimento é criado, marcado ou removido.',
     'promotionReviewDialog.promoteDescription':
-      'Isso abre uma merge request no repositório do serviço com a configuração equivalente do chart. Assim que ela for mesclada e implantada, o portal verifica o plugin definido no código e remove este experimento.',
+      'Isso abre uma merge request no repositório do serviço com a configuração equivalente do chart. Quando ela for mesclada, o portal remove este experimento, e a rota fica sem este plugin até a implantação do chart. Depois, o portal verifica o plugin definido no código.',
     'promotionReviewDialog.liveConfigCurrent': 'Configuração atual (em uso)',
     'promotionReviewDialog.liveConfig': 'Configuração em uso',
     'promotionReviewDialog.editedConfig': 'Configuração editada',
@@ -146,7 +148,7 @@ const kongServiceManagerTranslationPtBR = createTranslationMessages({
 
     'routePluginsDrawer.title': 'Plugins da rota: {{routeLabel}}',
     'routePluginsDrawer.noOwningRepoReason':
-      'Este serviço não tem um repositório vinculado para abrir uma merge request.',
+      'Esta entidade não tem a annotation gitlab.com/project-slug. A promoção para código abre merge request só no GitLab.',
     'routePluginsDrawer.noAdapterReason': 'Este tipo de plugin ainda não pode ser promovido para código.',
     'routePluginsDrawer.searchPlaceholder': 'Buscar plugins...',
     'routePluginsDrawer.noPluginsFiltered':
