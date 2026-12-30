@@ -35,5 +35,5 @@ plugins:
               - allow: [Resource]
       veecode:
         kubernetes:
-          addDefaultKubernetesAuthStrategies: false
+          addDefaultKubernetesAuthStrategies: true
           fetchSecretWithRawHttps: false

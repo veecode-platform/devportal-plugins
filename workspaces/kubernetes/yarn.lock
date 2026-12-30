@@ -17458,6 +17458,7 @@ __metadata:
     "@backstage/plugin-kubernetes-common": "npm:^0.9.12"
     "@backstage/plugin-kubernetes-node": "npm:^0.4.5"
     "@kubernetes/client-node": "npm:^1.4.0"
+    "@peculiar/x509": "npm:^1.14.2"
     "@red-hat-developer-hub/cli": "npm:1.11.2"
   peerDependencies:
     "@backstage/backend-plugin-api": ^1.9.2

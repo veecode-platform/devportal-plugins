@@ -35,12 +35,15 @@ export function addDefaultKubernetesAuthStrategies(
   config: Config,
   logger: LoggerService
 ) {
+  const azure = new AzureIdentityStrategy(logger);
   const defaults: Record<string, AuthenticationStrategy> = {
     google: new GoogleStrategy(),
     googleServiceAccount: new GoogleServiceAccountStrategy({ config }),
     aws: new AwsIamStrategy({ config }),
     aks: new AksStrategy(),
-    azureIdentity: new AzureIdentityStrategy(logger),
+    azure,
+    // Name this module gave to the azure provider before
+    azureIdentity: azure,
     // will be registered by veecode module
     // serviceAccount: new ServiceAccountStrategy(),
     oidc: new OidcStrategy(),
