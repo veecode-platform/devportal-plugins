@@ -22,6 +22,8 @@ Both plugins are included by default in VeeCode DevPortal (statically linked).
 
 If you disable the `NotificationButton` component in the global header configuration, then you don't need to install these plugins.
 
+Turn off any other plugin with the id `global-header`. DevPortal 3.x turns one on by default, `red-hat-developer-hub-backstage-plugin-global-header`: set `disabled: true` in its entry of the dynamic plugins. With two plugins of the same id, every page of the portal is empty and the browser console shows `Duplicate plugin found 'global-header'`.
+
 ## Static configuration
 
 To statically configure the global header using its defaults you need to add the following import to `Root.tsx`:
