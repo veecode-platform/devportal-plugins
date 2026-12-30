@@ -652,7 +652,8 @@ function isMachine({ service }: { service: string }): boolean {
  * The bill's machines and the cluster over the same days. A closed month takes
  * the month's average day, since its bill by day would be one more charged
  * request. The bill of an open month lags and its last day can be partial, so
- * only the days before that one count, and none without the bill by day.
+ * only the days before the last one with a machine count, and none without the
+ * bill by day.
  */
 function sameDaysOf(options: {
   bill: { lines: BillLine[]; days?: BillDay[] };
@@ -672,6 +673,7 @@ function sameDaysOf(options: {
   }
   const measured = new Set(usageDays.filter(isMeasured).map(({ day }) => day));
   const billed = (bill.days ?? [])
+    .filter(({ services }) => services.some(isMachine))
     .slice(0, -1)
     .filter(({ date }) => measured.has(date));
   const billedDates = new Set(billed.map(({ date }) => date));

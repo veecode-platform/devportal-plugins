@@ -958,7 +958,8 @@ describe('the price of the cluster lines', () => {
                 TimePeriod: { Start: dayOf(index) },
                 Groups: [
                   {
-                    Keys: [EC2],
+                    // A day of 0 stands for one whose machines are not billed yet.
+                    Keys: [amount > 0 ? EC2 : 'Amazon Simple Storage Service'],
                     Metrics: { AmortizedCost: { Amount: String(amount) } },
                   },
                 ],
@@ -986,6 +987,12 @@ describe('the price of the cluster lines', () => {
         apps: { 'app-a': [4.5, 4.5], 'app-b': [9, 9] },
         platform: 3.375,
       });
+    });
+
+    it('leaves out the days whose machines are not on the bill yet', async () => {
+      const report = await openReport([3.5, 3.5, 3.5, 0, 0], nineDays);
+
+      expect(clusterLines(report).apps['app-a']).toEqual([4.5, 4.5]);
     });
 
     it("keeps OpenCost's price when a late bill has no discount", async () => {
