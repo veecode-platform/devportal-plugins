@@ -1,6 +1,6 @@
 # @veecode-platform/backstage-plugin-github-workflows-backend
 
-## 1.4.0
+## 1.5.0
 
 ### Minor Changes
 
