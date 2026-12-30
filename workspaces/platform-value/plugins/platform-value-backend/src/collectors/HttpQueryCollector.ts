@@ -4,6 +4,7 @@ import {
   NoDataReason,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import { z } from 'zod/v3';
+import { errorMessage, withoutUserinfo } from '../domain/errorMessage';
 import { endOfDay } from '../domain/time';
 import { requestSignal } from './request';
 import { DailyQueryCollector, DailyReading, QueryMeasure } from './types';
@@ -97,6 +98,10 @@ export class HttpQueryCollector implements DailyQueryCollector {
     signal: AbortSignal,
   ): Promise<MeasureReading> {
     try {
+      const refused = refusedSetting(measure.source, source);
+      if (refused !== undefined) {
+        return failure(refused);
+      }
       const response = await this.fetchFn(
         queryUrl(measure.source, source.baseUrl, measure.query, evaluatedAt),
         { headers: source.headers, signal: requestSignal(signal) },
@@ -104,13 +109,48 @@ export class HttpQueryCollector implements DailyQueryCollector {
       const body = await response.text();
       if (!response.ok) {
         return failure(
-          `HTTP ${response.status}: ${body.slice(0, MAX_ERROR_BODY_CHARS)}`,
+          `HTTP ${response.status}: ${withoutUserinfo(body).slice(
+            0,
+            MAX_ERROR_BODY_CHARS,
+          )}`,
         );
       }
       return readingOf(parseJson(body));
     } catch (error) {
       return failure(errorMessage(error));
     }
+  }
+}
+
+/**
+ * Names the setting of a source that `fetch` refuses. The error of `fetch`
+ * quotes the value, which is a credential, so this message leaves it out.
+ */
+function refusedSetting(
+  sourceId: QueryMeasure['source'],
+  { baseUrl, headers = {} }: HttpSourceConfig,
+): string | undefined {
+  const at = `platformValue.sources.${sourceId}`;
+  const { username, password } = new URL(baseUrl);
+  if (username !== '' || password !== '') {
+    return `${at}.baseUrl must not carry a user or a password; send the credentials in ${at}.headers`;
+  }
+  for (const [name, value] of Object.entries(headers)) {
+    if (!isHeader(name, '')) {
+      return `${at}.headers has a name that is not valid in an HTTP header`;
+    }
+    if (!isHeader(name, value)) {
+      return `${at}.headers has a value for '${name}' that is not valid in an HTTP header`;
+    }
+  }
+  return undefined;
+}
+
+function isHeader(name: string, value: string): boolean {
+  try {
+    return new Headers([[name, value]]).has(name);
+  } catch {
+    return false;
   }
 }
 
@@ -215,8 +255,4 @@ async function mapWithConcurrency<T, R>(
     Array.from({ length: Math.min(limit, items.length) }, () => worker()),
   );
   return results;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

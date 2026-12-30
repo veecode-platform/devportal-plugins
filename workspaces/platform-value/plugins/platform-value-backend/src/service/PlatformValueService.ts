@@ -29,6 +29,7 @@ import { isExcluded } from '../domain/builtins';
 import { countRun } from '../domain/counting';
 import { usesExcludedOwners, withExcludedOwners } from '../domain/ownerFilter';
 import { daysCoveredBy, latestInterval } from '../domain/coverage';
+import { errorMessage } from '../domain/errorMessage';
 import {
   compare,
   evaluate,
@@ -523,8 +524,4 @@ function firstFailure(readings: DailyReading[]): string | undefined {
     }
   }
   return undefined;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

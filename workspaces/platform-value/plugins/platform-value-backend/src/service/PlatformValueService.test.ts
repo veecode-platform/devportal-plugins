@@ -704,6 +704,25 @@ describe('PlatformValueService', () => {
     });
   });
 
+  it('records a failed collection of runs without the user and password of an address in its error', async () => {
+    const service = serviceWith(await createStore(), {
+      runCollector: {
+        collect: async () => {
+          throw new Error(
+            'no answer from http://reader:s3cret@example.com/api',
+          );
+        },
+      },
+      now: () => FIRST_DAY,
+    });
+
+    await service.collect();
+
+    expect(await sourceOf(service, 'scaffolder')).toMatchObject({
+      lastError: 'no answer from http://example.com/api',
+    });
+  });
+
   it('reads the whole backfill window for template runs on every collection', async () => {
     const store = await createStore();
     const periods: Period[] = [];

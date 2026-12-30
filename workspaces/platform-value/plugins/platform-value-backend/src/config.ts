@@ -239,7 +239,7 @@ function readSource(
   }
   if (!isAbsoluteUrl(baseUrl)) {
     throw new InputError(
-      `${base}.baseUrl must be an absolute URL, got '${baseUrl}'`,
+      `${base}.baseUrl must be an absolute URL, such as https://${source}.example.com`,
     );
   }
 
