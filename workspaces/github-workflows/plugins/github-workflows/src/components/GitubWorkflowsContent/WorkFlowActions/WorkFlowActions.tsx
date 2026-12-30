@@ -12,6 +12,7 @@ import { useWorkflowActionsStyles } from './styles';
 import { WorkFlowActionsProps } from './types';
 import { useGithuWorkflowsContext } from '../../../context';
 import { updateWorkflows } from '../../../context/state';
+import { InputsParamsType } from '../../../context/state/inputParamsState/types';
 
 export const WorkFlowActions: FC<WorkFlowActionsProps> = props => {
   const [showModal, setShowModal] = useState<boolean>(false);
@@ -61,7 +62,7 @@ export const WorkFlowActions: FC<WorkFlowActionsProps> = props => {
     intervalId = setInterval(checkWorkflowStatus, 2000);
   };
 
-  const handleStartWorkflow = async () => {
+  const handleStartWorkflow = async (inputs?: InputsParamsType) => {
     if (
       status === StatusWorkflowEnum.pending ||
       status === StatusWorkflowEnum.queued
@@ -78,6 +79,7 @@ export const WorkFlowActions: FC<WorkFlowActionsProps> = props => {
 
     const response = await handleStartWorkflowRun(
       workFlowSelected?.id as number,
+      inputs,
     );
     if (!response && workFlowSelected) {
       dispatchWorkflows(updateWorkflows(workFlowSelected));

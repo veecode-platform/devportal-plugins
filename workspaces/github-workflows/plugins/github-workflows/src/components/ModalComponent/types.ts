@@ -1,4 +1,5 @@
 import { SelectChangeEvent } from "@mui/material/Select";
+import { InputsParamsType } from "../../context/state/inputParamsState/types";
 import { WorkflowDispatchParameters } from "../../utils/types";
 
 export type EnvironmentFieldProps = {
@@ -15,6 +16,6 @@ export type ModalComponentProps = {
     open: boolean,
     handleModal: () => void,
     parameters: WorkflowDispatchParameters[],
-    handleStartWorkflow?: () => Promise<void>
+    handleStartWorkflow?: (inputs: InputsParamsType) => Promise<void>
   }
   

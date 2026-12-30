@@ -142,6 +142,84 @@ describe('GithubWorkflowsTab', () => {
     expect(await screen.findByLabelText('Please wait')).toBeInTheDocument();
   });
 
+  it('starts a workflow with the values typed in the dialog', async () => {
+    const startWorkflowRun = jest.fn(async () => 204);
+    await renderTab({
+      listWorkflows: async () => [
+        {
+          ...workflow({ status: 'completed', conclusion: 'default' }),
+          parameters: [
+            {
+              name: 'version',
+              description: 'Version to deploy',
+              default: '1.0.0',
+              required: true,
+              type: 'string',
+            },
+          ],
+        },
+      ],
+      startWorkflowRun,
+    });
+
+    fireEvent.click(await screen.findByLabelText('Run Workflow'));
+    fireEvent.change(await screen.findByLabelText(/Version to deploy/), {
+      target: { value: '2.0.0' },
+    });
+    fireEvent.click(screen.getByText('Submit'));
+
+    await waitFor(() =>
+      expect(startWorkflowRun).toHaveBeenCalledWith(
+        'github.com',
+        'example-org/shop',
+        1,
+        'main',
+        { version: '2.0.0' },
+      ),
+    );
+  });
+
+  it('shows the default of a checkbox and sends the choice of the person', async () => {
+    const startWorkflowRun = jest.fn(async () => 204);
+    const checkbox = (name: string, value: unknown) => ({
+      name,
+      description: name,
+      default: value as string,
+      required: false,
+      type: 'boolean',
+    });
+    await renderTab({
+      listWorkflows: async () => [
+        {
+          ...workflow({ status: 'completed', conclusion: 'default' }),
+          parameters: [
+            checkbox('notify', true),
+            checkbox('dry-run', 'false'),
+            checkbox('verbose', undefined),
+          ],
+        },
+      ],
+      startWorkflowRun,
+    });
+
+    fireEvent.click(await screen.findByLabelText('Run Workflow'));
+    expect(await screen.findByLabelText('notify')).toBeChecked();
+    expect(screen.getByLabelText('dry-run')).not.toBeChecked();
+    expect(screen.getByLabelText('verbose')).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText('notify'));
+    fireEvent.click(screen.getByText('Submit'));
+
+    await waitFor(() =>
+      expect(startWorkflowRun).toHaveBeenCalledWith(
+        'github.com',
+        'example-org/shop',
+        1,
+        'main',
+        { notify: false },
+      ),
+    );
+  });
+
   it('keeps the run in progress and says why when the cancel is refused', async () => {
     const stopWorkflowRun = jest.fn(refuse('github.workflow.cancel'));
     const { errorApi } = await renderTab({
