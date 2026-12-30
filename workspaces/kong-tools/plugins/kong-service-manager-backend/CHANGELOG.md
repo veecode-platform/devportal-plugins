@@ -13,7 +13,7 @@
 
 ### Patch Changes
 
-- 9fd2348: The backend answers 400 to a request whose service, route or plugin is not a Kong name or id. Names with dots, such as
+- 9fd2348: The backend answers 400 to a request whose service, route or plugin is `.` or `..`. Names with dots, such as
   `orders.v1`, work as before. Nothing to configure.
 - 6ee3f16: Promote, edit in code, remove from code and their previews check that the entity in the request owns the route: its
   `kong-manager/service-name` annotation names the Kong service, its `kong-manager/instance` annotation lists the instance

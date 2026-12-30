@@ -1,6 +1,6 @@
 # @veecode-platform/plugin-scaffolder-backend-module-kong
 
-## 1.1.0
+## 1.3.0
 
 ### Minor Changes
 
