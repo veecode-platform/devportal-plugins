@@ -78,6 +78,29 @@ app:
         headerColor2: '#86F4CE'
 ```
 
+### Toolkit links
+
+`veecodeHomepage.toolkit` sets the links of the toolkit card, in the order they are shown:
+
+```yaml
+veecodeHomepage:
+  toolkit:
+    - label: Handbook
+      url: /docs/default/component/handbook
+      icon: docs
+    - label: Service desk
+      url: https://support.example.com
+      icon: support
+```
+
+| Key     | Required | Value                                                                  |
+| ------- | -------- | ---------------------------------------------------------------------- |
+| `label` | yes      | Text of the link. It is shown as written in every language.            |
+| `url`   | yes      | An absolute address, or a path inside the portal.                      |
+| `icon`  | no       | `docs`, `community`, `website` or `support`. The default is `website`. |
+
+Without this key, the card shows the VeeCode links for documentation, community, website and support. An empty list (`toolkit: []`) hides the card.
+
 ## Development
 
 ### Local Development
