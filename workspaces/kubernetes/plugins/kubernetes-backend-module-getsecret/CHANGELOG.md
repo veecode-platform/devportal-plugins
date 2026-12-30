@@ -1,8 +1,10 @@
 # @veecode-platform/plugin-kubernetes-backend-module-getsecret
 
-## 1.1.0
+## 2.0.0
 
-### Minor Changes
+The last version on npm is 1.1.0. This one has two breaking changes: a changed default and the check of the certificate of the Kubernetes API.
+
+### Major Changes
 
 - 790c187: The module keeps the auth providers of the Kubernetes backend by default: `aks`, `aws`, `azure`, `google`, `googleServiceAccount`, `localKubectlProxy` and `oidc`, next to its own `serviceAccount`. The default of `veecode.kubernetes.addDefaultKubernetesAuthStrategies` is now `true`. A configuration that has the key at `false` stays as it is: remove the key to use the other providers.
 
