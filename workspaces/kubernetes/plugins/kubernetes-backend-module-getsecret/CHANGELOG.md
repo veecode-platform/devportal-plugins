@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- In a portal that runs inside a cluster, a cluster with `authMetadata.secretName` is reached at its own `url`, with the token from its source. The entity tab and the Kubernetes proxy use the `caData`, `caFile` and `skipTLSVerify` of that cluster. A cluster without `secretName` keeps the address and the token of the cluster where the portal runs.
+- In a portal that runs inside a cluster, a cluster with `authMetadata.secretName` is reached at its own `url`, with the token from its source. The entity tab and the Kubernetes proxy use the `caData`, `caFile` and `skipTLSVerify` of that cluster. A cluster without `secretName` keeps the address and the token of the cluster where the portal runs. If the cluster where the portal runs has a `secretName`, check that its `url` and `caData` are right: before, neither was read.
 
 ## 2.0.0
 
