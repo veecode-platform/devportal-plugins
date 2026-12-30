@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { Document, parseDocument, YAMLMap, YAMLSeq } from 'yaml';
+import { Document, isMap, parseDocument, YAMLMap, YAMLSeq } from 'yaml';
 import { LoggerService } from '@backstage/backend-plugin-api';
 import { toBlockStyle } from '../utils/yamlFormat';
 import {
@@ -44,7 +44,7 @@ const withCarriedPluginConfig = (
 };
 
 const toConfigYaml = (entry: Record<string, unknown>): string => {
-  const doc = new Document(entry);
+  const doc = new Document(entry, { aliasDuplicateObjects: false });
   toBlockStyle(doc.contents);
   return doc.toString({ lineWidth: 120 });
 };
@@ -98,13 +98,17 @@ export class DatabaseInstallationStorage implements InstallationStorage {
     if (!this.yamlFilePath || !fs.existsSync(this.yamlFilePath)) return;
 
     const raw = fs.readFileSync(this.yamlFilePath, 'utf-8');
-    const { contents, errors } = parseDocument(raw);
-    if (contents === null && errors.length === 0) return;
+    const doc = parseDocument(raw);
+    const isEmpty =
+      doc.contents === null ||
+      (isMap(doc.contents) &&
+        doc.contents.has('plugins') &&
+        doc.contents.get('plugins') === undefined);
+    if (isEmpty && doc.errors.length === 0) return;
 
-    const { plugins } = parseInstallationFile(
-      raw,
-      this.yamlFilePath,
-    ).toJS() as {
+    const { plugins } = parseInstallationFile(raw, this.yamlFilePath, {
+      withAliasValues: true,
+    }).toJS() as {
       plugins: Array<Record<string, unknown>>;
     };
     if (plugins.length === 0) return;

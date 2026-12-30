@@ -172,10 +172,36 @@ describe('the installation file at the first start with a database', () => {
     });
   });
 
+  it('reads an entry whose configuration is an alias of another one', async () => {
+    fs.writeFileSync(
+      file,
+      [
+        'plugins:',
+        `  - package: ${FIRST}`,
+        '    pluginConfig: &shared',
+        '      title: Example',
+        `  - package: ${SECOND}`,
+        '    pluginConfig: *shared',
+        '',
+      ].join('\n'),
+    );
+
+    const { service } = await start();
+
+    expect(service.getInitializationError()).toBeUndefined();
+    expect(parse(fs.readFileSync(file, 'utf-8'))).toEqual({
+      plugins: [
+        { package: FIRST, pluginConfig: { title: 'Example' } },
+        { package: SECOND, pluginConfig: { title: 'Example' } },
+      ],
+    });
+  });
+
   it.each([
     ['missing', undefined],
     ['empty', ''],
     ['made only of comments', '# Example\n'],
+    ['a list without entries', 'plugins:\n'],
   ])('is created with an empty list when it is %s', async (_title, content) => {
     if (content !== undefined) fs.writeFileSync(file, content);
 
