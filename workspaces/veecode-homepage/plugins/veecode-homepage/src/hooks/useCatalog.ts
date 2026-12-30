@@ -32,12 +32,7 @@ export const useCatalog = () => {
         (await useCatalogApi.getEntities()) as GetEntitiesResponse;
 
       const resources = response.items.filter(
-        item =>
-          item.kind.toLocaleLowerCase() !== 'api' &&
-          item.kind.toLocaleLowerCase() !== 'Component' &&
-          item.kind.toLocaleLowerCase() !== 'group' &&
-          item.kind.toLocaleLowerCase() !== 'user' &&
-          item.kind.toLocaleLowerCase() !== 'location',
+        item => item.kind.toLocaleLowerCase() === 'resource',
       );
       const apis = response.items.filter(
         item => item.kind.toLocaleLowerCase() === 'api',
