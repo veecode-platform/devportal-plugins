@@ -163,12 +163,15 @@ describe('GitlabClient', () => {
       }
     });
 
-    it('rejects a repo with no chart directory', async () => {
+    it.each([
+      ['an empty list', 200, []],
+      ['a 404', 404, { message: '404 invalid revision or path Not Found' }],
+    ])('rejects a repo with no chart directory: %s', async (_answer, status, body) => {
       const catalog = catalogServiceMock({ entities: [] });
       server.use(
         rest.get(
           'https://gitlab.example.com/api/v4/projects/group%2Fbox/repository/tree',
-          (_req, res, ctx) => res(ctx.json([])),
+          (_req, res, ctx) => res(ctx.status(status), ctx.json(body)),
         ),
       );
       const client = GitlabClient.fromConfig(config, catalog);
@@ -178,6 +181,22 @@ describe('GitlabClient', () => {
           'main',
         ),
       ).rejects.toThrow(/no 'chart' directory/);
+    });
+
+    it('rethrows another failure of the tree request', async () => {
+      server.use(
+        rest.get(
+          'https://gitlab.example.com/api/v4/projects/group%2Fbox/repository/tree',
+          (_req, res, ctx) => res(ctx.status(500), ctx.json({ message: 'boom' })),
+        ),
+      );
+      const client = GitlabClient.fromConfig(config, catalogServiceMock({ entities: [] }));
+      await expect(
+        client.materializeChart(
+          { host: 'gitlab.example.com', projectSlug: 'group/box', projectId: 42, defaultBranch: 'main' },
+          'main',
+        ),
+      ).rejects.toMatchObject({ status: 500 });
     });
   });
 

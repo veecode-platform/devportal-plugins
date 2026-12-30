@@ -147,10 +147,14 @@ export class GitlabClient {
    */
   async materializeChart(repo: ResolvedRepo, ref: string): Promise<MaterializedChart> {
     const { token, base } = this.target(repo.host, repo.projectSlug);
+    // GitLab answers a missing folder with an empty list or with a 404.
     const entries = await this.call<Array<{ path: string; type: string }>>(
       token,
       `${base}/repository/tree?path=chart&recursive=true&ref=${encodeURIComponent(ref)}&per_page=100`,
-    );
+    ).catch(err => {
+      if ((err as GitlabRequestError).status === 404) return [];
+      throw err;
+    });
     if (entries.length === 0) {
       throw new InputError(
         `Repo ${repo.host}/${repo.projectSlug} has no 'chart' directory at ${ref} — not a golden-path chart repo`,
