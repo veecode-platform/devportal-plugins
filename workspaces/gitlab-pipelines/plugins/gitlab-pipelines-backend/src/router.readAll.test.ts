@@ -49,12 +49,16 @@ const auth = {
 };
 
 // The permission service the portal would answer with. `grants: 'all'` mirrors
-// the framework being off, where Backstage answers ALLOW to every request.
+// the framework being off, where Backstage answers ALLOW to every request, and a
+// policy that allows everything. `readAll` is gitlabPipelines.readAll.
 async function backend(opts: {
   grants: string[] | 'all';
   groups?: string[];
   permissionsEnabled: boolean;
+  readAll?: boolean | 'unset';
 }) {
+  const readAll = opts.readAll ?? true;
+  const logger = mockServices.logger.mock();
   const permissions = mockServices.permissions.mock({
     authorize: async reqs =>
       reqs.map(r => ({
@@ -79,6 +83,7 @@ async function backend(opts: {
             ],
           },
           ...(opts.permissionsEnabled ? { permission: { enabled: true } } : {}),
+          ...(readAll === 'unset' ? {} : { gitlabPipelines: { readAll } }),
         },
       }),
       catalogServiceMock.factory({ entities: [entity] }),
@@ -98,9 +103,10 @@ async function backend(opts: {
           }),
       }),
       permissions.factory,
+      logger.factory,
     ],
   });
-  return app;
+  return Object.assign(app, { logger });
 }
 
 const nonOwner = ['group:default/team-b'];
@@ -225,6 +231,35 @@ describe('read routes with gitlab.pipeline.read.all', () => {
     expect(res.status).toBe(403);
   });
 
+  it.each(['unset', false] as const)(
+    'refuses a non-owner with read-all on every read route when gitlabPipelines.readAll is %s',
+    async readAll => {
+      const app = await backend({
+        grants: 'all',
+        groups: nonOwner,
+        permissionsEnabled: true,
+        readAll,
+      });
+      for (const path of READ_ROUTES) {
+        const res = await request(app).get(url(path)).set(auth);
+        expect({ path, status: res.status }).toEqual({ path, status: 403 });
+      }
+    },
+  );
+
+  it('lets the owner read when gitlabPipelines.readAll is not set', async () => {
+    gitlabReads();
+    const app = await backend({
+      grants: ['gitlab.pipeline.read'],
+      permissionsEnabled: true,
+      readAll: 'unset',
+    });
+    for (const path of READ_ROUTES) {
+      const res = await request(app).get(url(path)).set(auth);
+      expect({ path, status: res.status }).toEqual({ path, status: 200 });
+    }
+  });
+
   it('lets the owner read when the permission framework is off', async () => {
     gitlabReads();
     const app = await backend({ grants: 'all', permissionsEnabled: false });
@@ -278,4 +313,45 @@ describe('write routes with gitlab.pipeline.read.all', () => {
       expect(res.status).toBe(403);
     },
   );
+});
+
+describe('the startup log about gitlabPipelines.readAll', () => {
+  const about = (logger: ReturnType<typeof mockServices.logger.mock>) => ({
+    info: logger.info.mock.calls.filter(([m]) => /readAll/.test(m)),
+    warn: logger.warn.mock.calls.filter(([m]) => /readAll/.test(m)),
+  });
+
+  it('says that the setting has no effect without the permission framework', async () => {
+    const { logger } = await backend({
+      grants: 'all',
+      permissionsEnabled: false,
+      readAll: true,
+    });
+    expect(about(logger)).toEqual({
+      info: [],
+      warn: [[expect.stringMatching(/no effect.*permission\.enabled/)]],
+    });
+  });
+
+  it('names the setting when it is not set and the permission framework is on', async () => {
+    const { logger } = await backend({
+      grants: 'all',
+      permissionsEnabled: true,
+      readAll: 'unset',
+    });
+    expect(about(logger)).toEqual({
+      info: [[expect.stringMatching(/not set.*gitlab\.pipeline\.read\.all/)]],
+      warn: [],
+    });
+  });
+
+  it.each([
+    { permissionsEnabled: true, readAll: true },
+    { permissionsEnabled: true, readAll: false },
+    { permissionsEnabled: false, readAll: false },
+    { permissionsEnabled: false, readAll: 'unset' },
+  ] as const)('says nothing with %j', async settings => {
+    const { logger } = await backend({ grants: 'all', ...settings });
+    expect(about(logger)).toEqual({ info: [], warn: [] });
+  });
 });

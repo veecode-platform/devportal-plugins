@@ -1,7 +1,14 @@
 import React from 'react';
 import { errorApiRef, useApi } from '@backstage/core-plugin-api';
 import { useEntity, useEntityOwnership } from '@backstage/plugin-catalog-react';
-import { PipelineVariable, TeardownOperationDto } from '@veecode-platform/gitlab-pipelines-common';
+import { usePermission } from '@backstage/plugin-permission-react';
+import {
+  gitlabPipelineCancelPermission,
+  gitlabPipelinePlayPermission,
+  gitlabPipelineTriggerPermission,
+  PipelineVariable,
+  TeardownOperationDto,
+} from '@veecode-platform/gitlab-pipelines-common';
 import { GitlabPipelinesContext } from './GitlabPipelinesContext';
 import { Job, Pipeline } from '../utils/types';
 import { gitlabPipelinesApiRef } from '../api';
@@ -21,12 +28,16 @@ interface GitlabPipelinesProviderProps {
   children: React.ReactNode;
 }
 
-export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = ({ children }) => {
+export const GitlabPipelinesProvider: React.FC<
+  GitlabPipelinesProviderProps
+> = ({ children }) => {
   const [branch, setBranch] = React.useState<string>('');
   const [pipelineListState, dispatchPipelines] = React.useReducer(
     PipelinesReducer,
     initialPipelinesState,
   );
+  const [pipelineListError, setPipelineListError] =
+    React.useState<Error | null>(null);
   const [latestPipelineState, dispachLatestPipeline] = React.useReducer(
     LatestPipelineReducer,
     initialLatestPipelineState,
@@ -38,7 +49,20 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
   const { entity } = useEntity();
   const { isOwnedEntity } = useEntityOwnership();
   const isOwner = isOwnedEntity(entity);
-  const { projectName, entityRef, jobsAnnotations } = useEntityAnnotations(entity);
+  const { projectName, entityRef, jobsAnnotations } =
+    useEntityAnnotations(entity);
+  const { allowed: triggerAllowed } = usePermission({
+    permission: gitlabPipelineTriggerPermission,
+    resourceRef: entityRef,
+  });
+  const { allowed: playAllowed } = usePermission({
+    permission: gitlabPipelinePlayPermission,
+    resourceRef: entityRef,
+  });
+  const { allowed: cancelAllowed } = usePermission({
+    permission: gitlabPipelineCancelPermission,
+    resourceRef: entityRef,
+  });
   const api = useApi(gitlabPipelinesApiRef);
   const errorApi = useApi(errorApiRef);
 
@@ -49,6 +73,7 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
   const listAllPipelines = async (): Promise<Pipeline[] | null> => {
     try {
       const pipelines = await api.listPipelines(entityRef, branch);
+      setPipelineListError(null);
       if (pipelines.length > 0) {
         dispatchPipelines(addPipelines(pipelines));
         dispachLatestPipeline(addLatestPipeline(pipelines[0]));
@@ -56,6 +81,7 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
       }
       return null;
     } catch (e: any) {
+      setPipelineListError(e);
       errorApi.post(e);
       return null;
     }
@@ -76,15 +102,32 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
     }
   };
 
-  const runNewPipeline = async (variables: PipelineVariable[]): Promise<void> => {
+  const runNewPipeline = async (
+    variables: PipelineVariable[],
+  ): Promise<Pipeline | null> => {
     try {
       const response = await api.createPipeline(entityRef, branch, variables);
       if (response.status === 'created') {
         dispachLatestPipeline(addLatestPipeline(response));
-        await listAllPipelines();
+        // Not awaited: the pipeline exists, whatever the list answers.
+        listAllPipelines();
       }
+      return response;
     } catch (e: any) {
       errorApi.post(e);
+      return null;
+    }
+  };
+
+  const getPipeline = async (
+    pipelineId: number,
+    options?: { silent?: boolean },
+  ): Promise<Pipeline | null> => {
+    try {
+      return await api.getPipeline(entityRef, pipelineId);
+    } catch (e: any) {
+      if (!options?.silent) errorApi.post(e);
+      return null;
     }
   };
 
@@ -102,17 +145,21 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
     }
   };
 
-  const cancelPipeline = async (): Promise<void> => {
+  const cancelPipeline = async (
+    pipelineId: number | undefined = latestPipelineState?.id,
+  ): Promise<Pipeline | null> => {
     try {
-      const pipelineId = latestPipelineState?.id;
-      if (pipelineId === undefined) return;
+      if (pipelineId === undefined) return null;
       const response = await api.cancelPipeline(entityRef, pipelineId);
       if (response.id) {
         dispachLatestPipeline(addLatestPipeline(response));
-        await listAllPipelines();
+        // Not awaited: the pipeline is canceled, whatever the list answers.
+        listAllPipelines();
       }
+      return response;
     } catch (e: any) {
       errorApi.post(e);
+      return null;
     }
   };
 
@@ -172,15 +219,19 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
         projectName,
         entityRef,
         entity,
-        isOwner,
+        canTrigger: isOwner && triggerAllowed,
+        canPlay: isOwner && playAllowed,
+        canCancel: isOwner && cancelAllowed,
         setBranchState,
         listAllPipelines,
         pipelineListState,
+        pipelineListError,
         dispatchPipelines,
         latestPipeline,
         latestPipelineState,
         dispachLatestPipeline,
         runNewPipeline,
+        getPipeline,
         retryPipeline,
         cancelPipeline,
         listJobs,
@@ -197,4 +248,5 @@ export const GitlabPipelinesProvider: React.FC<GitlabPipelinesProviderProps> = (
   );
 };
 
-export const useGitlabPipelinesContext = () => React.useContext(GitlabPipelinesContext);
+export const useGitlabPipelinesContext = () =>
+  React.useContext(GitlabPipelinesContext);

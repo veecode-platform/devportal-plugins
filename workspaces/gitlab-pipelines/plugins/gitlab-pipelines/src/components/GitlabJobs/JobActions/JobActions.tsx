@@ -1,121 +1,134 @@
-import React from 'react'
+import React from 'react';
 import PlayArrowIcon from '@material-ui/icons/PlayArrow';
 import RefreshIcon from '@material-ui/icons/Refresh';
-import {Tooltip } from '@material-ui/core';
+import { Box, Tooltip } from '@material-ui/core';
 import { GitlabPipelinesStatus } from '../../../utils/enums/GitlabPipelinesStatus';
-import AccessTimeIcon from '@material-ui/icons/AccessTime';
 import { useGitlabPipelinesContext } from '../../../context';
 import { JobActionsProps } from './types';
 import { useJobActionsStyles } from './styles';
-import { addJobsAnnotation } from '../../../context/state';
+import { updateJobAnnotation } from '../../../context/state';
 
+const READ_INTERVAL_MS = 10_000;
 
-export const JobActions : React.FC<JobActionsProps> = (props) => {
+// In these GitLab does nothing more by itself: the pipeline ended, or it waits
+// for a person (manual, blocked). Every other status still changes, `scheduled`
+// included, and a status that this list does not know is taken as one of those.
+const AT_REST: string[] = [
+  GitlabPipelinesStatus.idle,
+  GitlabPipelinesStatus.success,
+  GitlabPipelinesStatus.failed,
+  GitlabPipelinesStatus.failedWithWarnings,
+  GitlabPipelinesStatus.canceled,
+  GitlabPipelinesStatus.skipped,
+  GitlabPipelinesStatus.manual,
+  GitlabPipelinesStatus.blocked,
+];
+const isAtRest = (status: string) =>
+  AT_REST.includes(status.toLocaleLowerCase());
 
-  const { runNewPipeline, cancelPipeline, jobsByAnnotation, dispatchJobsByAnnotation, isOwner } = useGitlabPipelinesContext();
-  const { inProgress } = useJobActionsStyles();
+export const JobActions: React.FC<JobActionsProps> = props => {
+  const {
+    runNewPipeline,
+    getPipeline,
+    cancelPipeline,
+    jobsByAnnotation,
+    dispatchJobsByAnnotation,
+    canTrigger,
+    canCancel,
+  } = useGitlabPipelinesContext();
+  const { clickable, inProgress } = useJobActionsStyles();
   const { id, variable, status } = props;
+  const { pipelineId, starting } =
+    jobsByAnnotation?.find(job => job.id === id) ?? {};
 
-  if (!status || !isOwner) return null;
+  // Follows the pipeline that this entry started. The id is kept in the context,
+  // so a refresh of the card, which mounts this again, reads the pipeline again.
+  React.useEffect(() => {
+    if (pipelineId === undefined) return undefined;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    const read = async () => {
+      const pipeline = await getPipeline(pipelineId, { silent: failures > 0 });
+      if (!active) return;
+      if (pipeline) {
+        dispatchJobsByAnnotation(
+          updateJobAnnotation(id, {
+            status: pipeline.status as GitlabPipelinesStatus,
+          }),
+        );
+        if (isAtRest(pipeline.status)) return;
+      }
+      // While the reads fail, the last status stays and each wait is longer.
+      failures = pipeline ? 0 : failures + 1;
+      timer = setTimeout(read, READ_INTERVAL_MS * Math.min(failures + 1, 6));
+    };
+    read();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, pipelineId]);
 
-  const updateData = async () => {
-      setTimeout(()=>{
-        const updatedJobs = jobsByAnnotation!.map(job => {
-          if (job.id === id) {
-            return {
-              ...job,
-              status: GitlabPipelinesStatus.success,
-            };
-          }
-          return job;
-        });
-        dispatchJobsByAnnotation(addJobsAnnotation(updatedJobs));
-      },15000)
-  }
+  const isRunning = pipelineId !== undefined && !isAtRest(status);
+  if (!status || !(isRunning ? canCancel : canTrigger)) return null;
 
   const handleStartJob = async () => {
-    if (variable) {
-      const variableParam = {
-        key: variable,
-        value: 'true'
-      }
-      runNewPipeline([variableParam]);
-      const updatedJobs = jobsByAnnotation!.map(job => {
-        if (job.id === id) {
-          return {
-            ...job,
-            status: GitlabPipelinesStatus.running,
-          };
-        }
-        return job;
-      });
-      dispatchJobsByAnnotation(addJobsAnnotation(updatedJobs));
-      await updateData()
-    }
-  }
-
-  const handleStopJob = async () => {
-    await cancelPipeline();
-    const updatedJobs = jobsByAnnotation!.map(job => {
-      if (job.id === id) {
-        return {
-          ...job,
-          status: GitlabPipelinesStatus.canceled,
-        };
-      }
-      return job;
-    });
-    dispatchJobsByAnnotation(addJobsAnnotation(updatedJobs)); 
-    // await updateData();
+    dispatchJobsByAnnotation(updateJobAnnotation(id, { starting: true }));
+    const pipeline = await runNewPipeline([{ key: variable, value: 'true' }]);
+    dispatchJobsByAnnotation(
+      updateJobAnnotation(id, {
+        starting: false,
+        ...(pipeline && {
+          pipelineId: pipeline.id,
+          status: pipeline.status as GitlabPipelinesStatus,
+        }),
+      }),
+    );
   };
 
-  const handleClickActions = (statusValue: string) => {
-    if (statusValue !== GitlabPipelinesStatus.running) handleStartJob();
-    else handleStopJob();
+  const handleStopJob = async () => {
+    const pipeline = await cancelPipeline(pipelineId);
+    if (pipeline) {
+      dispatchJobsByAnnotation(
+        updateJobAnnotation(id, {
+          status: pipeline.status as GitlabPipelinesStatus,
+        }),
+      );
+    }
+  };
+
+  const button = (icon: JSX.Element) => (
+    <Box role="button" aria-disabled={!variable} className={clickable}>
+      {icon}
+    </Box>
+  );
+
+  if (isRunning) {
+    return button(
+      <Tooltip title="Stop" placement="top">
+        <RefreshIcon onClick={handleStopJob} className={inProgress} />
+      </Tooltip>,
+    );
   }
 
-  return (
-    <>
-      {status.toLocaleLowerCase() === GitlabPipelinesStatus.running && (
-          <Tooltip title="Stop" placement="top">
-            <RefreshIcon
-              onClick={() => handleClickActions(GitlabPipelinesStatus.running)}
-              className={inProgress}
-            />
-          </Tooltip>
-      )}
-      {status.toLocaleLowerCase() === GitlabPipelinesStatus.pending && (
-          <Tooltip title="please wait" placement="top">
-            <AccessTimeIcon />
-          </Tooltip>
-      )}
-      
-      {(status.toLocaleLowerCase() !== GitlabPipelinesStatus.running 
-       && status.toLocaleLowerCase() !== GitlabPipelinesStatus.pending 
-       && status.toLocaleLowerCase() !== GitlabPipelinesStatus.success
-       && status.toLocaleUpperCase() !== GitlabPipelinesStatus.canceled
-       ) &&
-        (
+  if (!variable || starting) {
+    return button(
+      <Tooltip
+        title={
+          variable ? 'Starting' : 'The gitlab.com/jobs entry has no variable'
+        }
+        placement="top"
+      >
+        <PlayArrowIcon color="disabled" style={{ cursor: 'not-allowed' }} />
+      </Tooltip>,
+    );
+  }
 
-          <Tooltip title="Run" placement="top">
-            <PlayArrowIcon
-              onClick={() => handleClickActions(status)}
-            />
-          </Tooltip>
-        )
-      }
-      {(status.toLocaleLowerCase() === GitlabPipelinesStatus.success) &&
-        (
-
-          <Tooltip title="Run" placement="top">
-            <PlayArrowIcon
-              onClick={() => handleClickActions(status)}
-            />
-          </Tooltip>
-
-        )
-      }
-
-    </>
-  )
-}
+  return button(
+    <Tooltip title="Run" placement="top">
+      <PlayArrowIcon onClick={handleStartJob} />
+    </Tooltip>,
+  );
+};

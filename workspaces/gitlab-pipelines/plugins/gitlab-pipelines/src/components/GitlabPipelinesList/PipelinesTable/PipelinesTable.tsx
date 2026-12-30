@@ -1,11 +1,18 @@
 import React from 'react';
-import { Table, TableColumn,Progress,ResponseErrorPanel,Link,EmptyState} from '@backstage/core-components';
+import {
+  Table,
+  TableColumn,
+  Progress,
+  ResponseErrorPanel,
+  Link,
+  EmptyState,
+  ErrorBoundary,
+} from '@backstage/core-components';
 import useAsync from 'react-use/lib/useAsync';
 import LanguageIcon from '@material-ui/icons/Language';
 import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
 import { Box, Typography } from '@material-ui/core';
 import { SelectBranch } from '../../SelectBranch';
-import ErrorBoundary from '../../ErrorBoundary/ErrorBoundary';
 import { MissingAnnotationEmptyState } from '@backstage/plugin-catalog-react';
 import { Entity } from '@backstage/catalog-model';
 import SyncIcon from '@material-ui/icons/Sync';
@@ -13,7 +20,7 @@ import { truncateString } from '../../../utils/helpers';
 import { StatusComponent } from '../../StatusComponent';
 import { Pipeline } from '../../../utils/types';
 import { PipelineActions } from '../PipelineActions';
-import {isGitlabAvailable } from '../../../hooks';
+import { isGitlabAvailable } from '../../../hooks';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import duration from 'dayjs/plugin/duration';
@@ -36,165 +43,167 @@ type PipelineTableRow = {
   createdAt: React.ReactNode;
 };
 
-const ExpandMore = React.forwardRef<SVGSVGElement, React.ComponentProps<typeof ExpandMoreIcon>>(
-  (props, ref) => <ExpandMoreIcon {...props} ref={ref} />,
-);
+const ExpandMore = React.forwardRef<
+  SVGSVGElement,
+  React.ComponentProps<typeof ExpandMoreIcon>
+>((props, ref) => <ExpandMoreIcon {...props} ref={ref} />);
 
-export const DenseTable : React.FC<DenseTableProps> = (props) => {
-  
-  const [ loading, setLoading] = React.useState<boolean>(false);
+export const DenseTable: React.FC<DenseTableProps> = props => {
+  const [loading, setLoading] = React.useState<boolean>(false);
   const { listAllPipelines, dispatchPipelines } = useGitlabPipelinesContext();
   const classes = usePipelinesTableStyles();
   const { items } = props;
 
-  const updateData = async ()=> {
-    setLoading(true)
+  const updateData = async () => {
+    setLoading(true);
     const data = await listAllPipelines();
     dispatchPipelines(addPipelines(data as Pipeline[]));
-    setTimeout(()=> setLoading(false), 800)
-  }
+    setTimeout(() => setLoading(false), 800);
+  };
 
   const columns: TableColumn<PipelineTableRow>[] = [
-    { title: 'Pipeline ID', field: 'pipelineID',  width:'1fr', align:'center'},
-    { title: 'Status', field: 'status', width:'1fr', align:'center' },
-    { title: 'Url', field: 'url', width:'1fr', align:'center'},
-    { title: 'Created At', field: 'createdAt', width:'auto', align:'center'}
+    {
+      title: 'Pipeline ID',
+      field: 'pipelineID',
+      width: '1fr',
+      align: 'center',
+    },
+    { title: 'Status', field: 'status', width: '1fr', align: 'center' },
+    { title: 'Url', field: 'url', width: '1fr', align: 'center' },
+    { title: 'Created At', field: 'createdAt', width: 'auto', align: 'center' },
   ];
 
   const data: PipelineTableRow[] = items.map(item => {
     return {
       id: item.id,
-      pipelineID: (
-        <Box className={classes.item}>
-         {item.id}
-        </Box>
-        ),
-      status: (
-        <StatusComponent
-          status={item.status}
-         />
-        ),
+      pipelineID: <Box className={classes.item}>{item.id}</Box>,
+      status: <StatusComponent status={item.status} />,
       url: (
         <Box className={classes.source}>
-            <LanguageIcon/> 
-            <Link to={item.webUrl ?? ''} title='Visite Pipeline' target="_blank">
-              {truncateString(item.webUrl as string, 40)}
-            </Link>
-         </Box>
-         ),
-      createdAt:(
+          <LanguageIcon />
+          <Link to={item.webUrl ?? ''} title="Visite Pipeline" target="_blank">
+            {truncateString(item.webUrl as string, 40)}
+          </Link>
+        </Box>
+      ),
+      createdAt: (
         <Box className={classes.item}>
           <time>{dayjs(item.createdAt.toString()).fromNow()}</time>
         </Box>
-      )
+      ),
     };
   });
 
   const TitleBar = (
-      <>
-        <Typography className={classes.title}>
-          <GitlabIcon/>
-          All Pipelines
-        </Typography>
-        <Box role="combobox" className={classes.options}>
-            <SelectBranch/>
-            <Box className={classes.action}>
-              <PipelineActions 
-                status={items[0].status}
-               />
-            </Box>
+    <>
+      <Typography className={classes.title}>
+        <GitlabIcon />
+        All Pipelines
+      </Typography>
+      <Box role="combobox" className={classes.options}>
+        <SelectBranch />
+        <Box className={classes.action}>
+          <PipelineActions status={items[0].status} />
         </Box>
-      </>
-  )
+      </Box>
+    </>
+  );
 
   return (
-   <>
-    <Table<PipelineTableRow>
-      style={{width: '100%', padding: '1rem'}}
-      title={TitleBar}
-      options={{ search: false, paging: true }}
-      columns={columns}
-      data={data}
-      isLoading={loading}
-      actions={[
-        {
-          icon: () => <SyncIcon />,
-          tooltip: 'Reload Pipelines',
-          isFreeAction: true,
-          onClick: () => updateData(),
-        },
-      ]}
-      detailPanel={[
-        {
-          tooltip: 'Show pipeline jobs',
-          render: ({ rowData }: { rowData: PipelineTableRow }) => (
-            <PipelineJobs pipelineId={rowData.id} />
-          ),
-        },
-      ]}
-      icons={{ ...Table.icons, DetailPanel: ExpandMore }}
-    />
-  </>
+    <>
+      <Table<PipelineTableRow>
+        style={{ width: '100%', padding: '1rem' }}
+        title={TitleBar}
+        options={{ search: false, paging: true }}
+        columns={columns}
+        data={data}
+        isLoading={loading}
+        actions={[
+          {
+            icon: () => <SyncIcon />,
+            tooltip: 'Reload Pipelines',
+            isFreeAction: true,
+            onClick: () => updateData(),
+          },
+        ]}
+        detailPanel={[
+          {
+            tooltip: 'Show pipeline jobs',
+            render: ({ rowData }: { rowData: PipelineTableRow }) => (
+              <PipelineJobs pipelineId={rowData.id} />
+            ),
+          },
+        ]}
+        icons={{ ...Table.icons, DetailPanel: ExpandMore }}
+      />
+    </>
   );
 };
 
 export const PipelinesTable = () => {
+  const [loadingState, setLoadingState] = React.useState(true);
+  const {
+    entity,
+    branch,
+    listAllPipelines,
+    pipelineListState,
+    pipelineListError,
+  } = useGitlabPipelinesContext();
 
-  const [ loadingState, setLoadingState ] = React.useState(true);
-  const { entity, branch, listAllPipelines, pipelineListState } = useGitlabPipelinesContext();
-
-  const updateData = async ()=> {
+  const updateData = async () => {
     await listAllPipelines();
-  }
+  };
 
-  React.useEffect(()=>{
-    setTimeout(()=>{
-      setLoadingState(false)
-    },2000);
-  },[])
+  React.useEffect(() => {
+    setTimeout(() => {
+      setLoadingState(false);
+    }, 2000);
+  }, []);
 
-  React.useEffect(()=>{
+  React.useEffect(() => {
     updateData();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[branch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branch]);
 
-  
   const { loading, error } = useAsync(async (): Promise<void> => {
     updateData();
   }, []);
-
 
   if (loading) {
     return <Progress />;
   }
 
-  if(!error && !pipelineListState) {
+  if (!pipelineListState && pipelineListError) {
+    return <ResponseErrorPanel error={pipelineListError} />;
+  }
+
+  if (!error && !pipelineListState) {
     return (
       <>
-      { loadingState ? (<Progress />):(<EmptyState
-      missing="data"
-      title="No Pipeline Data"
-      description="This component has Gittab.ci enabled, but no data was found. Have you created any Pipeline? Click the button below to create a new pipeline in CI-CD Tab."
-    />)}
-    </>
-    )
+        {loadingState ? (
+          <Progress />
+        ) : (
+          <EmptyState
+            missing="data"
+            title="No pipelines found"
+            description="GitLab returned no pipelines."
+          />
+        )}
+      </>
+    );
   }
 
   if (!isGitlabAvailable(entity as Entity)) {
-    return (
-      <MissingAnnotationEmptyState annotation={GITLAB_ANNOTATION} />
-    )
+    return <MissingAnnotationEmptyState annotation={GITLAB_ANNOTATION} />;
   }
-  
+
   if (error) {
     return <ResponseErrorPanel error={error} />;
   }
 
   return (
     <ErrorBoundary>
-      <DenseTable 
-       items={ pipelineListState || [] }
-      />
+      <DenseTable items={pipelineListState || []} />
     </ErrorBoundary>
   );
 };
