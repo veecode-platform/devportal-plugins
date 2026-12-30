@@ -89,21 +89,6 @@ For Kong Konnect connectivity:
 - `DECK_KONNECT_CONTROL_PLANE_NAME`
 - `DECK_KONNECT_TOKEN`
 
-#### Allowed sync commands
-
-The sync action runs `deckCommand` in a shell, so it only accepts the commands listed in config (default:
-`deck gateway sync`), like the generate action does with `allowedCommands`:
-
-```yaml
-scaffolder:
-  actions:
-    veecode:
-      kong:
-        deck:
-          allowedCommands: [deck file openapi2kong]   # generate
-          allowedSyncCommands: [deck gateway sync]     # sync
-```
-
 #### Priority
 
 When multiple sources are provided, the resolution order is: **`kongInstance`** > **`kongAddr` input** > **environment variables** (deck defaults).
@@ -147,7 +132,7 @@ Converts an OpenAPI specification into a Kong declarative configuration YAML fil
 |-----------|------|----------|---------|-------------|
 | `openapiSpec` | `string` | ✅ | - | The OpenAPI specification content (YAML or JSON string) |
 | `outputPath` | `string` | ❌ | `kong.yaml` | The output path for the generated Kong YAML file (relative to workspace) |
-| `deckCommand` | `string` | ❌ | `deck file openapi2kong` | The deck command to run |
+| `deckCommand` | `string` | ❌ | `deck file openapi2kong` | The deck command to run. See [Allowed deck commands](#allowed-deck-commands) |
 | `deckFlags` | `string` | ❌ | `''` | Additional flags to pass to deck command |
 | `deckTag` | `string` | ❌ | - | Tag to filter Kong entities (passed to `--select-tag`) |
 | `removePathEOLAnchor` | `boolean` | ❌ | `false` | Remove trailing `$` (end-of-line anchor) from route paths |
@@ -168,12 +153,12 @@ Syncs a Kong declarative configuration file to a Kong Gateway instance using dec
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `kongConfigPath` | `string` | ❌ | `kong.yaml` | The path to the Kong YAML file to sync (relative to workspace) |
-| `deckCommand` | `string` | ❌ | `deck gateway sync` | The deck command to run |
+| `kongConfigPath` | `string` | ❌ | `kong.yaml` | The path to the Kong YAML file to sync, or to a folder of them (relative to workspace). It stays inside the workspace and has no spaces, quotes, wildcards or shell characters |
+| `deckCommand` | `string` | ❌ | `deck gateway sync` | The deck command to run. See [Allowed deck commands](#allowed-deck-commands) |
 | `kongInstance` | `string` | ❌ | - | Kong instance ID from `kong.instances` config. Takes priority over `kongAddr` |
 | `kongAddr` | `string` | ❌ | - | Kong Admin API address (e.g., `http://localhost:8001`). If not provided, deck uses environment variables like `DECK_KONG_ADDR` |
 | `deckFlags` | `string` | ❌ | `''` | Additional flags to pass to deck command |
-| `deckTag` | `string` | ❌ | `veecode-default` | Tag to filter Kong entities (passed to `--select-tag`) |
+| `deckTag` | `string` | ❌ | `defaultSyncTag`, then `veecode-default` | Tag to filter Kong entities (passed to `--select-tag`). See [Tag of a sync](#tag-of-a-sync) |
 
 #### Output (Sync Action)
 
@@ -329,6 +314,51 @@ The `kongInstance` input on the sync and ping actions resolves:
 - `apiBaseUrl` + optional `workspace` into the `--kong-addr` flag
 - `auth.kongAdmin` or `auth.custom` into the `--headers` flag
 
+### Allowed deck commands
+
+The generate and sync actions accept only the `deckCommand` values listed in `app-config.yaml`. The defaults are:
+
+```yaml
+scaffolder:
+  actions:
+    veecode:
+      kong:
+        deck:
+          # veecode:kong:deck:generate
+          allowedCommands:
+            - deck file openapi2kong
+          # veecode:kong:deck:sync
+          allowedSyncCommands:
+            - deck gateway sync
+```
+
+A list in the configuration replaces the default, so keep the default command in it if your templates use it. The value
+in the template must match an entry exactly.
+
+### Tag of a sync
+
+`veecode:kong:deck:sync` creates, updates and deletes only the Kong entities that have the selected tag. The tag is the
+first of these that is set:
+
+1. The `deckTag` input of the step. An empty string (`deckTag: ''`) selects no tag: the sync then covers the whole
+   gateway, and deletes every entity that is not in the file.
+2. `defaultSyncTag` in `app-config.yaml`:
+
+   ```yaml
+   scaffolder:
+     actions:
+       veecode:
+         kong:
+           deck:
+             defaultSyncTag: example-org
+   ```
+
+3. `veecode-default`.
+
+The task log shows the tag when it does not come from the step.
+
+`veecode:kong:deck:generate` has no default tag. Pass the same `deckTag` to both steps.
+
 ### Environment Variables
 
 The deck CLI can also be configured using environment variables (used as fallback when `kongInstance` is not provided):
@@ -414,6 +444,29 @@ You can pass additional deck flags for advanced scenarios:
     openapiSpec: ${{ parameters.openapi }}
     deckFlags: "--format kong-gateway-3.x --inso-compatibility"
 ```
+
+Rules for the values that reach the command line:
+
+- `deckFlags` takes one line without ``; | & $ ` ( ) < >``. A line break at the end is ignored.
+  deck receives the rest as written. In a sync, a word that is neither an option nor the value of one is one more state
+  file, read from any path on the backend host. Set `deckFlags` in the template, not from a form field.
+- `kongAddr` takes one address, without white space or the characters above.
+- Together with `kongInstance`, `deckFlags` cannot contain `--kong-addr`, `--headers`, `--kong-admin-token`, `--config`,
+  any `--konnect-*` option, or braces. The address and the headers come from `kong.instances`. To set them in the
+  template, use `kongAddr` instead of `kongInstance`.
+
+The step stops with an error that names the refused value.
+
+### Credentials in Task Logs
+
+The actions replace credentials with `[redacted]` in the task log, in the error, and in the `syncResult` and
+`pingResult` outputs. This covers the headers of the registered instance, `--headers`, `--kong-admin-token` and
+`--konnect-token` in `deckFlags`, the `DECK_HEADERS`, `DECK_KONG_ADMIN_TOKEN` and `DECK_KONNECT_TOKEN` variables, and
+the user and password in an address.
+
+deck receives the headers on its command line, so they are visible in the process list of the backend host while it runs.
+deck also reads the `DECK_*` variables when a template gives `kongAddr`, and sends their headers to that address.
+Do not take `kongAddr` from a form field when these variables are set.
 
 ### Tag-based Entity Management
 

@@ -6,6 +6,10 @@ import { BackstageCredentials, RootConfigService } from '@backstage/backend-plug
 import { ConflictError, InputError, NotFoundError } from '@backstage/errors';
 import { ScmIntegrations } from '@backstage/integration';
 import { CatalogService } from '@backstage/plugin-catalog-node';
+import {
+  KONG_SERVICE_INSTANCE_ANNOTATION,
+  KONG_SERVICE_NAME_ANNOTATION,
+} from '@veecode-platform/backstage-plugin-kong-service-manager-common';
 import { FileEdit } from './adapters/types';
 
 /** Well-known Backstage annotation carrying the owning repo's `group/project` slug. */
@@ -74,6 +78,38 @@ export class GitlabClient {
     private readonly fetchImpl: Fetch,
   ) {}
 
+  /**
+   * Refuses an entity whose annotations do not name the Kong service, and the
+   * instance when it lists any: its repository is not the one that owns the
+   * service's plugins.
+   */
+  async assertEntityDeclaresKongService(
+    entityRef: string,
+    target: { instance: string; serviceName: string },
+    credentials: BackstageCredentials,
+  ): Promise<void> {
+    const entity = await this.catalog.getEntityByRef(entityRef, { credentials });
+    if (!entity) {
+      throw new NotFoundError(`Entity ${entityRef} not found`);
+    }
+
+    const annotations = entity.metadata.annotations ?? {};
+    if (annotations[KONG_SERVICE_NAME_ANNOTATION] !== target.serviceName) {
+      throw new InputError(
+        `The ${KONG_SERVICE_NAME_ANNOTATION} annotation of entity ${entityRef} does not name the Kong service '${target.serviceName}'`,
+      );
+    }
+    const instances = (annotations[KONG_SERVICE_INSTANCE_ANNOTATION] ?? '')
+      .split(',')
+      .map(instance => instance.trim())
+      .filter(Boolean);
+    if (instances.length > 0 && !instances.includes(target.instance)) {
+      throw new InputError(
+        `The ${KONG_SERVICE_INSTANCE_ANNOTATION} annotation of entity ${entityRef} does not list the Kong instance '${target.instance}'`,
+      );
+    }
+  }
+
   /** Resolves the owning repo (host, slug, numeric id, default branch) from the entity's GitLab annotations. */
   async resolveRepo(entityRef: string, credentials: BackstageCredentials): Promise<ResolvedRepo> {
     const entity = await this.catalog.getEntityByRef(entityRef, { credentials });
@@ -112,10 +148,14 @@ export class GitlabClient {
    */
   async materializeChart(repo: ResolvedRepo, ref: string): Promise<MaterializedChart> {
     const { token, base } = this.target(repo.host, repo.projectSlug);
+    // GitLab answers a missing folder with an empty list or with a 404.
     const entries = await this.call<Array<{ path: string; type: string }>>(
       token,
       `${base}/repository/tree?path=chart&recursive=true&ref=${encodeURIComponent(ref)}&per_page=100`,
-    );
+    ).catch(err => {
+      if ((err as GitlabRequestError).status === 404) return [];
+      throw err;
+    });
     if (entries.length === 0) {
       throw new InputError(
         `Repo ${repo.host}/${repo.projectSlug} has no 'chart' directory at ${ref} — not a golden-path chart repo`,
@@ -328,17 +368,17 @@ export class GitlabClient {
     }
   }
 
-  /** MR state + merge timestamp for the finalizer (P4) loop — `merged_at` anchors the "deploy of the merge commit or newer" check. */
+  /** MR state + merge timestamp for the finalizer (P4) loop — `merged_at` anchors the "deploy of the merge commit or newer" check. The description tells whose promotion it is. */
   async getMergeRequest(
     repo: { host: string; projectSlug: string },
     iid: number,
-  ): Promise<{ state: string; mergedAt: string | null }> {
+  ): Promise<{ state: string; mergedAt: string | null; description: string }> {
     const { token, base } = this.target(repo.host, repo.projectSlug);
-    const mr = await this.call<{ state: string; merged_at: string | null }>(
+    const mr = await this.call<{ state: string; merged_at: string | null; description?: string | null }>(
       token,
       `${base}/merge_requests/${iid}`,
     );
-    return { state: mr.state, mergedAt: mr.merged_at };
+    return { state: mr.state, mergedAt: mr.merged_at, description: mr.description ?? '' };
   }
 
   /**

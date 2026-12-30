@@ -77,7 +77,7 @@ spec:
         upstreamUrl:
           title: Upstream service URL (servers:)
           type: string
-          description: "e.g. https://backend.veecode.local:8443"
+          description: "e.g. https://backend.example.com:8443"
         removePathEOLAnchor:
           title: Remove end-of-line anchor from paths
           type: boolean

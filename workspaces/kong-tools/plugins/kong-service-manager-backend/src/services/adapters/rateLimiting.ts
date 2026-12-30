@@ -5,6 +5,8 @@ const VALUES_PATH = 'chart/values.yaml';
 const VALUES_KEY_PATH = ['kongPlugins', 'rateLimiting'];
 const TEMPLATE_PATH = `chart/templates/kongplugin-${PLUGIN_TYPE}.yaml`;
 
+const FIXED_CONFIG = { policy: 'local' };
+
 function manifestTemplate(): string {
   // `policy: local` is the documented v1 behavior (design 02: counters reset
   // when the plugin instance is replaced during the promotion swap) — a
@@ -16,7 +18,7 @@ metadata:
 plugin: ${PLUGIN_TYPE}
 config:
   minute: {{ .Values.kongPlugins.rateLimiting.minute }}
-  policy: local
+  policy: ${FIXED_CONFIG.policy}
 `;
 }
 
@@ -27,6 +29,7 @@ config:
 export const rateLimitingAdapter: KongPluginAdapter = {
   pluginType: PLUGIN_TYPE,
   sensitive: false,
+  fixedConfig: FIXED_CONFIG,
 
   toChartEdits(liveConfig: NormalizedConfig): FileEdit[] {
     const minute = liveConfig.minute;

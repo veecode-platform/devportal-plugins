@@ -20,6 +20,7 @@ import { stringifyEntityRef } from '@backstage/catalog-model';
 import { useKongServiceManager } from '../../context/KongServiceManagerContext';
 import { useTranslation } from '../../hooks/useTranslation';
 import { PluginCard } from '../PluginsList/PluginCard';
+import { PluginsReadDenied } from '../PluginsList/PluginsReadDenied';
 import { PluginConfigDrawer } from '../PluginConfigDrawer/PluginConfigDrawer';
 import { derivePromotionBadge } from './promotionBadge';
 import { PromotionReviewDialog } from './PromotionReviewDialog';
@@ -74,6 +75,7 @@ type RoutePluginsDrawerProps = {
   onClose: () => void;
   onEnablePlugin: (routeId: string, pluginSlug: string) => void;
   onEditPlugin: (routeId: string, pluginId: string, pluginName: string) => void;
+  canRead?: boolean;
   canEnable?: boolean;
   canToggleEnabled?: boolean;
   canEdit?: boolean;
@@ -90,6 +92,7 @@ export function RoutePluginsDrawer({
   onClose,
   onEnablePlugin,
   onEditPlugin,
+  canRead = true,
   canEnable,
   canToggleEnabled,
   canEdit,
@@ -148,17 +151,17 @@ export function RoutePluginsDrawer({
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   const entityRef = useMemo(() => stringifyEntityRef(entity), [entity]);
-  // Pure-route (no owning repo) takes priority — helm availability is moot
-  // when there's nowhere to promote to. Otherwise, an unavailable helm
-  // prerequisite reuses the backend's own actionable message verbatim.
-  const promoteDisabledReason = !entity.metadata.annotations?.[GITLAB_PROJECT_SLUG_ANNOTATION]
-    ? t('routePluginsDrawer.noOwningRepoReason')
-    : promotionCapabilities && !promotionCapabilities.helm.available
+  // A backend that cannot promote comes first, with its own message: naming the
+  // missing annotation would send the user to a change that enables nothing.
+  const promoteDisabledReason =
+    promotionCapabilities && !promotionCapabilities.helm.available
       ? promotionCapabilities.helm.error
-      : undefined;
+      : !entity.metadata.annotations?.[GITLAB_PROJECT_SLUG_ANNOTATION]
+        ? t('routePluginsDrawer.noOwningRepoReason')
+        : undefined;
 
   useEffect(() => {
-    if (open && route && instance && serviceName) {
+    if (open && canRead && route && instance && serviceName) {
       fetchRouteAssociatedPlugins(route.id);
       if (availablePlugins.length === 0) {
         fetchAvailablePlugins();
@@ -169,6 +172,7 @@ export function RoutePluginsDrawer({
     }
   }, [
     open,
+    canRead,
     route,
     instance,
     serviceName,
@@ -182,10 +186,10 @@ export function RoutePluginsDrawer({
   // Fetched once per drawer session — helm availability doesn't change
   // request-to-request, and a fixed deployment is picked up on next open.
   useEffect(() => {
-    if (open && instance && promotionCapabilities === null) {
+    if (open && canRead && instance && promotionCapabilities === null) {
       fetchPromotionCapabilities();
     }
-  }, [open, instance, promotionCapabilities, fetchPromotionCapabilities]);
+  }, [open, canRead, instance, promotionCapabilities, fetchPromotionCapabilities]);
 
   useEffect(() => {
     if (!open) {
@@ -537,34 +541,40 @@ export function RoutePluginsDrawer({
           </IconButton>
         </Box>
 
-        <Box display="flex" alignItems="center" justifyContent="flex-end" mb={2} gap={1}>
-          {loading && <CircularProgress size={20} />}
-          <TextField
-            size="small"
-            placeholder={t('routePluginsDrawer.searchPlaceholder')}
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon fontSize="small" />
-                </InputAdornment>
-              ),
-            }}
-            sx={{ width: 240 }}
-          />
-        </Box>
+        {canRead ? (
+          <>
+            <Box display="flex" alignItems="center" justifyContent="flex-end" mb={2} gap={1}>
+              {loading && <CircularProgress size={20} />}
+              <TextField
+                size="small"
+                placeholder={t('routePluginsDrawer.searchPlaceholder')}
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon fontSize="small" />
+                    </InputAdornment>
+                  ),
+                }}
+                sx={{ width: 240 }}
+              />
+            </Box>
 
-        <Box sx={{ flexGrow: 1, overflow: 'auto' }}>
-          <TabbedCard title="">
-            <CardTab label={t('routePluginsDrawer.allPlugins')}>
-              <Box p={2}>{renderCategories(allFiltered)}</Box>
-            </CardTab>
-            <CardTab label={t('routePluginsDrawer.associatedPlugins')}>
-              <Box p={2}>{renderCategories(associatedFiltered)}</Box>
-            </CardTab>
-          </TabbedCard>
-        </Box>
+            <Box sx={{ flexGrow: 1, overflow: 'auto' }}>
+              <TabbedCard title="">
+                <CardTab label={t('routePluginsDrawer.allPlugins')}>
+                  <Box p={2}>{renderCategories(allFiltered)}</Box>
+                </CardTab>
+                <CardTab label={t('routePluginsDrawer.associatedPlugins')}>
+                  <Box p={2}>{renderCategories(associatedFiltered)}</Box>
+                </CardTab>
+              </TabbedCard>
+            </Box>
+          </>
+        ) : (
+          <PluginsReadDenied />
+        )}
       </Box>
 
       <PluginConfigDrawer

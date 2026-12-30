@@ -75,8 +75,10 @@ export const kongServiceManagerBackendPlugin = createBackendPlugin({
         }
 
         const editInCodeEnabled = config.getOptionalBoolean('kong.promotion.editInCode') ?? false;
+        const requireAttachment = config.getOptionalBoolean('kong.promotion.requireAttachment') ?? true;
 
         const router = await createRouter({
+          logger,
           httpAuth,
           permissions,
           kongService,
@@ -87,6 +89,7 @@ export const kongServiceManagerBackendPlugin = createBackendPlugin({
           helmPath,
           helmTimeoutSeconds,
           editInCodeEnabled,
+          requireAttachment,
         });
 
         httpRouter.use(router);

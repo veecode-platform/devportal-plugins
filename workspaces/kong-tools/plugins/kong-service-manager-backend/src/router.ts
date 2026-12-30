@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { isDeepStrictEqual } from 'util';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { HttpAuthService, PermissionsService, UserInfoService } from '@backstage/backend-plugin-api';
+import { HttpAuthService, LoggerService, PermissionsService, UserInfoService } from '@backstage/backend-plugin-api';
 import { ConflictError, InputError, NotAllowedError, NotFoundError, ServiceUnavailableError } from '@backstage/errors';
 import { AuthorizeResult, type BasicPermission } from '@backstage/plugin-permission-common';
 import { z } from 'zod';
@@ -31,16 +31,23 @@ import {
   kongInstancesReadPermission,
   kongPluginPromotePermission,
 } from '@veecode-platform/backstage-plugin-kong-service-manager-common';
-import { KongServiceManagerService } from './services/KongServiceManagerService';
+import { KongApiError, KongServiceManagerService } from './services/KongServiceManagerService';
 import { adapterRegistry, getAdapter } from './services/adapters';
 import type { FileEdit, KongPluginAdapter, NormalizedConfig } from './services/adapters/types';
+import { uncarriedFields } from './services/adapters/uncarriedFields';
 import { renderCheck, type EquivalenceResult } from './services/renderCheck';
 import type { HelmCapabilityGate } from './services/helmCapability';
 import { GitlabClient, type ResolvedRepo } from './services/GitlabClient';
 import type { PromotionRecordRow, PromotionStore } from './services/promotionStore';
 import { ActivePromotionExistsError } from './services/promotionStore';
 import { encodeMrDetail, decodeMrDetail } from './services/mrDetail';
-import { EXPERIMENTAL_TAG_PREFIX, KIC_OWNERSHIP_TAG, promotionBranch } from './services/promotionTags';
+import { CATALOG_INFO_PATH } from './services/promotionFinalizer';
+import {
+  EXPERIMENTAL_TAG_PREFIX,
+  KIC_OWNERSHIP_TAG,
+  mergeRequestBelongsToRoute,
+  promotionBranch,
+} from './services/promotionTags';
 
 /**
  * States whose `detail` column carries a human-readable failure message
@@ -65,15 +72,6 @@ interface PromotionDto {
   detail?: string;
 }
 
-/**
- * The promote MR description names the route it was generated for (see the
- * `openMergeRequest` call); an open MR on the shared per-type branch is ours
- * only when it names this route (ADR-022).
- */
-export function mergeRequestBelongsToRoute(mr: { description?: string }, routeId: string): boolean {
-  return (mr.description ?? '').includes(`\`${routeId}\``);
-}
-
 function toPromotionDto(row: PromotionRecordRow): PromotionDto {
   return {
     id: row.id,
@@ -91,7 +89,52 @@ function toPromotionDto(row: PromotionRecordRow): PromotionDto {
   };
 }
 
+// When GitLab does not answer, the file is unknown. It counts as absent, so that
+// a missing file never ends the promotion.
+async function readCatalogInfoAtRoot(
+  gitlabClient: GitlabClient,
+  repo: Parameters<GitlabClient['fileExistsOnRef']>[0],
+  baseSha: string,
+  logger?: LoggerService,
+): Promise<boolean> {
+  try {
+    return await gitlabClient.fileExistsOnRef(repo, baseSha, CATALOG_INFO_PATH);
+  } catch (error) {
+    logger?.warn(
+      `GitLab did not say whether ${repo.projectSlug} has ${CATALOG_INFO_PATH} at its root. ` +
+        `This promotion will not notice if the service is unregistered: ${error}`,
+    );
+    return false;
+  }
+}
+
+/** Closes the merge request of a discarded promotion, unless it is gone or belongs to another route. */
+async function closeRouteMergeRequest(
+  gitlabClient: GitlabClient,
+  repo: Parameters<GitlabClient['closeMergeRequest']>[0],
+  iid: number,
+  routeId: string,
+  logger?: LoggerService,
+): Promise<void> {
+  let mr: Awaited<ReturnType<GitlabClient['getMergeRequest']>>;
+  try {
+    mr = await gitlabClient.getMergeRequest(repo, iid);
+  } catch (error) {
+    if ((error as { status?: number }).status === 404) return;
+    throw error;
+  }
+  if (!mergeRequestBelongsToRoute(mr, routeId)) {
+    logger?.warn(
+      `The promotion of route ${routeId} was discarded, and merge request !${iid} of ${repo.projectSlug} ` +
+        `was left as it is: its description does not name this route.`,
+    );
+    return;
+  }
+  await gitlabClient.closeMergeRequest(repo, iid);
+}
+
 export async function createRouter({
+  logger,
   httpAuth,
   permissions,
   kongService,
@@ -102,7 +145,9 @@ export async function createRouter({
   helmPath = 'helm',
   helmTimeoutSeconds = 60,
   editInCodeEnabled = false,
+  requireAttachment = true,
 }: {
+  logger?: LoggerService;
   httpAuth: HttpAuthService;
   permissions: PermissionsService;
   kongService: KongServiceManagerService;
@@ -129,6 +174,12 @@ export async function createRouter({
    * @default false
    */
   editInCodeEnabled?: boolean;
+  /**
+   * `kong.promotion.requireAttachment` (PDR-030) — whether promoting an
+   * experiment needs a rendered resource that attaches the plugin.
+   * @default true
+   */
+  requireAttachment?: boolean;
 }): Promise<express.Router> {
   const router = Router();
   router.use(express.json());
@@ -140,7 +191,7 @@ export async function createRouter({
       { credentials },
     );
     if (decision[0].result !== AuthorizeResult.ALLOW) {
-      throw new NotAllowedError('Permission denied');
+      throw new NotAllowedError(`Permission denied: ${permission.name}`);
     }
   }
 
@@ -174,6 +225,29 @@ export async function createRouter({
       const link = active.mr_ref ? ` (${active.mr_ref})` : '';
       throw new ConflictError(
         `Route plugin '${plugin.name}' on route '${routeId}' has an open promotion${link} — edits are frozen until it merges, fails, or is discarded.`,
+      );
+    }
+  }
+
+  /**
+   * Ties a promotion request to its entity: the entity declares the Kong
+   * service, and the route belongs to that service. Runs before a record is
+   * written, because a refusal after that would leave an active draft.
+   */
+  async function assertEntityOwnsRoute(
+    req: express.Request,
+    client: GitlabClient,
+    entityRef: string,
+    { instance, serviceName, routeId }: { instance: string; serviceName: string; routeId: string },
+  ): Promise<void> {
+    const credentials = await httpAuth.credentials(req, { allow: ['user'] });
+    await client.assertEntityDeclaresKongService(entityRef, { instance, serviceName }, credentials);
+    try {
+      await kongService.getRouteById(instance, serviceName, routeId);
+    } catch (err) {
+      if (!(err instanceof KongApiError && err.kongStatus === 404)) throw err;
+      throw new NotFoundError(
+        `Kong service '${serviceName}' has no route '${routeId}' on instance '${instance}'`,
       );
     }
   }
@@ -308,6 +382,28 @@ export async function createRouter({
   }
 
   /**
+   * The equivalence check compares only the fields the adapter carries, so an
+   * experiment with a value in any other field is refused here, before a
+   * record, a branch or a merge request exists.
+   */
+  async function assertCarriedByChart(
+    instance: string,
+    adapter: KongPluginAdapter,
+    liveConfig: Record<string, unknown>,
+  ): Promise<void> {
+    const schema = await kongService.getPluginFields(instance, adapter.pluginType);
+    const lost = uncarriedFields(adapter, liveConfig, schema);
+    if (lost.length === 0) return;
+    const quote = (names: string[]) => names.map(name => `'${name}'`).join(', ');
+    const fixed = Object.entries(adapter.fixedConfig ?? {}).map(([name, value]) => ` and sets '${name}' to '${value}'`);
+    throw new InputError(
+      `The chart generated for '${adapter.pluginType}' would lose these fields of the live config: ${quote(lost)}. ` +
+        `It carries ${quote(Object.keys(adapter.fromRendered({ config: liveConfig })))}${fixed.join('')}. ` +
+        `Write this plugin directly in the service's chart, or clear these fields before you promote it.`,
+    );
+  }
+
+  /**
    * Materializes the chart at the repo's default branch and runs the
    * generation-time equivalence check against it (design 02, promotion
    * mechanics step 3) — shared by promote (which aborts the write on a
@@ -321,12 +417,32 @@ export async function createRouter({
     adapter: KongPluginAdapter,
     edits: FileEdit[],
     liveConfig: NormalizedConfig,
+    mode: PromotionMode,
   ): Promise<{ dir: string; cleanup: () => Promise<void>; check: EquivalenceResult }> {
     // `ref` is a pinned commit SHA (F3), not the moving default-branch name, so
     // the render check and the promotion branch are cut from the same tree.
     const { dir, cleanup } = await client.materializeChart(repo, ref);
-    const check = await renderCheck({ repoDir: dir, adapter, edits, liveConfig, helmPath, helmTimeoutSeconds });
+    const check = await renderCheck({
+      repoDir: dir,
+      adapter,
+      edits,
+      liveConfig,
+      helmPath,
+      helmTimeoutSeconds,
+      // An edit in code targets a plugin that the chart already attaches.
+      requireAttachment: requireAttachment && mode === 'experiment',
+    });
     return { dir, cleanup, check };
+  }
+
+  /** Why the generated chart of a promotion was refused, for promote and preview. */
+  function promotionRefusal(
+    adapter: KongPluginAdapter,
+    check: EquivalenceResult,
+  ): string | undefined {
+    return check.unattached
+      ? check.diff
+      : `Generated chart does not reproduce the live config for '${adapter.pluginType}': ${check.diff}`;
   }
 
   /**
@@ -879,9 +995,11 @@ export async function createRouter({
 
       const { instance, serviceName, routeId, pluginId } = params.data;
       const { entityRef, config: editedConfigInput } = body.data;
+      await assertEntityOwnsRoute(req, gitlabClient, entityRef, params.data);
 
       const { plugin, adapter, ownership } = await resolvePromotableRoutePlugin(instance, routeId, pluginId);
       const mode = resolvePromotionMode(ownership, editedConfigInput, plugin.name, routeId, plugin.tags ?? []);
+      if (mode === 'experiment') await assertCarriedByChart(instance, adapter, plugin.config);
 
       const activeBeforeStart = await promotionStore.getActiveByRoute(instance, routeId, adapter.pluginType);
 
@@ -973,6 +1091,7 @@ export async function createRouter({
       // landing on the default branch between the two never bases the branch on a
       // tree the render check never verified (TOCTOU).
       const baseSha = await gitlabClient.resolveRefSha(repo, repo.defaultBranch);
+      const catalogInfoAtRoot = await readCatalogInfoAtRoot(gitlabClient, repo, baseSha, logger);
 
       // Persist the repo coordinates on the still-draft record before the MR
       // exists (P4 handoff note 1): a crash between the MR actually being
@@ -980,7 +1099,7 @@ export async function createRouter({
       // `draft` row with no way to find the orphaned MR. `iid` is filled in
       // once the MR is open.
       await promotionStore.transition(promotion.id, 'draft', {
-        detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId }),
+        detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId, catalogInfoAtRoot }),
       });
 
       // Edit-in-code (B1): a code-only promotion targets a plugin whose chart
@@ -994,7 +1113,7 @@ export async function createRouter({
         mode === 'code-only'
           ? adapter.toChartEdits(snapshot).filter(e => e.op !== 'create')
           : adapter.toChartEdits(snapshot);
-      const { dir, cleanup, check } = await materializeAndCheck(gitlabClient, repo, baseSha, adapter, edits, snapshot);
+      const { dir, cleanup, check } = await materializeAndCheck(gitlabClient, repo, baseSha, adapter, edits, snapshot, mode);
 
       try {
         if (!check.equal) {
@@ -1013,7 +1132,7 @@ export async function createRouter({
           throw new ConflictError(
             mode === 'code-only'
               ? `The chart does not expose '${adapter.pluginType}' as an editable value on this route, so editing in code can't reproduce the requested config — edit the plugin directly in the service's chart. Detail: ${check.diff}`
-              : `Generated chart does not reproduce the live config for '${adapter.pluginType}': ${check.diff}`,
+              : promotionRefusal(adapter, check),
           );
         }
 
@@ -1034,9 +1153,11 @@ export async function createRouter({
           // The branch is per plugin type per repo, so a second route of the
           // same repo promoting the same type would land its commit on the
           // other route's open MR. Refuse instead (ADR-022 ownership guard).
-          throw new ConflictError(
-            `Another promotion of '${adapter.pluginType}' is open in this repository (${mr.webUrl}); merge or close it first`,
-          );
+          // This route has nothing in GitLab, so its record ends here and it
+          // can be promoted once the other merge request is merged or closed.
+          const message = `Another promotion of '${adapter.pluginType}' is open in this repository (${mr.webUrl}); merge or close it first`;
+          await promotionStore.transition(promotion.id, 'discarded', { detail: message });
+          throw new ConflictError(message);
         }
         if (!mr) {
           await gitlabClient.deleteBranch(repo, branch);
@@ -1074,9 +1195,10 @@ export async function createRouter({
                   `Promotes the experimental \`${adapter.pluginType}\` plugin on route \`${routeId}\` `,
                   `(service \`${serviceName}\`, Kong instance \`${instance}\`) from ClickOps to the chart.`,
                   '',
-                  'Generated by the DevPortal Kong plugin promotion flow. Once this merges and deploys, ',
-                  'the portal verifies the code-owned plugin converges to the same config before removing ',
-                  'the experimental one.',
+                  'Generated by the DevPortal Kong plugin promotion flow. When this merges, the portal removes the ',
+                  'experimental plugin, because Kong accepts one plugin of each type per route. The route ',
+                  'runs without the plugin until the chart is deployed. The portal then verifies that the ',
+                  'code-owned plugin has the same config.',
                 ].join('\n'),
           );
         }
@@ -1084,7 +1206,7 @@ export async function createRouter({
         // Step 4: record mr-open with mr_ref.
         await promotionStore.transition(promotion.id, 'mr-open', {
           mrRef: mr.webUrl,
-          detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: mr.projectId, iid: mr.iid }),
+          detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: mr.projectId, iid: mr.iid, catalogInfoAtRoot }),
         });
 
         // Step 5: tag the experimental entity — skipped for `code-only`
@@ -1127,6 +1249,7 @@ export async function createRouter({
 
       const { instance, routeId, pluginId } = params.data;
       const { entityRef, config: editedConfigInput } = body.data;
+      await assertEntityOwnsRoute(req, gitlabClient, entityRef, params.data);
 
       const { plugin, adapter, ownership } = await resolvePromotableRoutePlugin(instance, routeId, pluginId);
       // Preview stays permissive on the equality check (unlike promote): it
@@ -1139,6 +1262,7 @@ export async function createRouter({
         // config is unsupported instead of a diff that silently omits it.
         assertEditableInCode(adapter, editedConfigInput, plugin.config);
       }
+      if (mode === 'experiment') await assertCarriedByChart(instance, adapter, plugin.config);
       const previewConfig =
         editedConfigInput !== undefined
           ? adapter.fromRendered({ config: editedConfigInput })
@@ -1157,16 +1281,14 @@ export async function createRouter({
         mode === 'code-only'
           ? adapter.toChartEdits(previewConfig).filter(e => e.op !== 'create')
           : adapter.toChartEdits(previewConfig);
-      const { dir, cleanup, check } = await materializeAndCheck(gitlabClient, repo, baseSha, adapter, edits, previewConfig);
+      const { dir, cleanup, check } = await materializeAndCheck(gitlabClient, repo, baseSha, adapter, edits, previewConfig, mode);
 
       try {
         if (!check.equal) {
           // Unlike promote, a preview has nothing in flight to conflict
           // with — a mismatch here just means the current live config
           // wouldn't reproduce from the chart yet, a client-facing 400.
-          throw new InputError(
-            `Generated chart does not reproduce the live config for '${adapter.pluginType}': ${check.diff}`,
-          );
+          throw new InputError(promotionRefusal(adapter, check));
         }
 
         const files = await Promise.all(
@@ -1214,7 +1336,7 @@ export async function createRouter({
         // writes `iid` alongside it — this narrows the now-optional field
         // (P4 draft probe) back for the one caller that requires it.
         if (gitlabClient && mrDetail?.iid !== undefined) {
-          await gitlabClient.closeMergeRequest(mrDetail, mrDetail.iid);
+          await closeRouteMergeRequest(gitlabClient, mrDetail, mrDetail.iid, routeId, logger);
         }
 
         const currentTags = plugin?.tags ?? [];
@@ -1249,6 +1371,7 @@ export async function createRouter({
 
       const { instance, routeId, pluginId } = params.data;
       const { entityRef } = body.data;
+      await assertEntityOwnsRoute(req, gitlabClient, entityRef, params.data);
 
       const { plugin, adapter, ownership } = await resolvePromotableRoutePlugin(instance, routeId, pluginId);
       assertDeletableInCode(ownership, plugin.name, routeId, plugin.tags ?? []);
@@ -1304,6 +1427,7 @@ export async function createRouter({
 
       const { instance, serviceName, routeId, pluginId } = params.data;
       const { entityRef } = body.data;
+      await assertEntityOwnsRoute(req, gitlabClient, entityRef, params.data);
 
       const { plugin, adapter, ownership } = await resolvePromotableRoutePlugin(instance, routeId, pluginId);
       assertDeletableInCode(ownership, plugin.name, routeId, plugin.tags ?? []);
@@ -1347,8 +1471,9 @@ export async function createRouter({
       const credentials = await httpAuth.credentials(req, { allow: ['user'] });
       const repo = await gitlabClient.resolveRepo(entityRef, credentials);
       const baseSha = await gitlabClient.resolveRefSha(repo, repo.defaultBranch);
+      const catalogInfoAtRoot = await readCatalogInfoAtRoot(gitlabClient, repo, baseSha, logger);
       await promotionStore.transition(promotion.id, 'draft', {
-        detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId }),
+        detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId, catalogInfoAtRoot }),
       });
 
       const edits = adapter.toChartRemoval();
@@ -1389,9 +1514,11 @@ export async function createRouter({
         const branch = promotionBranch(adapter.pluginType);
         let mr = await gitlabClient.findOpenMergeRequest(repo, branch);
         if (mr && !mergeRequestBelongsToRoute(mr, routeId)) {
-          throw new ConflictError(
-            `Another promotion of '${adapter.pluginType}' is open in this repository (${mr.webUrl}); merge or close it first`,
-          );
+          // This route has nothing in GitLab, so its record ends here and it
+          // can be promoted once the other merge request is merged or closed.
+          const message = `Another promotion of '${adapter.pluginType}' is open in this repository (${mr.webUrl}); merge or close it first`;
+          await promotionStore.transition(promotion.id, 'discarded', { detail: message });
+          throw new ConflictError(message);
         }
         if (!mr) {
           await gitlabClient.deleteBranch(repo, branch);
@@ -1425,7 +1552,7 @@ export async function createRouter({
 
         await promotionStore.transition(promotion.id, 'mr-open', {
           mrRef: mr.webUrl,
-          detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: mr.projectId, iid: mr.iid }),
+          detail: encodeMrDetail({ host: repo.host, projectSlug: repo.projectSlug, projectId: mr.projectId, iid: mr.iid, catalogInfoAtRoot }),
         });
 
         res.status(201).json(toPromotionDto({ ...promotion, state: 'mr-open', mr_ref: mr.webUrl }));

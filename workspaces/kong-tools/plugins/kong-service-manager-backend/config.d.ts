@@ -52,6 +52,15 @@ export interface Config {
        * @default false
        */
       editInCode?: boolean;
+      /**
+       * Requires the chart that `helm template` renders to attach the
+       * generated `KongPlugin` before an experimental plugin is promoted: an
+       * entry in a `konghq.com/plugins` annotation, or an `ExtensionRef`
+       * filter of an `HTTPRoute`. Set it to `false` when the attachment is
+       * outside the chart or depends on values that only the deploy provides.
+       * @default true
+       */
+      requireAttachment?: boolean;
     };
   };
 }

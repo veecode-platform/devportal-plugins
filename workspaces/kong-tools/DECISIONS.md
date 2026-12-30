@@ -335,8 +335,8 @@ dependency visible and the failure mode actionable instead of silent.
 
 The finalizer's `awaiting-deploy → applying` transition (design 02: "wait for
 the merged deploy to succeed; never assume merge means applied") was keyed on
-a *pipeline* with `status=success` for a commit at or after the merge. First
-live promotion (2026-09-15): the golden-path pipeline carries a manual
+a *pipeline* with `status=success` for a commit at or after the merge. A
+live promotion showed the problem: the golden-path pipeline carries a manual
 `destroy` job with `allow_failure: false` — deliberately, so a refused destroy
 cannot leave the pipeline green — and GitLab reports such a pipeline as
 `manual` (blocked) forever, never `success`. The deploy job had succeeded, the
@@ -376,8 +376,8 @@ route), so between that deploy and the next finalizer tick the ingress
 controller got a `409` uniqueness violation creating the code-owned plugin;
 on a db-backed Kong that failure aborts the whole configuration sync, not
 just the one plugin, and the dataplane keeps serving the last good config
-until someone deletes the experiment by hand. Observed in production
-(2026-09-15) as a route returning 504 — the same incident PDR-019 documents
+until someone deletes the experiment by hand. Observed on a live
+gateway as a route returning 504 — the case PDR-019 documents
 from the other side, where the finalizer stayed parked because pipeline
 status never turned green and so never reached its delete step at all.
 
@@ -434,7 +434,7 @@ Promotion records are keyed by (instance, route, plugin type), not by Kong
 plugin id (PDR-012). A terminal record (`codified`, `failed`) therefore stays
 attached to the *type* after the plugin it describes is gone: the code-owned
 plugin removed from the chart, or the experiment deleted at merge (PDR-020).
-Observed 2026-09-16: after the promoted `rate-limiting` was dropped from a
+Observed on a live service: after the promoted `rate-limiting` was dropped from a
 service's chart, a fresh `rate-limiting` experiment on the same route rendered
 as "Codificado · 16h" and lost its Promote button.
 
@@ -460,8 +460,8 @@ finalizer only reaches `codified` once such a KIC-owned plugin matches the
 snapshot (PDR-020 handover), and the backend's `resolvePromotionMode` accepts
 any not-portal-managed, KIC-tagged plugin for edit-in-code without excluding
 previously-promoted ones. Keeping the terminal `codified` badge here was the one
-code-owned case that offered no second edit and no way back (observed in prod on
-`apip-lifecycle-e2e`: a promoted `rate-limiting` showed "Codified" with no Edit
+code-owned case that offered no second edit and no way back (observed on a
+live service: a promoted `rate-limiting` showed "Codified" with no Edit
 in code, while a born-in-code `correlation-id` on the same service did). `mode`
 is not consulted (optional on 1.4.x records); `failed` stays terminal — a failed
 handover needs a human.
@@ -509,7 +509,7 @@ The finalizer aborted an open promotion only when the GitLab project was
 archived or deleted. M20 design 01 later re-based the portal teardown on the
 lifecycle reconciler: it removes `catalog-info.yaml` from the default branch
 and lets discovery drop the entity — the project stays active and unarchived.
-Live on 2026-09-16 (acceptance item 6): destroy + unregister with an MR open
+In a live acceptance run (item 6), destroy + unregister with an MR open
 left the record in `mr-open` and the MR open forever; the experiment was gone
 only because the route went with the helm release.
 
@@ -697,7 +697,7 @@ branch convention ever changes, the orphan probe silently stops finding MRs.
 
 ## PDR-026: Two Write Paths for Kong — Direct Admin API and Declarative Export, With No Default
 
-Moved from devportal-plugins-parent ADR-0005 (2026-09-17); the parent record is retired.
+Moved from ADR-0005 of the plugins program (2026-09-17); that record is retired.
 
 **Date:** 2026-09-17
 
@@ -824,7 +824,7 @@ diverge for real, with no benefit given the active-per-route index).
 
 A promotion can stay open after its route is gone from Kong. The cause is inferred,
 not proven: the route was most likely removed when its app and repository were
-deleted while the promotion's merge request was open. On 2026-11-23 a live portal
+deleted while the promotion's merge request was open. A live portal
 logged the same 404 for one such promotion on every reconcile tick, with no end.
 
 Decision:
@@ -916,3 +916,71 @@ fixed later lets the record carry on without a manual end.
 
 Known gap: a closed (unmerged) MR whose route is gone ends `failed` and keeps its
 promotion branch, because the untag that precedes the branch delete cannot run.
+
+## PDR-029: A Missing `catalog-info.yaml` Is a Teardown Only When the File Was There at Promote Time
+
+**Date:** 2026-12-29
+**Status:** Proposed. Awaits the owner's acceptance.
+
+Amendment to PDR-023. That record reads an absent `catalog-info.yaml` at the root of the
+default branch as "the service was unregistered". A repository may never have had the file
+there: a monorepo keeps one per component, and Backstage accepts any file name and location.
+For such a repository the absence says nothing about the service, and the abort removes a live
+plugin, closes the merge request and deletes its branch.
+
+Decision:
+
+- **Promote and demote record the signal's starting point.** Both read whether
+  `catalog-info.yaml` exists at the pinned base commit and store `catalogInfoAtRoot` in the
+  record's `detail`. One extra GitLab read per promotion.
+- **`unregistered` needs `catalogInfoAtRoot: true`.** Only then does the finalizer look for the
+  file. Its absence is then a file that was removed, which is what PDR-023 describes, and the
+  teardown runs as before.
+- **`false`, or no value, is an unknown state, and nothing is removed.** Records opened before
+  this decision have no value.
+- `archived` and `gone` do not change: both are answers about the project itself.
+
+Consequences: a service unregistered while its promotion is open is no longer noticed when the
+repository keeps its catalog file elsewhere, when GitLab did not answer about the file as the
+promotion was opened, or when the record is older than this decision. The
+record stays active, and a person closes the merge request, which ends it as `discarded`, or as
+`failed` when the route is gone too (PDR-028).
+
+Rejected:
+
+- **Keep the old rule for records without the value.** They are the records whose starting point
+  nobody read, so the abort would still act on an unknown state.
+- **Derive the file's path from the entity's `managed-by-location`.** It makes the signal work for
+  more repositories, but the location can be a branch, a glob or another repository. Without the
+  file at the root nothing is removed, which is safe on its own.
+
+Residual risk: a repository that had the file at its root and moves it elsewhere while a promotion
+is open still ends that promotion as a teardown.
+
+## PDR-030: Promoting an Experiment Requires a Chart That Attaches the Plugin
+
+**Date:** 2026-12-29
+**Status:** Proposed. Awaits the owner's acceptance.
+
+Amendment to PDR-013. That record keeps the `konghq.com/plugins` annotation out of the edits and
+out of the render check, because the golden-path Ingress composes it. A chart without that idiom
+renders the same `KongPlugin`, so the check passes, but nothing attaches it: after the merge the
+experiment is gone (PDR-020) and the route runs without the plugin until the record ends as `failed`.
+
+Decision:
+
+- **The annotation is still not an edit.** The render check now reads it: for an experiment, once
+  the config matches, the rendered chart must hold an attachment. That is an entry in a
+  `konghq.com/plugins` annotation, or an `ExtensionRef` filter of an `HTTPRoute` that names a
+  `KongPlugin`.
+- **The name only has to end in `-<plugin type>`.** The check renders with a placeholder release
+  name, and a chart may build the attached name from another value, such as a component id.
+- **`kong.promotion.requireAttachment: false` turns it off**, for a chart that is attached from
+  outside, or whose Ingress renders only with values from the deploy. The refusal names the setting.
+- An edit in code and a delete in code are not checked: their plugin is already on the route.
+
+Rejected: comparing the exact name (it refuses charts that work today, see above); adding the
+annotation as an edit (an Ingress template is authored by the service team, PDR-013 and PDR-024).
+
+Residual risk: an annotation on a `Service` passes and yields a plugin scoped to the service, which
+the finalizer does not find on the route.

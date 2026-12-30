@@ -1,15 +1,17 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { InputError } from '@backstage/errors';
 import { mockErrorHandler, mockServices } from '@backstage/backend-test-utils';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import express from 'express';
 import request from 'supertest';
 import { createRouter } from './router';
-import type { KongServiceManagerService } from './services/KongServiceManagerService';
+import { KongApiError, type KongServiceManagerService } from './services/KongServiceManagerService';
 import type { GitlabClient } from './services/GitlabClient';
 import type { PromotionRecordRow, PromotionStore } from './services/promotionStore';
 import { ActivePromotionExistsError } from './services/promotionStore';
 import { copyGoldenPathRepo } from './services/__fixtures__/copyGoldenPathRepo';
+import { rateLimitingDefaults, rateLimitingSchema } from './services/__fixtures__/rateLimitingSchema';
 import { renderCheck } from './services/renderCheck';
 import { rateLimitingAdapter } from './services/adapters/rateLimiting';
 import type { AssociatedPluginsResponse } from '@veecode-platform/backstage-plugin-kong-service-manager-common';
@@ -77,11 +79,13 @@ function draftRow(overrides: Partial<PromotionRecordRow> = {}): PromotionRecordR
 function kongServiceMock(): jest.Mocked<KongServiceManagerService> {
   return {
     getRouteAssociatedPlugins: jest.fn(),
+    getRouteById: jest.fn().mockResolvedValue({ id: ROUTE_ID }),
     editRoutePlugin: jest.fn(),
     removeRoutePlugin: jest.fn(),
     // No defaultTags by default — matches an instance with no ownership
     // signal, where every plugin is promotable (today's behaviour).
     getInstanceDefaultTags: jest.fn(),
+    getPluginFields: jest.fn().mockResolvedValue(rateLimitingSchema),
   } as unknown as jest.Mocked<KongServiceManagerService>;
 }
 
@@ -98,8 +102,10 @@ function promotionStoreMock(): jest.Mocked<PromotionStore> {
 
 function gitlabClientMock(): jest.Mocked<GitlabClient> {
   return {
+    assertEntityDeclaresKongService: jest.fn(),
     resolveRepo: jest.fn(),
     resolveRefSha: jest.fn().mockResolvedValue('base-sha-fixed'),
+    fileExistsOnRef: jest.fn().mockResolvedValue(true),
     materializeChart: jest.fn(),
     pathsExistingOnRef: jest.fn(),
     ensureBranch: jest.fn(),
@@ -107,8 +113,14 @@ function gitlabClientMock(): jest.Mocked<GitlabClient> {
     commitEdits: jest.fn(),
     findOpenMergeRequest: jest.fn(),
     openMergeRequest: jest.fn(),
+    getMergeRequest: jest.fn(),
     closeMergeRequest: jest.fn(),
   } as unknown as jest.Mocked<GitlabClient>;
+}
+
+/** The state and the decoded `detail` of each write to the promotion record. */
+function recordedDetails(promotionStore: jest.Mocked<PromotionStore>): Array<[string, unknown]> {
+  return promotionStore.transition.mock.calls.map(([, state, extra]) => [state, JSON.parse(extra!.detail!)]);
 }
 
 async function buildApp(deps: {
@@ -116,6 +128,7 @@ async function buildApp(deps: {
   promotionStore?: jest.Mocked<PromotionStore>;
   gitlabClient?: jest.Mocked<GitlabClient>;
   editInCodeEnabled?: boolean;
+  requireAttachment?: boolean;
   /** Stubs the ADR-018 helm gate present whenever promotion is actually enabled — needed to exercise the capabilities endpoint's non-disabled branch. */
   helmAvailable?: boolean;
 }) {
@@ -129,6 +142,7 @@ async function buildApp(deps: {
     promotionStore: deps.promotionStore,
     gitlabClient: deps.gitlabClient,
     editInCodeEnabled: deps.editInCodeEnabled,
+    requireAttachment: deps.requireAttachment,
     helmGate:
       deps.helmAvailable === undefined
         ? undefined
@@ -156,6 +170,16 @@ function withRealChart(gitlabClient: jest.Mocked<GitlabClient>): { cleanup: () =
       if (dir) await fs.rm(dir, { recursive: true, force: true });
     },
   };
+}
+
+/** Removes the Ingress from the charts the mock materializes from now on, so that nothing in them attaches a plugin. */
+function withoutIngress(gitlabClient: jest.Mocked<GitlabClient>): void {
+  const materialize = gitlabClient.materializeChart.getMockImplementation()!;
+  gitlabClient.materializeChart.mockImplementation(async (...args) => {
+    const chart = await materialize(...args);
+    await fs.rm(path.join(chart.dir, 'chart/templates/ingress.yaml'));
+    return chart;
+  });
 }
 
 /** A rate-limiting KongPlugin template that routes `minute` through chart values (the golden-path scaffolder shape) — editing the value in `values.yaml` changes the rendered config. */
@@ -258,6 +282,10 @@ describe('promote to code (Task P3)', () => {
           expect.arrayContaining(['chart/values.yaml']),
         );
         expect(gitlabClient.openMergeRequest).toHaveBeenCalledTimes(1);
+        // The reviewer who merges learns that the merge removes the experiment (ADR-020).
+        const description = gitlabClient.openMergeRequest.mock.calls[0][3].replace(/\s+/g, ' ');
+        expect(description).toContain('When this merges, the portal removes the experimental plugin');
+        expect(description).toContain('runs without the plugin until the chart is deployed');
         expect(promotionStore.transition).toHaveBeenCalledWith(
           draftRow().id,
           'mr-open',
@@ -299,6 +327,56 @@ describe('promote to code (Task P3)', () => {
 
         const [, , , , existing] = gitlabClient.commitEdits.mock.calls[0];
         expect(existing.has('chart/templates/kongplugin-rate-limiting.yaml')).toBe(true);
+      } finally {
+        await chart.cleanup();
+      }
+    });
+
+    it.each([true, false])(
+      'records whether the repository has catalog-info.yaml at its root (%s) on every write of the record (PDR-029)',
+      async catalogInfoAtRoot => {
+        const kongService = kongServiceMock();
+        kongService.getRouteAssociatedPlugins.mockResolvedValue([routePlugin]);
+        const promotionStore = promotionStoreMock();
+        promotionStore.upsertDraft.mockResolvedValue(draftRow());
+        const gitlabClient = gitlabClientMock();
+        gitlabClient.fileExistsOnRef.mockResolvedValue(catalogInfoAtRoot);
+        gitlabClient.openMergeRequest.mockResolvedValue(mr);
+        const chart = withRealChart(gitlabClient);
+
+        const app = await buildApp({ kongService, promotionStore, gitlabClient });
+        try {
+          const res = await request(app).post(PROMOTE_URL).send({ entityRef: 'component:default/svc' });
+          expect(res.status).toBe(201);
+          expect(gitlabClient.fileExistsOnRef).toHaveBeenCalledWith(repo, 'base-sha-fixed', 'catalog-info.yaml');
+          expect(recordedDetails(promotionStore)).toEqual([
+            ['draft', expect.objectContaining({ catalogInfoAtRoot })],
+            ['mr-open', expect.objectContaining({ catalogInfoAtRoot, iid: mr.iid })],
+          ]);
+        } finally {
+          await chart.cleanup();
+        }
+      },
+    );
+
+    it('opens the merge request when GitLab does not answer about catalog-info.yaml', async () => {
+      const kongService = kongServiceMock();
+      kongService.getRouteAssociatedPlugins.mockResolvedValue([routePlugin]);
+      const promotionStore = promotionStoreMock();
+      promotionStore.upsertDraft.mockResolvedValue(draftRow());
+      const gitlabClient = gitlabClientMock();
+      gitlabClient.fileExistsOnRef.mockRejectedValue(new Error('GitLab request failed with status 500'));
+      gitlabClient.openMergeRequest.mockResolvedValue(mr);
+      const chart = withRealChart(gitlabClient);
+
+      const app = await buildApp({ kongService, promotionStore, gitlabClient });
+      try {
+        const res = await request(app).post(PROMOTE_URL).send({ entityRef: 'component:default/svc' });
+        expect(res.status).toBe(201);
+        expect(recordedDetails(promotionStore)).toEqual([
+          ['draft', expect.objectContaining({ catalogInfoAtRoot: false })],
+          ['mr-open', expect.objectContaining({ catalogInfoAtRoot: false, iid: mr.iid })],
+        ]);
       } finally {
         await chart.cleanup();
       }
@@ -360,6 +438,10 @@ describe('promote to code (Task P3)', () => {
         expect(res.body.error.message).toMatch(/Another promotion of 'rate-limiting' is open/);
         expect(gitlabClient.deleteBranch).not.toHaveBeenCalled();
         expect(gitlabClient.commitEdits).not.toHaveBeenCalled();
+        // The refusal ends the record, so the route can be promoted again later.
+        expect(promotionStore.transition).toHaveBeenLastCalledWith(draftRow().id, 'discarded', {
+          detail: res.body.error.message,
+        });
       } finally {
         await chart.cleanup();
       }
@@ -610,6 +692,92 @@ describe('promote to code (Task P3)', () => {
     });
   });
 
+  describe('a live config with fields the chart cannot carry', () => {
+    async function send(url: string, config: Record<string, unknown>) {
+      const kongService = kongServiceMock();
+      kongService.getRouteAssociatedPlugins.mockResolvedValue([{ ...routePlugin, config }]);
+      const promotionStore = promotionStoreMock();
+      promotionStore.upsertDraft.mockResolvedValue(draftRow());
+      const gitlabClient = gitlabClientMock();
+      gitlabClient.openMergeRequest.mockResolvedValue(mr);
+      const chart = withRealChart(gitlabClient);
+      const app = await buildApp({ kongService, promotionStore, gitlabClient });
+      try {
+        const res = await request(app).post(url).send({ entityRef: 'component:default/svc' });
+        return { res, promotionStore, gitlabClient };
+      } finally {
+        await chart.cleanup();
+      }
+    }
+
+    it.each([PROMOTE_URL, PREVIEW_URL])('refuses it and names the fields, before any record or branch: %s', async url => {
+      const { res, promotionStore, gitlabClient } = await send(url, {
+        ...rateLimitingDefaults,
+        hour: 1000,
+        limit_by: 'header',
+        policy: 'redis',
+        redis: { ...rateLimitingDefaults.redis, password: 'example-password' },
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain("'hour', 'limit_by', 'policy', 'redis.password'");
+      expect(res.body.error.message).not.toContain('example-password');
+      expect(promotionStore.upsertDraft).not.toHaveBeenCalled();
+      expect(gitlabClient.materializeChart).not.toHaveBeenCalled();
+      expect(gitlabClient.ensureBranch).not.toHaveBeenCalled();
+      expect(gitlabClient.openMergeRequest).not.toHaveBeenCalled();
+    });
+
+    it('goes through when the other fields are null or have the default of Kong', async () => {
+      expect((await send(PROMOTE_URL, rateLimitingDefaults)).res.status).toBe(201);
+      expect((await send(PREVIEW_URL, rateLimitingDefaults)).res.status).toBe(200);
+    });
+  });
+
+  describe('a chart that does not attach the plugin (PDR-030)', () => {
+    async function promoteWithoutIngress(url: string, requireAttachment?: boolean) {
+      const kongService = kongServiceMock();
+      kongService.getRouteAssociatedPlugins.mockResolvedValue([routePlugin]);
+      const promotionStore = promotionStoreMock();
+      promotionStore.upsertDraft.mockResolvedValue(draftRow());
+      const gitlabClient = gitlabClientMock();
+      gitlabClient.openMergeRequest.mockResolvedValue(mr);
+      const chart = withRealChart(gitlabClient);
+      withoutIngress(gitlabClient);
+      const app = await buildApp({ kongService, promotionStore, gitlabClient, requireAttachment });
+      try {
+        const res = await request(app).post(url).send({ entityRef: 'component:default/svc' });
+        return { res, promotionStore, gitlabClient };
+      } finally {
+        await chart.cleanup();
+      }
+    }
+
+    it('promote 409s, opens no merge request, and ends the record as failed', async () => {
+      const { res, promotionStore, gitlabClient } = await promoteWithoutIngress(PROMOTE_URL);
+      expect(res.status).toBe(409);
+      expect(res.body.error.message).toContain('kong.promotion.requireAttachment');
+      expect(res.body.error.message).not.toContain('does not reproduce');
+      expect(gitlabClient.openMergeRequest).not.toHaveBeenCalled();
+      expect(promotionStore.transition).toHaveBeenLastCalledWith(
+        draftRow().id,
+        'failed',
+        { detail: expect.stringContaining('konghq.com/plugins') },
+      );
+    });
+
+    it('preview 400s with the same reason', async () => {
+      const { res } = await promoteWithoutIngress(PREVIEW_URL);
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain('kong.promotion.requireAttachment');
+      expect(res.body.error.message).not.toContain('does not reproduce');
+    });
+
+    it('promote and preview go through when requireAttachment is false', async () => {
+      expect((await promoteWithoutIngress(PROMOTE_URL, false)).res.status).toBe(201);
+      expect((await promoteWithoutIngress(PREVIEW_URL, false)).res.status).toBe(200);
+    });
+  });
+
   describe('edit in code (issue #135)', () => {
     // Code-owned in the only shape edit-in-code accepts: no portal
     // defaultTags, and reconciled by the Kong Ingress Controller — the same
@@ -690,6 +858,30 @@ describe('promote to code (Task P3)', () => {
         const writtenValues = await fs.readFile(path.join(materialized.dir, 'chart/values.yaml'), 'utf8');
         expect(writtenValues).toMatch(/minute: 30/);
         expect(writtenValues).toMatch(/kongPlugins is intentionally empty/);
+      } finally {
+        await chart.cleanup();
+      }
+    });
+
+    it('promote 201s an edit in code whose chart does not render the attachment — the plugin is already on the route (PDR-030)', async () => {
+      const promotionStore = promotionStoreMock();
+      promotionStore.upsertDraft.mockResolvedValue(draftRow({ mode: 'code-only', config_snapshot: { minute: 30 } }));
+      const gitlabClient = gitlabClientMock();
+      gitlabClient.openMergeRequest.mockResolvedValue(mr);
+      const chart = withCodeOwnedChart(gitlabClient, VALUES_ROUTED_RL_TEMPLATE);
+      withoutIngress(gitlabClient);
+
+      const app = await buildApp({
+        kongService: kongServiceForCodeOwned(),
+        promotionStore,
+        gitlabClient,
+        editInCodeEnabled: true,
+      });
+      try {
+        const res = await request(app)
+          .post(PROMOTE_URL)
+          .send({ entityRef: 'component:default/svc', config: { minute: 30 } });
+        expect(res.status).toBe(201);
       } finally {
         await chart.cleanup();
       }
@@ -1073,6 +1265,7 @@ describe('promote to code (Task P3)', () => {
       promotionStore.transition.mockResolvedValue(undefined);
 
       const gitlabClient = gitlabClientMock();
+      gitlabClient.getMergeRequest.mockResolvedValue({ state: 'opened', mergedAt: null, description: mr.description });
       gitlabClient.closeMergeRequest.mockResolvedValue(undefined);
 
       const app = await buildApp({ kongService, promotionStore, gitlabClient });
@@ -1087,6 +1280,35 @@ describe('promote to code (Task P3)', () => {
         tags: ['managed'],
       });
       expect(promotionStore.transition).toHaveBeenCalledWith(active.id, 'discarded');
+    });
+
+    it.each([
+      [
+        'belongs to another route',
+        async () => ({ state: 'opened', mergedAt: null, description: 'Promotes the plugin on route `route-2`' }),
+      ],
+      [
+        'no longer exists',
+        async () => {
+          throw Object.assign(new Error('GitLab request failed with status 404'), { status: 404 });
+        },
+      ],
+    ])('discards the record without closing a merge request that %s', async (_case, getMergeRequest) => {
+      const kongService = kongServiceMock();
+      kongService.getRouteAssociatedPlugins.mockResolvedValue([routePlugin]);
+      const promotionStore = promotionStoreMock();
+      promotionStore.getActiveByRoute.mockResolvedValue(
+        draftRow({ state: 'mr-open', mr_ref: mr.webUrl, detail: JSON.stringify({ ...repo, iid: mr.iid }) }),
+      );
+      const gitlabClient = gitlabClientMock();
+      gitlabClient.getMergeRequest.mockImplementation(getMergeRequest);
+
+      const app = await buildApp({ kongService, promotionStore, gitlabClient });
+      const res = await request(app).delete(PROMOTE_URL);
+
+      expect(res.status).toBe(204);
+      expect(gitlabClient.closeMergeRequest).not.toHaveBeenCalled();
+      expect(promotionStore.transition).toHaveBeenCalledWith(draftRow().id, 'discarded');
     });
 
     it('discarding a crashed draft (no MR ever opened) skips the MR close and untag', async () => {
@@ -1244,9 +1466,66 @@ describe('delete to code / demote (issue #3)', () => {
         { path: 'chart/values.yaml', op: 'delete-key', keyPath: ['kongPlugins', 'rateLimiting'] },
         { path: 'chart/templates/kongplugin-rate-limiting.yaml', op: 'delete' },
       ]);
+      // The teardown signal is recorded for a delete too (PDR-029).
+      expect(recordedDetails(promotionStore)).toEqual([
+        ['draft', expect.objectContaining({ catalogInfoAtRoot: true })],
+        ['mr-open', expect.objectContaining({ catalogInfoAtRoot: true, iid: mr.iid })],
+      ]);
       // A delete never creates/tags/removes anything in Kong.
       expect(kongService.editRoutePlugin).not.toHaveBeenCalled();
       expect(kongService.removeRoutePlugin).not.toHaveBeenCalled();
+    } finally {
+      await chart.cleanup();
+    }
+  });
+
+  it('opens the merge request when GitLab does not answer about catalog-info.yaml', async () => {
+    const kongService = kongServiceMock();
+    kongService.getRouteAssociatedPlugins.mockResolvedValue([codeOwnedRlPlugin]);
+    kongService.getInstanceDefaultTags.mockReturnValue(['portal-managed']);
+    const promotionStore = promotionStoreMock();
+    promotionStore.getActiveByRoute.mockResolvedValue(undefined);
+    promotionStore.upsertDraft.mockResolvedValue(draftRow({ mode: 'delete' }));
+    const gitlabClient = gitlabClientMock();
+    gitlabClient.fileExistsOnRef.mockRejectedValue(new Error('GitLab request failed with status 500'));
+    gitlabClient.pathsExistingOnRef.mockResolvedValue(
+      new Set(['chart/values.yaml', 'chart/templates/kongplugin-rate-limiting.yaml']),
+    );
+    gitlabClient.openMergeRequest.mockResolvedValue(mr);
+    const chart = withCodeOwnedChart(gitlabClient, rateLimitingAdapter.expectedTemplate().content);
+
+    const app = await buildApp({ kongService, promotionStore, gitlabClient, editInCodeEnabled: true });
+    try {
+      const res = await request(app).post(DEMOTE_URL).send({ entityRef: 'component:default/svc' });
+      expect(res.status).toBe(201);
+      expect(recordedDetails(promotionStore)).toEqual([
+        ['draft', expect.objectContaining({ catalogInfoAtRoot: false })],
+        ['mr-open', expect.objectContaining({ catalogInfoAtRoot: false, iid: mr.iid })],
+      ]);
+    } finally {
+      await chart.cleanup();
+    }
+  });
+
+  it('refuses (409) while the merge request of another route is open, and ends the record', async () => {
+    const kongService = kongServiceMock();
+    kongService.getRouteAssociatedPlugins.mockResolvedValue([codeOwnedRlPlugin]);
+    kongService.getInstanceDefaultTags.mockReturnValue(['portal-managed']);
+    const promotionStore = promotionStoreMock();
+    promotionStore.upsertDraft.mockResolvedValue(draftRow({ mode: 'delete' }));
+    const gitlabClient = gitlabClientMock();
+    gitlabClient.findOpenMergeRequest.mockResolvedValue({ ...mr, description: 'Promotes the plugin on route `route-2`' });
+    const chart = withCodeOwnedChart(gitlabClient, rateLimitingAdapter.expectedTemplate().content);
+
+    const app = await buildApp({ kongService, promotionStore, gitlabClient, editInCodeEnabled: true });
+    try {
+      const res = await request(app).post(DEMOTE_URL).send({ entityRef: 'component:default/svc' });
+      expect(res.status).toBe(409);
+      expect(res.body.error.message).toMatch(/Another promotion of 'rate-limiting' is open/);
+      expect(gitlabClient.commitEdits).not.toHaveBeenCalled();
+      expect(promotionStore.transition).toHaveBeenLastCalledWith(draftRow().id, 'discarded', {
+        detail: res.body.error.message,
+      });
     } finally {
       await chart.cleanup();
     }
@@ -1366,5 +1645,59 @@ describe('delete to code / demote (issue #3)', () => {
     } finally {
       await chart.cleanup();
     }
+  });
+});
+
+describe('the entity of a promotion owns its service and route', () => {
+  const body = { entityRef: 'component:default/other' };
+  const endpoints: Array<[string, string, AssociatedPluginsResponse]> = [
+    ['promote', PROMOTE_URL, routePlugin],
+    ['promote preview', PREVIEW_URL, routePlugin],
+    ['demote', DEMOTE_URL, { ...routePlugin, tags: ['managed-by-ingress-controller'] }],
+    ['demote preview', DEMOTE_PREVIEW_URL, { ...routePlugin, tags: ['managed-by-ingress-controller'] }],
+  ];
+
+  async function setup(plugin: AssociatedPluginsResponse) {
+    const kongService = kongServiceMock();
+    kongService.getRouteAssociatedPlugins.mockResolvedValue([plugin]);
+    kongService.getInstanceDefaultTags.mockReturnValue(plugin.tags ? ['portal-managed'] : undefined);
+    const promotionStore = promotionStoreMock();
+    const gitlabClient = gitlabClientMock();
+    const app = await buildApp({ kongService, promotionStore, gitlabClient, editInCodeEnabled: true });
+    return { app, kongService, promotionStore, gitlabClient };
+  }
+
+  function expectNothingStarted({ promotionStore, gitlabClient }: Awaited<ReturnType<typeof setup>>) {
+    expect(promotionStore.upsertDraft).not.toHaveBeenCalled();
+    expect(gitlabClient.resolveRepo).not.toHaveBeenCalled();
+  }
+
+  describe.each(endpoints)('%s', (_name, url, plugin) => {
+    it('refuses an entity that does not declare the service, before any record or repository read', async () => {
+      const deps = await setup(plugin);
+      deps.gitlabClient.assertEntityDeclaresKongService.mockRejectedValue(
+        new InputError('no kong-manager/service-name'),
+      );
+      const res = await request(deps.app).post(url).send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain('kong-manager/service-name');
+      expect(deps.gitlabClient.assertEntityDeclaresKongService).toHaveBeenCalledWith(
+        body.entityRef,
+        expect.objectContaining({ instance: 'default', serviceName: 'svc' }),
+        expect.anything(),
+      );
+      expectNothingStarted(deps);
+    });
+
+    it('404s for a route that is not on the service, before any record or repository read', async () => {
+      const deps = await setup(plugin);
+      deps.kongService.getRouteById.mockRejectedValue(new KongApiError('Not found', 404));
+      const res = await request(deps.app).post(url).send(body);
+      expect(res.status).toBe(404);
+      expect(res.body.error.message).toContain(`'${ROUTE_ID}'`);
+      expect(res.body.error.message).toContain(`'svc'`);
+      expect(deps.kongService.getRouteById).toHaveBeenCalledWith('default', 'svc', ROUTE_ID);
+      expectNothingStarted(deps);
+    });
   });
 });

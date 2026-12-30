@@ -10,7 +10,12 @@ import {
 import { PromotionRecordRow, PromotionStore } from './promotionStore';
 import { MrDetail, decodeMrDetail, encodeMrDetail } from './mrDetail';
 import { getAdapter } from './adapters';
-import { EXPERIMENTAL_TAG_PREFIX, KIC_OWNERSHIP_TAG, promotionBranch } from './promotionTags';
+import {
+  EXPERIMENTAL_TAG_PREFIX,
+  KIC_OWNERSHIP_TAG,
+  mergeRequestBelongsToRoute,
+  promotionBranch,
+} from './promotionTags';
 
 export interface PromotionFinalizerConfig {
   /** Minutes a record may sit in `applying` before the finalizer gives up and marks it `failed` (ADR-020: nothing is restored). */
@@ -137,7 +142,8 @@ async function reconcileOne(deps: {
   // NOT archive the project — it removes `catalog-info.yaml` from the default
   // branch and lets discovery drop the entity (spec 01, ADR-0028). So a
   // promotion is orphaned when the project is archived, gone, OR unregistered
-  // (ADR-023). Checked before any state-specific handling — a record with no
+  // (ADR-023; unregistered only counts when the file was there at promote
+  // time, PDR-029). Checked before any state-specific handling — a record with no
   // coordinates yet (a draft from before the repo was resolved) has nothing
   // to check.
   let project: { archived: boolean; defaultBranch: string } | undefined;
@@ -192,7 +198,7 @@ async function reconcileOne(deps: {
 /** A project 404 must persist this long before it counts as "gone" (ADR-023 hardening). */
 export const GONE_CONFIRMATION_MS = 2 * 60 * 1000;
 
-/** The file whose presence on the default branch means "this service is registered" (spec 01). */
+/** The file whose removal from the root of the default branch means "this service was unregistered" (spec 01, PDR-029). */
 export const CATALOG_INFO_PATH = 'catalog-info.yaml';
 
 async function getProjectStatus(
@@ -207,7 +213,8 @@ async function getProjectStatus(
     if (status === 404) return 'gone';
     throw err;
   }
-  if (project.archived) return project;
+  // A file that was never seen there says nothing when it is missing (PDR-029).
+  if (project.archived || !detail.catalogInfoAtRoot) return project;
   const registered = await gitlab.fileExistsOnRef(detail, project.defaultBranch, CATALOG_INFO_PATH);
   return registered ? project : 'unregistered';
 }
@@ -340,10 +347,17 @@ async function handleDraft(deps: {
   const branch = `kong-promote/${record.plugin_type}`;
   const mr = await gitlab.findOpenMergeRequest(detail, branch);
   if (!mr) return; // genuinely still in-flight, or no MR was ever opened
+  if (!mergeRequestBelongsToRoute(mr, record.route_id)) return; // another route's promotion
 
   await store.transition(record.id, 'mr-open', {
     mrRef: mr.webUrl,
-    detail: encodeMrDetail({ host: detail.host, projectSlug: detail.projectSlug, projectId: mr.projectId, iid: mr.iid }),
+    detail: encodeMrDetail({
+      host: detail.host,
+      projectSlug: detail.projectSlug,
+      projectId: mr.projectId,
+      iid: mr.iid,
+      catalogInfoAtRoot: detail.catalogInfoAtRoot,
+    }),
   });
 }
 

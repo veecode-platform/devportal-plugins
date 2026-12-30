@@ -1,6 +1,6 @@
 import { mockServices } from '@backstage/backend-test-utils';
 import { ConfigReader } from '@backstage/config';
-import { NotFoundError } from '@backstage/errors';
+import { InputError, NotFoundError } from '@backstage/errors';
 import { KongApiError, KongServiceManagerService } from './KongServiceManagerService';
 import {
   mockServiceInfo,
@@ -67,6 +67,28 @@ describe('KongServiceManagerService', () => {
       message: 'Kong API request failed: 404 Not Found',
       kongStatus: 404,
     });
+  });
+
+  // --- names and ids in a path ---
+
+  it.each(['.', '..'])(
+    'accepts only a name or an id in a Kong path',
+    async id => {
+      const svc = createService();
+      await expect(svc.getRouteById('default', 'orders', id)).rejects.toThrow(
+        InputError,
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts a name with dots in a Kong path', async () => {
+    const svc = createService();
+    await svc.getRouteById('default', 'orders.v1', '..list');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://kong:8001/services/orders.v1/routes/..list',
+      expect.anything(),
+    );
   });
 
   // --- getServiceInfo ---

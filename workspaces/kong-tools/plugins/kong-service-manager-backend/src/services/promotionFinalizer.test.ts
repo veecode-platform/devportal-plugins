@@ -121,6 +121,7 @@ describe('reconcilePromotions', () => {
           projectId: repo.projectId,
           iid: repo.iid,
           webUrl: 'https://gitlab.example.com/group/box/-/merge_requests/7',
+          description: 'Promotes the experimental `rate-limiting` plugin on route `route-1`',
         }),
       };
       const kong: any = {};
@@ -136,6 +137,23 @@ describe('reconcilePromotions', () => {
       ]);
       const [, , extra] = store.transitionCalls[0];
       expect(JSON.parse(extra.detail)).toEqual({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId, iid: repo.iid });
+    });
+
+    it('leaves the draft alone when the open merge request belongs to another route', async () => {
+      const draft = row({ detail: JSON.stringify({ host: repo.host, projectSlug: repo.projectSlug, projectId: repo.projectId }) });
+      const store = fakeStore([draft]);
+      const gitlab: any = {
+        getProject: jest.fn().mockResolvedValue({ archived: false, defaultBranch: 'main' }),
+        findOpenMergeRequest: jest.fn().mockResolvedValue({
+          projectId: repo.projectId,
+          iid: repo.iid,
+          webUrl: 'mr-url',
+          description: 'Promotes the experimental `rate-limiting` plugin on route `route-2`',
+        }),
+      };
+      await reconcilePromotions({ logger, gitlab, kong: {} as any, store, config });
+      expect(gitlab.findOpenMergeRequest).toHaveBeenCalled();
+      expect(store.transitionCalls).toEqual([]);
     });
 
     it('leaves a genuinely still-drafting record untouched when no MR exists yet', async () => {
@@ -610,7 +628,7 @@ describe('reconcilePromotions', () => {
       const record = row({
         state: 'mr-open',
         mr_ref: 'mr-url',
-        detail: JSON.stringify({ ...repo, iid: 10 }),
+        detail: JSON.stringify({ ...repo, iid: 10, catalogInfoAtRoot: true }),
       });
       const store = fakeStore([record]);
       const gitlab: any = {
@@ -633,6 +651,66 @@ describe('reconcilePromotions', () => {
       expect(gitlab.deleteBranch).toHaveBeenCalledWith(expect.anything(), 'kong-promote/rate-limiting');
       expect(gitlab.getMergeRequest).not.toHaveBeenCalled(); // never reaches the mr-open handler
       expect(store.transitionCalls).toEqual([[1, 'aborted-teardown', { detail: expect.stringContaining('unregistered') }]]);
+    });
+
+    it.each([
+      ['had no catalog-info.yaml at its root when the promotion was opened', { catalogInfoAtRoot: false }],
+      ['has no record of catalog-info.yaml from when the promotion was opened', {}],
+    ])('keeps the promotion and the plugin when the project %s (PDR-029)', async (_case, extra) => {
+      const record = row({ state: 'mr-open', mr_ref: 'mr-url', detail: JSON.stringify({ ...repo, ...extra }) });
+      const store = fakeStore([record]);
+      const gitlab: any = {
+        getProject: jest.fn().mockResolvedValue({ archived: false, defaultBranch: 'main' }),
+        fileExistsOnRef: jest.fn().mockResolvedValue(false),
+        closeMergeRequest: jest.fn(),
+        findOpenMergeRequest: jest.fn(),
+        deleteBranch: jest.fn(),
+        getMergeRequest: jest.fn().mockResolvedValue({ state: 'opened', mergedAt: null }),
+      };
+      const kong: any = {
+        getRouteAssociatedPlugins: jest.fn().mockResolvedValue([plugin()]),
+        removeRoutePlugin: jest.fn(),
+      };
+
+      await reconcilePromotions({ logger, gitlab, kong, store, config });
+
+      expect(kong.removeRoutePlugin).not.toHaveBeenCalled();
+      expect(gitlab.closeMergeRequest).not.toHaveBeenCalled();
+      expect(gitlab.deleteBranch).not.toHaveBeenCalled();
+      expect(store.transitionCalls).toEqual([]);
+    });
+
+    it('a draft resumed to mr-open keeps the record of catalog-info.yaml, so its later removal is still a teardown (PDR-029)', async () => {
+      const store = liveFakeStore([
+        row({
+          detail: JSON.stringify({
+            host: repo.host,
+            projectSlug: repo.projectSlug,
+            projectId: repo.projectId,
+            catalogInfoAtRoot: true,
+          }),
+        }),
+      ]);
+      const gitlab: any = {
+        getProject: jest.fn().mockResolvedValue({ archived: false, defaultBranch: 'main' }),
+        fileExistsOnRef: jest.fn().mockResolvedValue(true),
+        findOpenMergeRequest: jest.fn().mockResolvedValue({
+          projectId: repo.projectId,
+          iid: repo.iid,
+          webUrl: 'mr-url',
+          description: 'Promotes the experimental `rate-limiting` plugin on route `route-1`',
+        }),
+        closeMergeRequest: jest.fn().mockResolvedValue(undefined),
+        deleteBranch: jest.fn().mockResolvedValue(undefined),
+      };
+      const kong: any = { getRouteAssociatedPlugins: jest.fn().mockResolvedValue([]) };
+
+      await reconcilePromotions({ logger, gitlab, kong, store, config });
+      expect(store.rows[0].state).toBe('mr-open');
+
+      gitlab.fileExistsOnRef.mockResolvedValue(false);
+      await reconcilePromotions({ logger, gitlab, kong, store, config });
+      expect(store.rows[0].state).toBe('aborted-teardown');
     });
 
     it('a registered project (catalog-info.yaml present) is not a teardown', async () => {

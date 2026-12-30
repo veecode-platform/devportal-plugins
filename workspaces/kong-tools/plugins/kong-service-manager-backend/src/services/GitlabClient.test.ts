@@ -79,6 +79,41 @@ describe('GitlabClient', () => {
     });
   });
 
+  describe('assertEntityDeclaresKongService', () => {
+    const target = { instance: 'production', serviceName: 'orders' };
+    const check = (annotations: Record<string, unknown>, entityRef = 'component:default/box') =>
+      GitlabClient.fromConfig(
+        config,
+        catalogServiceMock({ entities: [entity(annotations)] }),
+      ).assertEntityDeclaresKongService(entityRef, target, creds);
+
+    it.each([
+      ['the service and no instance', { 'kong-manager/service-name': 'orders' }],
+      [
+        'the service and the instance among others',
+        { 'kong-manager/service-name': 'orders', 'kong-manager/instance': 'staging, production' },
+      ],
+    ])('accepts an entity that declares %s', async (_case, annotations) => {
+      await expect(check(annotations)).resolves.toBeUndefined();
+    });
+
+    it.each([
+      ['another service', { 'kong-manager/service-name': 'payments' }, 'kong-manager/service-name'],
+      ['no service', {}, 'kong-manager/service-name'],
+      [
+        'other instances',
+        { 'kong-manager/service-name': 'orders', 'kong-manager/instance': 'staging, dev' },
+        'kong-manager/instance',
+      ],
+    ])('refuses an entity that declares %s and names the annotation', async (_case, annotations, annotation) => {
+      await expect(check(annotations)).rejects.toThrow(annotation);
+    });
+
+    it('throws when the entity does not exist', async () => {
+      await expect(check({}, 'component:default/nope')).rejects.toThrow(/not found/i);
+    });
+  });
+
   describe('materializeChart', () => {
     it('downloads the chart subtree into a temp dir shaped <dir>/chart/...', async () => {
       const catalog = catalogServiceMock({ entities: [] });
@@ -128,12 +163,15 @@ describe('GitlabClient', () => {
       }
     });
 
-    it('rejects a repo with no chart directory', async () => {
+    it.each([
+      ['an empty list', 200, []],
+      ['a 404', 404, { message: '404 invalid revision or path Not Found' }],
+    ])('rejects a repo with no chart directory: %s', async (_answer, status, body) => {
       const catalog = catalogServiceMock({ entities: [] });
       server.use(
         rest.get(
           'https://gitlab.example.com/api/v4/projects/group%2Fbox/repository/tree',
-          (_req, res, ctx) => res(ctx.json([])),
+          (_req, res, ctx) => res(ctx.status(status), ctx.json(body)),
         ),
       );
       const client = GitlabClient.fromConfig(config, catalog);
@@ -143,6 +181,22 @@ describe('GitlabClient', () => {
           'main',
         ),
       ).rejects.toThrow(/no 'chart' directory/);
+    });
+
+    it('rethrows another failure of the tree request', async () => {
+      server.use(
+        rest.get(
+          'https://gitlab.example.com/api/v4/projects/group%2Fbox/repository/tree',
+          (_req, res, ctx) => res(ctx.status(500), ctx.json({ message: 'boom' })),
+        ),
+      );
+      const client = GitlabClient.fromConfig(config, catalogServiceMock({ entities: [] }));
+      await expect(
+        client.materializeChart(
+          { host: 'gitlab.example.com', projectSlug: 'group/box', projectId: 42, defaultBranch: 'main' },
+          'main',
+        ),
+      ).rejects.toMatchObject({ status: 500 });
     });
   });
 
@@ -338,17 +392,20 @@ describe('GitlabClient', () => {
   describe('getMergeRequest', () => {
     const repo = { host: 'gitlab.example.com', projectSlug: 'group/box' };
 
-    it('returns state and merged_at', async () => {
+    it('returns state, merged_at and description', async () => {
       server.use(
         rest.get(
           'https://gitlab.example.com/api/v4/projects/group%2Fbox/merge_requests/7',
-          (_req, res, ctx) => res(ctx.json({ state: 'merged', merged_at: '2026-09-01T00:00:00Z' })),
+          (_req, res, ctx) => res(
+              ctx.json({ state: 'merged', merged_at: '2026-09-01T00:00:00Z', description: 'On route `route-1`' }),
+            ),
         ),
       );
       const client = GitlabClient.fromConfig(config, catalogServiceMock({ entities: [] }));
       await expect(client.getMergeRequest(repo, 7)).resolves.toEqual({
         state: 'merged',
         mergedAt: '2026-09-01T00:00:00Z',
+        description: 'On route `route-1`',
       });
     });
   });

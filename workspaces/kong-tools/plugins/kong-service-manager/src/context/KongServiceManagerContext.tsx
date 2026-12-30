@@ -141,6 +141,7 @@ type KongServiceManagerContextValue = {
   refreshRouteAssociatedPlugins: (routeId: string) => Promise<void>;
   /** Fetches the configured Kong instances (for ownership-marker defaultTags). Best-effort: a denied/failed call leaves `kongInstances` empty rather than surfacing the global error, since only the promotion badge depends on it and an empty list degrades safely to "no ownership gate". */
   fetchInstances: () => Promise<void>;
+  /** Fetches what the backend can promote. Best-effort, like `fetchInstances`: a denied or failed call leaves `promotionCapabilities` null, and the page does not mention promotion. */
   fetchPromotionCapabilities: () => Promise<void>;
   previewPromotion: (routeId: string, pluginId: string, entityRef: string, config?: Record<string, unknown>) => Promise<PromotionPreview>;
   promotePlugin: (routeId: string, pluginId: string, entityRef: string, config?: Record<string, unknown>) => Promise<PromotionRecord>;
@@ -462,11 +463,13 @@ export function KongServiceManagerProvider({
   }, [api]);
 
   const fetchPromotionCapabilities = useCallback(async () => {
-    await withLoading(async () => {
+    try {
       const data = await api.getPromotionCapabilities(state.instance);
       dispatch({ type: 'SET_PROMOTION_CAPABILITIES', data });
-    });
-  }, [api, state.instance, withLoading]);
+    } catch {
+      // best-effort — see comment above
+    }
+  }, [api, state.instance]);
 
   // No side effects (design 02's preview) and dialog-scoped — unlike the
   // other actions this deliberately skips withLoading/dispatch so a preview

@@ -24,6 +24,8 @@ export interface MrDetail {
   projectSlug: string;
   projectId: number;
   iid?: number;
+  /** Whether the default branch had `catalog-info.yaml` at its root when the merge request was prepared. Only `true` makes its later absence a teardown (PDR-029). */
+  catalogInfoAtRoot?: boolean;
   /** ISO timestamp set once when the record first parks in `awaiting-deploy`; never rewritten after. */
   parkedSince?: string;
   /** ISO timestamp of the MR's GitLab `merged_at`, set on the `mr-open` → `awaiting-deploy` transition — anchors the "deploy of the merge commit or newer" check. */

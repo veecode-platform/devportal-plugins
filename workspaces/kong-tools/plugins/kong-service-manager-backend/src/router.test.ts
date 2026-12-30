@@ -364,5 +364,8 @@ describe('createRouter', () => {
 
     const res = await request(deniedApp).get('/default/services/my-service');
     expect(res.status).toBe(403);
+    expect(res.body.error.message).toBe(
+      'Permission denied: kong.service.read',
+    );
   });
 });
