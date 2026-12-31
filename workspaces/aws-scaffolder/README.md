@@ -25,17 +25,18 @@ parse, the portal does not become ready and the log names the setting, for examp
 `appSecrets.writerRoleArn must be an IAM role ARN`. Write the block before you turn the module on. To
 get the portal back without it, disable the `aws-app-secrets` plugin.
 
-| Key                | Meaning                                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `region`           | Region of the secrets and of the writer role's session.                                                                  |
-| `writerRoleArn`    | IAM role the portal assumes for every call. The only identity that writes.                                               |
-| `pathPattern`      | Secret name pattern. Must contain `{app}`, `{environment}` and `{name}`; may contain `{cluster}`.                        |
-| `cluster`          | Value of `{cluster}`. Required when the pattern uses it.                                                                 |
-| `environments`     | Environments an app may register secrets for, such as `dev`.                                                             |
-| `declarationFile`  | File in each component's folder that lists its secrets, containing `{environment}`. Default `config/{environment}.yaml`. |
-| `reservedNames`    | Names no app may register. Use an empty list when there are none.                                                        |
-| `reservedPrefixes` | Name prefixes no app may register. Use an empty list when there are none.                                                |
-| `login`            | Optional block for the login client action, described under [App login clients](#app-login-clients).                     |
+| Key                | Meaning                                                                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `region`           | Region of the secrets and of the writer role's session.                                                                             |
+| `writerRoleArn`    | IAM role the portal assumes for every call. The only identity that writes.                                                          |
+| `pathPattern`      | Secret name pattern. Must contain `{app}`, `{environment}` and `{name}`; may contain `{cluster}`.                                   |
+| `cluster`          | Value of `{cluster}`. Required when the pattern uses it.                                                                            |
+| `environments`     | Environments an app may register secrets for, such as `dev`.                                                                        |
+| `declarationFile`  | File in each component's folder that lists its secrets, containing `{environment}`. Default `config/{environment}.yaml`.            |
+| `reservedNames`    | Names no app may register. Use an empty list when there are none.                                                                   |
+| `reservedPrefixes` | Name prefixes no app may register. Use an empty list when there are none.                                                           |
+| `listAll`          | `true` lets a holder of `aws-app-secrets.list.all` list any app's secrets. Off by default; it needs `permission.enabled: true` too. |
+| `login`            | Optional block for the login client action, described under [App login clients](#app-login-clients).                                |
 
 With the pattern above, the secret for the app `example-app`, environment `dev` and name
 `DATABASE_PASSWORD` is `/example-cluster/apps/example-app/dev/DATABASE_PASSWORD`.
@@ -71,8 +72,17 @@ A scaffolder action. See [App login clients](#app-login-clients).
 An actions-registry action. The registry keys it as `scaffolder:list-app-secrets`, from the plugin
 id of the module.
 Input: `app`. Output: `environments`, where each configured environment maps each declared name to
-`{ hasValue, lastChangedDate? }`. It applies the same ownership check. It reads Secrets Manager
-metadata with `DescribeSecret` only. A secret scheduled for deletion counts as having no value.
+`{ hasValue, lastChangedDate? }`. It applies the same ownership check, unless `appSecrets.listAll` and `permission.enabled` are
+both `true` and the caller holds `aws-app-secrets.list.all` (PDR-012). It reads Secrets Manager metadata with `DescribeSecret` only.
+A secret scheduled for deletion counts as having no value. The tool needs a user identity: a static token of the MCP server is a
+service, and the tool refuses it.
+
+To let a role list the secrets of every app, grant the permission in your policy. The plugin `scaffolder` registers it, so with RBAC
+`scaffolder` must be in `permission.rbac.pluginsWithPermission`. RBAC `superUsers` always hold it.
+
+```csv
+p, role:default/app-support, aws-app-secrets.list.all, read, allow
+```
 
 ## App login clients
 
@@ -86,8 +96,18 @@ environments, default the first). Output: `clientId` (not secret), `created` (wh
 created the client) and `secretNames`. The client secret and the cookie secret are never an input,
 an output, a log line or an error message.
 
-The block `appSecrets.login` turns it on. Without the block the action is registered and refuses to
-run, with a message naming the missing setting.
+The block `appSecrets.login` turns it on. Without the block, or without `identityProviders` in it,
+the action is registered and refuses to run, with a message naming the missing setting. The backend
+log names a missing `identityProviders` at start. The other actions work without either.
+
+```yaml
+appSecrets:
+  login:
+    userPoolId: us-east-1_ExamplePool
+    appUrlPattern: https://{app}.example.test
+    identityProviders:
+      - Google
+```
 
 | Key                 | Meaning                                                                                                                                                                                                                                                                                                           |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -95,7 +115,7 @@ run, with a message naming the missing setting.
 | `region`            | Region of the pool. Default `appSecrets.region`.                                                                                                                                                                                                                                                                  |
 | `appUrlPattern`     | Where the app is served, such as `https://{app}.example.test`. https only, a bare origin. Must contain `{app}`; may contain `{environment}` and `{namespace}`.                                                                                                                                                    |
 | `clientNamePattern` | Name of the client in the pool. Default `{app}.{environment}`. Must contain both; may contain `{namespace}`. Neighbouring placeholders must be separated by one of `. _ + = , @`, which no name contains: with `{app}-{environment}`, the app `a-b` in `c` and the app `a` in `b-c` would share the name `a-b-c`. |
-| `identityProviders` | Identity providers the client signs in through. Default `["Google"]`.                                                                                                                                                                                                                                             |
+| `identityProviders` | Names of the identity providers the client signs in through, as the user pool has them, such as `Google`. `COGNITO` stands for the users of the pool itself. No default: without it the action refuses to run.                                                                                                    |
 
 The client is always created the same way, and nothing in the configuration changes it: the
 authorization code flow only, the scopes `openid`, `email` and `profile`, read attributes `email`
@@ -104,8 +124,8 @@ of 60 minutes, refresh through the token only (`ALLOW_REFRESH_TOKEN_AUTH`), user
 hidden, token revocation on, the callback URL `<appUrl>/oauth2/callback` and the sign-out URL
 `<appUrl>/`. The scope `aws.cognito.signin.user.admin` is never requested, because it lets a user
 change their own e-mail address and the proxy trusts that address. A `scopes` key, or any other key
-the table does not list, is refused at start like any other invalid value: the module registers no
-action and logs the setting.
+the table does not list, is refused at start like any other invalid value: the portal does not
+become ready and the log names the setting.
 
 The three secrets sit at the same paths the register action uses, under the names
 `OAUTH2_PROXY_CLIENT_ID`, `OAUTH2_PROXY_CLIENT_SECRET` and `OAUTH2_PROXY_COOKIE_SECRET`. The cookie
@@ -120,6 +140,8 @@ string of the wrong length. Each secret carries the registration tags and the ta
   The action reads the catalog with the plugin's own credentials, so a System the user cannot see
   still counts as existing and still has to be owned by the user. (The register action reads it with
   the user's credentials and refuses a System the user cannot see.)
+- The list action (`list-app-secrets`) also accepts a user who holds `aws-app-secrets.list.all`, when
+  `appSecrets.listAll` and `permission.enabled` are both true (PDR-012). The register and login client actions never do.
 - When the System is not in the catalog yet, the action may create a client only if no client with
   that name exists. A template that creates an app can therefore run it before the repository is
   published, so the first deploy finds the values.
@@ -213,6 +235,9 @@ identity, and narrows the session to the pool's client actions and to the three 
   ]
 }
 ```
+
+The session policy of each action names its resources in the partition of `writerRoleArn`: with a
+role in `aws-us-gov`, the ARNs start with `arn:aws-us-gov:`.
 
 ### Template contract
 

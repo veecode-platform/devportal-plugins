@@ -687,7 +687,7 @@ describe('aws:cognito:app-login-client:ensure', () => {
       );
 
       expect(error.message).toBe(
-        'appSecrets.login is not configured: set appSecrets.login.userPoolId and appSecrets.login.appUrlPattern to create app login clients',
+        'appSecrets.login is not configured: set appSecrets.login.userPoolId, appSecrets.login.appUrlPattern and appSecrets.login.identityProviders to create app login clients',
       );
       expectNoAwsCall();
     });
@@ -1450,5 +1450,24 @@ describe('aws:cognito:app-login-client:ensure', () => {
         ),
       ).toEqual(['clientId', 'created', 'secretNames']);
     });
+  });
+});
+
+describe('aws:cognito:app-login-client:ensure: the list permission does not open it', () => {
+  it('refuses an app the user does not own, even when the caller holds aws-app-secrets.list.all, and never asks for it', async () => {
+    const world = fakeWorld({
+      ownershipRefs: ['group:default/other-team'],
+      readAllEnabled: true,
+      holdsListAll: true,
+    });
+    const { ctx } = contextWith(exampleInput);
+
+    const error = await failureOf(run(world.deps, ctx));
+
+    expect(error.message).toBe(
+      'the user does not own System "system:default/example-app"',
+    );
+    expect(world.permissions.authorize).not.toHaveBeenCalled();
+    expectNoAwsCall();
   });
 });

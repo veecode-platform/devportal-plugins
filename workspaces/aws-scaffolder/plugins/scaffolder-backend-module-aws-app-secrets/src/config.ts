@@ -27,7 +27,6 @@ const REQUIRED_PATH_PLACEHOLDERS = ['app', 'environment', 'name'];
 const DECLARATION_PLACEHOLDERS = ['environment'];
 export const DEFAULT_DECLARATION_FILE = 'config/{environment}.yaml';
 export const DEFAULT_CLIENT_NAME_PATTERN = '{app}.{environment}';
-export const DEFAULT_IDENTITY_PROVIDERS = ['Google'];
 const LOGIN_PROBE = {
   app: 'example-app',
   environment: 'dev',
@@ -68,7 +67,7 @@ const loginSchema = z
         providers => new Set(providers).size === providers.length,
         'lists an identity provider more than once',
       )
-      .default(DEFAULT_IDENTITY_PROVIDERS),
+      .optional(),
   })
   .strict();
 
@@ -111,6 +110,8 @@ const settingsSchema = z
       .default(DEFAULT_DECLARATION_FILE),
     reservedNames: z.array(z.string().min(1)),
     reservedPrefixes: z.array(z.string().min(1)),
+    /** Lets a holder of aws-app-secrets.list.all list any app's secrets. It has no effect unless permission.enabled is true. */
+    listAll: z.boolean().default(false),
     login: loginSchema.optional(),
   })
   .strict()
@@ -194,7 +195,8 @@ export type LoginSettings = {
   region: string;
   appUrlPattern: string;
   clientNamePattern: string;
-  identityProviders: string[];
+  /** Pools differ in the providers they have, so there is no default. */
+  identityProviders?: string[];
 };
 
 export type AppSecretsSettings = Omit<

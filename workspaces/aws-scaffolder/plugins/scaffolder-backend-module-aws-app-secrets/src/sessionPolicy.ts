@@ -32,15 +32,19 @@ interface Statement {
  * reaches the one secret this call names, whatever the role itself allows.
  */
 export function writeSessionPolicy(options: {
+  roleArn: string;
   region: string;
   path: string;
 }): string {
   return policy([
-    allow(WRITE_ACTIONS, [secretArn(options.region, options.path)]),
+    allow(WRITE_ACTIONS, [
+      secretArn(options.roleArn, options.region, options.path),
+    ]),
   ]);
 }
 
 export function loginSessionPolicy(options: {
+  roleArn: string;
   secretsRegion: string;
   secretPaths: string[];
   userPoolRegion: string;
@@ -48,11 +52,15 @@ export function loginSessionPolicy(options: {
 }): string {
   return policy([
     allow(LOGIN_CLIENT_ACTIONS, [
-      `arn:aws:cognito-idp:${options.userPoolRegion}:*:userpool/${options.userPoolId}`,
+      `arn:${partitionOf(options.roleArn)}:cognito-idp:${
+        options.userPoolRegion
+      }:*:userpool/${options.userPoolId}`,
     ]),
     allow(
       LOGIN_SECRET_ACTIONS,
-      options.secretPaths.map(path => secretArn(options.secretsRegion, path)),
+      options.secretPaths.map(path =>
+        secretArn(options.roleArn, options.secretsRegion, path),
+      ),
     ),
   ]);
 }
@@ -62,19 +70,29 @@ export function loginSessionPolicy(options: {
  * list action passes one glob per configured environment.
  */
 export function describeSessionPolicy(options: {
+  roleArn: string;
   region: string;
   globs: string[];
 }): string {
   return policy([
     allow(
       DESCRIBE_ACTIONS,
-      options.globs.map(glob => secretArn(options.region, glob)),
+      options.globs.map(glob =>
+        secretArn(options.roleArn, options.region, glob),
+      ),
     ),
   ]);
 }
 
-function secretArn(region: string, path: string): string {
-  return `arn:aws:secretsmanager:${region}:*:secret:${path}${SECRET_ARN_SUFFIX}`;
+/** The partition of the writer role, such as aws, aws-us-gov or aws-cn. */
+function partitionOf(roleArn: string): string {
+  return roleArn.split(':')[1];
+}
+
+function secretArn(roleArn: string, region: string, path: string): string {
+  return `arn:${partitionOf(
+    roleArn,
+  )}:secretsmanager:${region}:*:secret:${path}${SECRET_ARN_SUFFIX}`;
 }
 
 function allow(actions: string[], resources: string[]): Statement {

@@ -170,6 +170,10 @@ identity providers, and nothing else. The block refuses unknown keys, so a `scop
 at start. The cookie secret is 32 random bytes as URL-safe base64, the form oauth2-proxy
 documents and decodes to 32 bytes.
 
+`identityProviders` has no default, because the providers differ from pool to pool. Without it the
+login client action refuses to run and names the key, the backend logs it at start, and the other two
+actions work.
+
 **Consequences:** Changing the recipe is a code change with a test, not a setting. An existing client
 is not checked against the recipe; a client changed by hand keeps its changes.
 
@@ -191,9 +195,33 @@ message that names no secret.
 callback URL check does not tell two apps apart when the URL pattern itself gives them the same
 URL; that is a hosting conflict of its own.
 
-## PDR-012: A missing or invalid configuration turns the module off, not the portal
+## PDR-012: A basic permission lets a holder list the secret states of any app, through list-app-secrets only
 
-**Status:** Accepted. PDR-013 proposes to supersede it
+**Status:** Accepted, 2026-12-29
+
+**Context:** `list-app-secrets` returns the declared names of an app and whether each has a value, with the time it last changed.
+Platform staff who support an app sometimes need that state without owning the app. The action reads Secrets Manager metadata
+only, so the grant can be wider than a write grant without exposing a value.
+
+**Decision:** The permission `aws-app-secrets.list.all` is a basic permission, checked without an app, registered in the module's
+`init`. The grant is opt-in: the key `appSecrets.listAll` (default false) must be true, and `permission.enabled` must be true.
+Only then `requireListableSystem` asks the permission, and only for a signed-in user who is not the owner. The owner is accepted
+first, by the owner rule of `lookupOwned`. A failed check refuses the caller as a non-owner, with the same message as today. The log
+names the error and no one: neither the caller nor the app. With the key off or absent, or `permission.enabled` not true, the action
+is owner only, as before, and the permission is not asked. A key of true with `permission.enabled` not true logs one warning at
+startup that names both keys. A static token of the MCP server is a service, and the action refuses it. Only `list-app-secrets`
+calls `requireListableSystem`. `register-app-secret` and `ensure-app-login-client` keep `requireOwnedSystem` and `findOwnedSystem`,
+and their dependencies do not carry the permission service, so they cannot read it. The writer role, its session name, and the
+source identity of the user are the same as before.
+
+**Consequences:** A holder sees, for each configured environment, the declared names of any app the catalog shows, and whether each
+one has a value and when it last changed. A holder cannot write a secret or a login client for an app they do not own. Whether the
+grant should be narrowed to environments is not decided here. The policy that grants the permission lives outside this workspace,
+and the key does not replace it.
+
+## PDR-013: A missing or invalid configuration turns the module off, not the portal
+
+**Status:** Accepted. PDR-014 proposes to supersede it
 
 **Context:** The module threw from its start when `appSecrets` was missing or invalid. In a portal
 that loads plugins dynamically, a module that throws at start stops the whole backend: on the
@@ -207,13 +235,13 @@ names the setting and registers none of its three actions. The checks themselves
 actions. A template that uses an action of the module fails with "action not found" until the block
 is fixed. The `app-publication` module already behaved this way.
 
-## PDR-013: A missing or invalid configuration stops the portal again, as in 3.x
+## PDR-014: A missing or invalid configuration stops the portal again, as in 3.x
 
-**Status:** Proposed. Supersedes PDR-012
+**Status:** Proposed. Supersedes PDR-013
 
 **Context:** The review of the 4.x plan decided that a plugin without its configuration keeps the
 behavior of the 3.x line: the portal does not become ready and the log names what is missing. With
-PDR-012 the portal starts and the missing actions only show when a template fails.
+PDR-013 the portal starts and the missing actions only show when a template fails.
 
 **Decision:** The module throws from its start when `appSecrets` is missing or invalid, as version
 0.2.0 does on 3.x. The error names the setting, the required keys and the alternative: disable the
