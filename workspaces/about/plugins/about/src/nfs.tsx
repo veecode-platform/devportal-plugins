@@ -30,7 +30,7 @@ const aboutPage = PageBlueprint.make({
   },
 });
 
-/** Plugin About no front-end novo (NFS). */
+/** About plugin on the new frontend system (NFS). */
 export default createFrontendPlugin({
   pluginId: 'about',
   title: 'About',

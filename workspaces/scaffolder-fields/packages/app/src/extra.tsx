@@ -53,7 +53,7 @@ class FixtureScaffolderApi {
   }
 }
 
-// Cada módulo substitui a API do plugin dono dela, com o mesmo nome de extensão.
+// Each module replaces the API of the plugin that owns it, with the same extension name.
 export const catalogFixturesModule = createFrontendModule({
   pluginId: 'catalog',
   extensions: [

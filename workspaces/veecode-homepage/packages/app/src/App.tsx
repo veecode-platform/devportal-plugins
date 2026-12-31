@@ -7,11 +7,11 @@ import homepagePlugin, {
 import { guestSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): a homepage entra pelo default export da raiz do pacote.
+// App on the new frontend system (NFS): the home page comes from the default export of the package root.
 const app = createApp({
   features: [
     catalogPlugin,
-    // a homepage usa o SearchContext (searchApiRef); na RHDH o plugin de busca já vem no app
+    // the home page uses SearchContext (searchApiRef); in RHDH the search plugin comes with the app
     searchPlugin,
     homepagePlugin,
     veecodeHomepageTranslationsModule,

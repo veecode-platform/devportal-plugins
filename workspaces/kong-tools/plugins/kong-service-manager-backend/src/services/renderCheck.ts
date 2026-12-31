@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-shadow -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
+/* eslint-disable @typescript-eslint/no-shadow -- the package had no eslint configuration before the Backstage bump; the violation is older, and is checked only now */
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { isDeepStrictEqual } from 'util';

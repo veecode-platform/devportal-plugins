@@ -2,7 +2,7 @@ app:
   title: VeeCode Theme Harness
   baseUrl: http://localhost:3000
   extensions:
-    # Os temas de fábrica saem: os deste workspace usam os mesmos ids (light e dark).
+    # The built-in themes are off: the ones of this workspace use the same ids (light and dark).
     - theme:app/light: false
     - theme:app/dark: false
     - app/routes:

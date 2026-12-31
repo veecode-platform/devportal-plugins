@@ -12,7 +12,7 @@ backend.add(import('@backstage/plugin-auth-backend-module-guest-provider'));
 backend.add(import('@backstage/plugin-catalog-backend'));
 backend.add(import('@backstage/plugin-catalog-backend-module-logs'));
 
-// O pacote não tem saída padrão; o backend-defaults do 1.54 recusa a feature vazia
+// The package has no default export; backend-defaults of 1.54 rejects the empty feature
 // ("Invalid backend feature at features[6].$$type").
 backend.add(dynamicPluginsFeatureLoader);
 backend.add(import('devportal-marketplace-backend'));

@@ -1,4 +1,4 @@
-// src/themes/tokens.ts — fonte única de escalas do tema Vertigo. Sem import de MUI.
+// src/themes/tokens.ts — single source of the scales of the Vertigo theme. No MUI import.
 const navyRGB = '12, 21, 87'; // #0c1557
 
 export const tokens = {

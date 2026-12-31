@@ -3,7 +3,7 @@ import catalogPlugin from '@backstage/plugin-catalog/alpha';
 import ldapSignInModule from '@veecode-platform/backstage-plugin-ldap-auth';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): a página de entrada LDAP entra pelo default export da raiz do pacote.
+// App on the new frontend system (NFS): the LDAP sign-in page comes from the default export of the package root.
 const app = createApp({ features: [catalogPlugin, ldapSignInModule] });
 
 export default app.createRoot();

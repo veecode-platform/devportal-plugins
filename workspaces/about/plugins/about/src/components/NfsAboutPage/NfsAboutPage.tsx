@@ -3,7 +3,7 @@ import { configApiRef, useApi } from '@backstage/core-plugin-api';
 import { AboutTab } from '../DefaultAboutPage/AboutTab';
 import { SupportTab } from '../DefaultAboutPage/SupportTab';
 
-/** Conteúdo da página About para o front-end novo: sem o Page/Header, que o PageLayout do NFS já desenha. */
+/** Content of the About page for the new frontend system: no Page/Header, because PageLayout already draws them. */
 export const NfsAboutPage = () => {
   const supportItems = useApi(configApiRef).getOptionalConfigArray(
     'about.support.items',

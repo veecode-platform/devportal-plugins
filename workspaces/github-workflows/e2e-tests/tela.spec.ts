@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { entrar } from './entrar';
 import { entidadeSimulada } from './entidade';
 
-// Respostas simuladas do catálogo e do backend: o cartão do GitHub Workflows na visão geral da entidade.
+// Simulated answers of the catalog and the backend: the GitHub Workflows card on the entity overview.
 const shot = (n: string) => `node_modules/.cache/e2e-capturas/github-workflows-${n}.png`;
 
 test('GitHub Workflows renders an annotated catalog entity', async ({ page }) => {
@@ -71,7 +71,7 @@ test('GitHub Workflows renders an annotated catalog entity', async ({ page }) =>
   await entrar(page, '/catalog/default/component/example-website');
 
   await expect(page.getByText('Workflows', { exact: true })).toBeVisible({ timeout: 90_000 });
-  // O cartão mostra o rótulo encurtado do workflow ("CI", truncateString em WorkFlowItem.tsx), não o nome "CI Build".
+  // The card shows the short label of the workflow ("CI", truncateString in WorkFlowItem.tsx), not the name "CI Build".
   await expect(page.getByText('CI', { exact: true })).toBeVisible();
   await page.screenshot({ path: shot('cartao-visao-geral') });
   expect(erros).toEqual([]);

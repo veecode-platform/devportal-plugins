@@ -7,9 +7,9 @@ import {
     type SignInPageProps,
 } from '@backstage/plugin-app-react';
 
-// Sem nome de propósito: substitui a página de entrada do app (sign-in-page:app). Com nome próprio haveria duas, e o app
-// aceita uma só: com as duas ligadas ele não abre, e com a outra desligada o Backstage 1.54 pode abrir o portal sem pedir
-// login (ele olha só a primeira da lista, mesmo desligada).
+// No name on purpose: it replaces the sign-in page of the app (sign-in-page:app). With its own name there would be two, and the
+// app accepts only one: with both enabled it does not open, and with the other one disabled Backstage 1.54 may open the portal
+// without asking for a login (it looks only at the first of the list, even if disabled).
 const ldapSignInPage = SignInPageBlueprint.make({
     params: {
         loader: async () => {
@@ -22,8 +22,8 @@ const ldapSignInPage = SignInPageBlueprint.make({
 });
 
 /**
- * Página de entrada LDAP no front-end novo (NFS). É um módulo do plugin `app`, e não um plugin: a página de entrada do app
- * só aceita extensões dele.
+ * LDAP sign-in page on the new frontend system (NFS). It is a module of the `app` plugin, not a plugin: the sign-in page of
+ * the app accepts only its own extensions.
  */
 const ldapSignInModule: FrontendModule = createFrontendModule({
     pluginId: 'app',

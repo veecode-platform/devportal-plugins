@@ -4,8 +4,8 @@ import {
 } from '@backstage/core-plugin-api/alpha';
 
 /**
- * Textos do botão de tema. O id é próprio porque `plugin.global-header` é também o id das traduções do cabeçalho da
- * Red Hat, que não têm estes textos.
+ * Texts of the theme button. The id is separate because `plugin.global-header` is also the id of the translations of the
+ * Red Hat header, which do not have these texts.
  */
 export const toggleThemeTranslationRef = createTranslationRef({
   id: 'plugin.veecode-global-header',

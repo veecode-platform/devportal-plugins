@@ -15,16 +15,16 @@ import { CostExplorerClient } from './api';
 import { rootRouteRef } from './routes';
 import { costInsightsTranslations } from './translations';
 
-// Front-end novo (NFS). Equivalências da fiação antiga (dynamicPlugins do values):
+// New frontend system (NFS). Where each part of the old wiring went (dynamicPlugins in the values):
 //   API costInsightsApiRef                                   -> ApiBlueprint
 //   appIcons costInsightsIcon + dynamicRoutes /cost-insights CostInsightsPage
-//     + menuItem / menuItems (priority 70)                    -> PageBlueprint com title e icon (menu por descoberta;
-//                                                                a prioridade 70 não tem parâmetro: lacuna)
+//     + menuItem / menuItems (priority 70)                    -> PageBlueprint with title and icon (menu by discovery;
+//                                                                priority 70 has no parameter: gap)
 //   entityTabs /costs "AWS Cost Insights" + mountPoints entity.page.costs/cards
-//     EntityAppCostContent                                   -> EntityContentBlueprint (path costs). É a aba inteira: o custo do mês
-//                                                               da aplicação e, para quem tem a permissão de leitura de custo, os
-//                                                               cartões da AWS e do cluster
-//   traduções                                                -> TranslationBlueprint num módulo do app
+//     EntityAppCostContent                                   -> EntityContentBlueprint (path costs). The whole tab: the cost of the month
+//                                                               of the application and, for a user with the permission to read costs,
+//                                                               the AWS and cluster cards
+//   translations                                             -> TranslationBlueprint in a module of the app
 
 const costApi = ApiBlueprint.make({
   params: defineParams =>
@@ -46,8 +46,8 @@ const costPage = PageBlueprint.make({
     title: 'AWS Cost Insights',
     icon: <MonetizationOnIcon fontSize="inherit" />,
     routeRef: rootRouteRef,
-    // A página tem moldura própria (Page/Header); sem isto o NFS põe um segundo cabeçalho (backstage-api-changes,
-    // "NFS page components — no page shell"). title e icon continuam valendo para o item de menu.
+    // The page has its own frame (Page/Header). Without this, the new system adds a second header (backstage-api-changes,
+    // "NFS page components — no page shell"). title and icon still apply to the menu item.
     noHeader: true,
     loader: () =>
       import('./components/CleanCostInsightsPage').then(m => (
@@ -66,7 +66,7 @@ const costEntityContent = EntityContentBlueprint.make({
   },
 });
 
-/** AWS Cost Insights no front-end novo (NFS). */
+/** AWS Cost Insights on the new frontend system (NFS). */
 export default createFrontendPlugin({
   pluginId: 'aws-cost-insights',
   title: 'AWS Cost Insights',
@@ -75,7 +75,7 @@ export default createFrontendPlugin({
   routes: { root: rootRouteRef },
 });
 
-/** Traduções do AWS Cost Insights, registradas no app (pluginId app). */
+/** Translations of AWS Cost Insights, registered in the app (pluginId app). */
 export const costInsightsTranslationsModule = createFrontendModule({
   pluginId: 'app',
   extensions: [

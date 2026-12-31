@@ -13,15 +13,15 @@ import { kongServiceManagerApiRef, KongServiceManagerClient } from './api';
 import { configureMuiClassNames } from './muiClassNameSetup';
 import { kongServiceManagerTranslations } from './translations';
 
-// Mesmo cuidado do plugin antigo: antes de qualquer módulo do MUI ser avaliado.
+// As in the old plugin: before any MUI module is evaluated.
 configureMuiClassNames();
 
-// Front-end novo (NFS). Equivalências da fiação antiga (dynamicPlugins do values):
+// New frontend system (NFS). Where each part of the old wiring went (dynamicPlugins in the values):
 //   API kongServiceManagerApiRef                                   -> ApiBlueprint
 //   entityTabs /kong "Kong" (entity.page.kong) + mountPoint entity.page.kong/cards
 //     KongServiceManagerContent, if hasAnnotation kong-manager/service-name,
-//     layout gridColumn 1 / -1                                     -> EntityContentBlueprint (path kong, título Kong)
-//   traduções (registradas pelo app hospedeiro)                    -> TranslationBlueprint num módulo do app
+//     layout gridColumn 1 / -1                                     -> EntityContentBlueprint (path kong, title Kong)
+//   translations (registered by the host app)                      -> TranslationBlueprint in a module of the app
 
 const kongApi = ApiBlueprint.make({
   params: defineParams =>
@@ -46,8 +46,8 @@ const kongContent = EntityContentBlueprint.make({
   },
 });
 
-/** Kong Service Manager no front-end novo (NFS). */
-// Tipo explícito: o core-plugin-api traz outra cópia do frontend-plugin-api (TS2742).
+/** Kong Service Manager on the new frontend system (NFS). */
+// Explicit type: core-plugin-api brings another copy of frontend-plugin-api (TS2742).
 const kongServiceManagerPlugin: FrontendPlugin = createFrontendPlugin({
   pluginId: 'kong-service-manager',
   extensions: [kongApi, kongContent],
@@ -55,7 +55,7 @@ const kongServiceManagerPlugin: FrontendPlugin = createFrontendPlugin({
 
 export default kongServiceManagerPlugin;
 
-/** Traduções do Kong (pt-BR), registradas no app (pluginId app). */
+/** Translations of Kong (pt-BR), registered in the app (pluginId app). */
 export const kongServiceManagerTranslationsModule = createFrontendModule({
   pluginId: 'app',
   extensions: [

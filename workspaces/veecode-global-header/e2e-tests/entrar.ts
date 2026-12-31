@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test';
 
-/** Espera o backend de desenvolvimento (o webServer só espera o front-end) e entra como convidado:
- * o `auto` da SignInPage só pula a tela quando já houve sessão. */
+/** Waits for the development backend (webServer waits only for the frontend) and signs in as a guest:
+ * the `auto` of SignInPage skips the screen only after a previous session. */
 export async function entrar(page: Page, caminho: string) {
   if (!process.env.PLAYWRIGHT_URL) {
-    // Backend no ar que responde 503 por 30 s não vai ficar pronto: um plugin falhou ao iniciar. Os outros plugins respondem.
+    // A backend that is up and answers 503 for 30 s will not become ready: a plugin failed to start. The other plugins answer.
     let recusas = 0;
     for (let i = 0; i < 120 && recusas < 15; i++) {
       const status = await page.request

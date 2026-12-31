@@ -1,4 +1,4 @@
-/* eslint-disable no-console -- já falhavam neste arquivo antes do bump para o 1.54.9 */
+/* eslint-disable no-console -- already failing in this file before the bump to 1.54.9 */
 import {
   createApiFactory,
   //  createComponentExtension,

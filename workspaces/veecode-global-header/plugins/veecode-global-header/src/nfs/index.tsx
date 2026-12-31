@@ -6,7 +6,7 @@ import { TranslationBlueprint } from '@backstage/plugin-app-react';
 import { GlobalHeaderComponentBlueprint } from '@red-hat-developer-hub/backstage-plugin-global-header';
 import { toggleThemeTranslations } from './translations';
 
-// Mesmo nome do item da Red Hat: este o substitui (logo da VeeCode quando não há app.branding.fullLogo).
+// Same name as the Red Hat item, which this one replaces (VeeCode logo when app.branding.fullLogo is not set).
 const companyLogo = GlobalHeaderComponentBlueprint.make({
   name: 'company-logo',
   params: {
@@ -20,7 +20,7 @@ const companyLogo = GlobalHeaderComponentBlueprint.make({
   },
 });
 
-// Item a mais: fica entre o Self-service (90) e os favoritos (85).
+// Extra item: it sits between Self-service (90) and the favorites (85).
 const toggleTheme = GlobalHeaderComponentBlueprint.make({
   name: 'toggle-theme',
   params: {
@@ -30,8 +30,8 @@ const toggleTheme = GlobalHeaderComponentBlueprint.make({
 });
 
 /**
- * Cabeçalho da VeeCode no front-end novo (NFS): módulo do plugin `global-header` da Red Hat, que desenha o cabeçalho e os
- * outros itens (busca, Self-service, favoritos, aplicações, ajuda, notificações e perfil).
+ * VeeCode header on the new frontend system (NFS): a module of the `global-header` plugin from Red Hat, which draws the header
+ * and the other items (search, Self-service, favorites, applications, help, notifications and profile).
  */
 const veecodeGlobalHeaderModule: FrontendModule = createFrontendModule({
   pluginId: 'global-header',
@@ -40,7 +40,7 @@ const veecodeGlobalHeaderModule: FrontendModule = createFrontendModule({
 
 export default veecodeGlobalHeaderModule;
 
-/** Traduções: o app só aceita recursos de tradução vindos de um módulo do plugin `app`. */
+/** Translations: the app accepts translation resources only from a module of the `app` plugin. */
 export const veecodeGlobalHeaderTranslationsModule = createFrontendModule({
   pluginId: 'app',
   extensions: [

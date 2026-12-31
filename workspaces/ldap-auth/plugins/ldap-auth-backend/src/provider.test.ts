@@ -1,4 +1,4 @@
-/* eslint-disable jest/no-export -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
+/* eslint-disable jest/no-export -- the package had no eslint configuration before the Backstage bump; the violation is older, and is checked only now */
 import { AuthResolverContext } from '@backstage/plugin-auth-node';
 import type { AuthService } from '@backstage/backend-plugin-api';
 import { ProviderLdapAuthProvider } from './provider';

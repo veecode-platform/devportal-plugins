@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-use-before-define, consistent-return -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
+/* eslint-disable @typescript-eslint/no-use-before-define, consistent-return -- the package had no eslint configuration before the Backstage bump; the violation is older, and is checked only now */
 import { isDeepStrictEqual } from 'util';
 import { LoggerService } from '@backstage/backend-plugin-api';
 import type { AssociatedPluginsResponse } from '@veecode-platform/backstage-plugin-kong-service-manager-common';

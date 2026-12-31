@@ -8,7 +8,7 @@ import kongFieldExtensionsPlugin from '@veecode-platform/backstage-plugin-scaffo
 import { guestSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): o Kong e o campo do scaffolder entram pelo default export da raiz de cada pacote.
+// App on the new frontend system (NFS): Kong and the scaffolder field come from the default export of each package root.
 const app = createApp({
   features: [
     catalogPlugin,

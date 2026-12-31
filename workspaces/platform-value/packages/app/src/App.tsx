@@ -7,11 +7,11 @@ import platformValuePlugin, {
 import { guestSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): a página entra pelo default export da raiz do pacote, e o app-config prende a página
-// Adoption Insights da Red Hat à aba Adoption dela.
+// App on the new frontend system (NFS): the page comes from the default export of the package root, and app-config attaches
+// the Adoption Insights page from Red Hat to its Adoption tab.
 const app = createApp({
   features: [
-    catalogPlugin, // a página da Red Hat lê o catálogo
+    catalogPlugin, // the Red Hat page reads the catalog
     platformValuePlugin,
     platformValueTranslationsModule,
     adoptionInsightsPlugin,

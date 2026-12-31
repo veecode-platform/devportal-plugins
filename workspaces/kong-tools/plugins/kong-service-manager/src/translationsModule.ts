@@ -1,4 +1,4 @@
-// Segundo módulo do pacote (`./translations` no package.json). O carregador dinâmico do portal
-// (@backstage/frontend-dynamic-feature-loader) lê só o default export de cada módulo exposto, e a entrada de traduções do app
-// só aceita tradução de um módulo do plugin `app`: este módulo é o default daqui. Sem ele, o português nunca chegava ao portal.
+// Second module of the package (`./translations` in package.json). The dynamic loader of the portal
+// (@backstage/frontend-dynamic-feature-loader) reads only the default export of each exposed module, and the translations input
+// of the app accepts only a module of the `app` plugin: that module is the default here. Without it, Portuguese never reached the portal.
 export { kongServiceManagerTranslationsModule as default } from './nfs';

@@ -20,11 +20,11 @@ import { homepageTranslations } from './translations';
 
 ensureRandomUuid();
 
-// Front-end novo (NFS). Equivalências da fiação antiga (app-config.dynamic.yaml):
+// New frontend system (NFS). Where each part of the old wiring went (app-config.dynamic.yaml):
 //   dynamicRoutes "/" VeecodeHomepagePage      -> PageBlueprint (path "/")
 //   API visitsApiRef (createApiFactory)          -> ApiBlueprint
 //   mountPoint application/listener VisitListener -> AppRootElementBlueprint
-//   translationResources homepageTranslations    -> TranslationBlueprint num módulo do app
+//   translationResources homepageTranslations    -> TranslationBlueprint in a module of the app
 
 const visitsApi = ApiBlueprint.make({
   name: 'visits',
@@ -55,7 +55,7 @@ const visitListener = AppRootElementBlueprint.make({
   params: { element: <VisitListener /> },
 });
 
-/** Plugin da homepage VeeCode no front-end novo (NFS). */
+/** VeeCode home page plugin on the new frontend system (NFS). */
 const veecodeHomepageNfsPlugin = createFrontendPlugin({
   pluginId: 'veecode-homepage',
   title: 'Home',
@@ -67,9 +67,9 @@ const veecodeHomepageNfsPlugin = createFrontendPlugin({
 export default veecodeHomepageNfsPlugin;
 
 /**
- * Traduções da homepage, registradas no app (pluginId app): a entrada de traduções do app é interna e descarta
- * tradução vinda de outro plugin. O portal dinâmico só lê o default export de cada módulo exposto, então este módulo
- * chega a ele pelo segundo módulo do pacote, `./translations` (src/translationsModule.ts), que o exporta como default.
+ * Translations of the home page, registered in the app (pluginId app): the translations input of the app is internal and drops
+ * translations from any other plugin. The dynamic portal reads only the default export of each exposed module, so this module
+ * reaches it through the second module of the package, `./translations` (src/translationsModule.ts), as its default export.
  */
 export const veecodeHomepageTranslationsModule = createFrontendModule({
   pluginId: 'app',

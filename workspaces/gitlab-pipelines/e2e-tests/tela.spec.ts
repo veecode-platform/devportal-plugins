@@ -12,8 +12,8 @@ test('GitLab Pipelines: aba de CI e cartão de jobs numa entidade anotada', asyn
     'gitlab.com/project-slug': 'grupo/projeto',
     'gitlab.com/jobs': 'Deploy:deploy',
   });
-  // Sem GitLab no teste: o backend do plugin responde "Service has not started up yet" e o overlay de erro
-  // do servidor de desenvolvimento cobre a página. As chamadas do plugin recebem listas vazias.
+  // No GitLab in the test: the plugin backend answers "Service has not started up yet", and the error overlay
+  // of the development server covers the page. The calls of the plugin get empty lists.
   await page.route('**/api/gitlab-pipelines/entities/**', route =>
     route.fulfill({ contentType: 'application/json', body: '[]' }),
   );

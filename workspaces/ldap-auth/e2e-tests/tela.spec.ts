@@ -10,7 +10,7 @@ const token = `${b64({ alg: 'none' })}.${b64({
 })}.x`;
 const userEntityRef = 'user:default/jsmith';
 
-/** Backend simulado: o LDAP aceita só jsmith/senha-certa; o catálogo responde vazio e as permissões, liberadas. */
+/** Simulated backend: LDAP accepts only jsmith/senha-certa; the catalog answers empty, and every permission is granted. */
 async function simularBackend(page: Page) {
   await page.route('http://localhost:7007/**', async route => {
     const pedido = route.request();

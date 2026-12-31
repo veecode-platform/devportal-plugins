@@ -15,7 +15,7 @@ const kongInstancePickerField = FormFieldBlueprint.make({
       const { default: KongInstancePicker } = await import(
         './components/KongInstancePicker/KongInstancePicker'
       );
-      // O nome é o que os templates usam em `ui:field`; não muda.
+      // Templates use this name in `ui:field`; it does not change.
       return createFormField({
         name: 'KongInstancePicker',
         component: KongInstancePicker,
@@ -25,7 +25,7 @@ const kongInstancePickerField = FormFieldBlueprint.make({
   },
 });
 
-/** Campo KongInstancePicker do scaffolder no front-end novo (NFS). */
+/** KongInstancePicker scaffolder field on the new frontend system (NFS). */
 const kongFieldExtensionsPlugin: FrontendPlugin = createFrontendPlugin({
   pluginId: 'scaffolder-field-extensions-kong',
   extensions: [kongInstancePickerField],

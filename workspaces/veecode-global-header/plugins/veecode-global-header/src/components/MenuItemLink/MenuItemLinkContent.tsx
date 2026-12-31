@@ -1,4 +1,4 @@
-/* eslint-disable new-cap -- já falhavam neste arquivo antes do bump para o 1.54.9 */
+/* eslint-disable new-cap -- already failing in this file before the bump to 1.54.9 */
 /*
  * Copyright Red Hat, Inc.
  *

@@ -4,8 +4,8 @@ import githubWorkflowsPlugin from '@veecode-platform/backstage-plugin-github-wor
 import { guestSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): o GitHub Workflows entra pelo default export da raiz do pacote;
-// ./alpha continua exportando o mesmo plugin, para quem já o usava.
+// App on the new frontend system (NFS): GitHub Workflows comes from the default export of the package root.
+// ./alpha still exports the same plugin, for apps that already import it.
 const app = createApp({
   features: [catalogPlugin, githubWorkflowsPlugin, guestSignInModule],
 });

@@ -4,7 +4,7 @@ import gitlabPipelinesPlugin from '@veecode-platform/backstage-plugin-gitlab-pip
 import { guestSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): o GitLab Pipelines entra pelo default export da raiz do pacote.
+// App on the new frontend system (NFS): GitLab Pipelines comes from the default export of the package root.
 const app = createApp({
   features: [catalogPlugin, gitlabPipelinesPlugin, guestSignInModule],
 });

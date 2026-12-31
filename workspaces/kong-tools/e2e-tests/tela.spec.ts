@@ -11,7 +11,7 @@ test('Kong: aba Kong numa entidade anotada', async ({ page }) => {
     'kong-manager/service-name': 'servico-teste',
     'kong-manager/instance': 'default',
   }, 'example-website', 'service');
-  // Sem Kong no teste: o backend do plugin responde com dados simulados (instância, serviço, listas vazias).
+  // No Kong in the test: the plugin backend answers with simulated data (instance, service, empty lists).
   await page.route('**/api/kong-service-manager-backend/**', async route => {
     const url = new URL(route.request().url());
     const p = url.pathname.replace(/^.*\/api\/kong-service-manager-backend/, '');
@@ -41,7 +41,7 @@ test('Kong: aba Kong numa entidade anotada', async ({ page }) => {
 test('Kong: campo KongInstancePicker num template', async ({ page }) => {
   const erros: string[] = [];
   page.on('pageerror', e => erros.push(String(e)));
-  // Template de teste com o campo só; as instâncias vêm do backend do workspace (kong.instances no app-config.yaml).
+  // Test template with this field only; the instances come from the workspace backend (kong.instances in app-config.yaml).
   await page.route('**/api/scaffolder/v2/templates/**/parameter-schema', route =>
     route.fulfill({
       contentType: 'application/json',

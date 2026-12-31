@@ -16,7 +16,7 @@ export interface ToggleThemeControlProps {
   layout?: CSSProperties;
 }
 
-/** Botão de tema sem tradução própria: quem usa passa os textos. */
+/** Theme button without translations of its own: the caller passes the texts. */
 export const ToggleThemeControl = ({
   title,
   tooltipLight,

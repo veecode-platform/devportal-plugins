@@ -1,4 +1,4 @@
-/* eslint-disable no-nested-ternary, react-hooks/exhaustive-deps -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
+/* eslint-disable no-nested-ternary, react-hooks/exhaustive-deps -- the package had no eslint configuration before the Backstage bump; the violation is older, and is checked only now */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';

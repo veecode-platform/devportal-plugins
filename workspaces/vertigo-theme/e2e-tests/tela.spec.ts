@@ -25,7 +25,7 @@ test('Vertigo: tema claro aplicado', async ({ page }) => {
     .getByText('Texto no tema ativo.')
     .evaluate(e => getComputedStyle(e).fontFamily);
   expect(fonte).toContain('Geist Sans');
-  // a fonte vem no pacote do plugin: conta só se algum arquivo dela carregou
+  // the font comes in the plugin package: it counts only if one of its files loaded
   expect(
     await page.evaluate(async () => {
       await document.fonts.ready;

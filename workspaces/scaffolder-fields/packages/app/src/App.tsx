@@ -8,8 +8,8 @@ import { catalogFixturesModule, scaffolderFixturesModule } from './extra';
 import { localSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): o campo entra pelo default export da raiz do pacote. Sem backend: catálogo e scaffolder
-// respondem com os exemplos de examples/.
+// App on the new frontend system (NFS): the field comes from the default export of the package root. No backend: the catalog
+// and the scaffolder answer with the samples in examples/.
 const app = createApp({
   features: [
     catalogPlugin,

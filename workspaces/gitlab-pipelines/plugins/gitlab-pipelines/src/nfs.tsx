@@ -12,12 +12,12 @@ import {
 import { GitlabPipelinesApiClient, gitlabPipelinesApiRef } from './api';
 import { isGitlabAvailable, isGitlabJobsAvailable } from './hooks';
 
-// Front-end novo (NFS). Equivalências da fiação antiga (dynamicPlugins do values):
+// New frontend system (NFS). Where each part of the old wiring went (dynamicPlugins in the values):
 //   API gitlabPipelinesApiRef                                        -> ApiBlueprint
 //   mountPoint entity.page.ci/cards GitlabPipelineList, if isGitlabAvailable,
-//     layout gridColumn 1 / -1                                       -> EntityContentBlueprint (aba "CI", path ci)
+//     layout gridColumn 1 / -1                                       -> EntityContentBlueprint ("CI" tab, path ci)
 //   mountPoint entity.page.overview/cards GitlabJobs, if isGitlabJobsAvailable,
-//     layout gridColumnEnd lg span 4 / md span 6 / xs span 12        -> EntityCardBlueprint (sem layout: lacuna)
+//     layout gridColumnEnd lg span 4 / md span 6 / xs span 12        -> EntityCardBlueprint (no layout: gap)
 
 const gitlabPipelinesApi = ApiBlueprint.make({
   params: defineParams =>
@@ -51,7 +51,7 @@ const gitlabJobsCard = EntityCardBlueprint.make({
   },
 });
 
-/** GitLab Pipelines no front-end novo (NFS). Tipo explícito: o catalog-react traz outra cópia do frontend-plugin-api (TS2742). */
+/** GitLab Pipelines on the new frontend system (NFS). Explicit type: catalog-react brings another copy of frontend-plugin-api (TS2742). */
 const gitlabPipelinesPlugin: FrontendPlugin = createFrontendPlugin({
   pluginId: 'gitlab-pipelines',
   extensions: [gitlabPipelinesApi, gitlabPipelinesContent, gitlabJobsCard],

@@ -23,7 +23,7 @@ const LocalSignIn = ({ onSignInSuccess }: SignInPageProps) => {
   return null;
 };
 
-/** Entrada automática sem backend: o convidado padrão do Backstage pede um backend de autenticação. */
+/** Automatic sign-in without a backend: the default Backstage guest needs an authentication backend. */
 export const localSignInModule = createFrontendModule({
   pluginId: 'app',
   extensions: [

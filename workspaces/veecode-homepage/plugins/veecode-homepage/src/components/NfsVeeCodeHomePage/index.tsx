@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import { HomeGreeting } from '../homeGretting/HomeGretting';
 import { HomeContent } from '../homeContent/HomeContent';
 
-/** Homepage no front-end novo: sem o Page do antigo, que o PageLayout do NFS já desenha. */
+/** Home page on the new frontend system: without the Page of the old one, because PageLayout already draws it. */
 export const NfsVeeCodeHomePage = () => (
   <Box
     sx={{

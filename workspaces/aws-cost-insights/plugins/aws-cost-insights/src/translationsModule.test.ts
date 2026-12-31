@@ -1,8 +1,8 @@
 import root from './index';
 import translationsModule from './translationsModule';
 
-// O carregador dinâmico do portal só lê o default export de cada módulo exposto, e a entrada de traduções do app só
-// aceita tradução de um módulo do plugin `app`: o default de "./translations" tem de ser esse módulo.
+// The dynamic loader of the portal reads only the default export of each exposed module, and the translations input of the app
+// accepts only a module of the `app` plugin: the default of "./translations" has to be that module.
 describe('aws-cost-insights (NFS)', () => {
   it('mantém o default de "."', () => {
     expect((root as unknown as { $$type: string }).$$type).toBe('@backstage/FrontendPlugin');

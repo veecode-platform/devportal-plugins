@@ -15,8 +15,8 @@ import veecodeGlobalHeaderModule, {
 import { guestSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): o cabeçalho é o da Red Hat, e os itens da VeeCode entram nele pelo default export da raiz do
-// pacote.
+// App on the new frontend system (NFS): the header is the one from Red Hat, and the VeeCode items join it through the default
+// export of the package root.
 const app = createApp({
   features: [
     catalogPlugin,

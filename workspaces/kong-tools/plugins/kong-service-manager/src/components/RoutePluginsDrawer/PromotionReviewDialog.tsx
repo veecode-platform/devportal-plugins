@@ -1,4 +1,4 @@
-/* eslint-disable consistent-return -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
+/* eslint-disable consistent-return -- the package had no eslint configuration before the Backstage bump; the violation is older, and is checked only now */
 import { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';

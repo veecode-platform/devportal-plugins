@@ -22,7 +22,7 @@ test('platform-value: aba Value com os quatro pilares', async ({ page }) => {
 test('platform-value: aba Adoption com a página da Red Hat', async ({
   page,
 }) => {
-  // Sem o backend do Adoption Insights no teste: as consultas dele respondem vazio.
+  // No Adoption Insights backend in the test: its queries get empty answers.
   await page.route('**/api/adoption-insights/**', route =>
     route.fulfill({ contentType: 'application/json', body: '{"data":[]}' }),
   );

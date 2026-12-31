@@ -7,7 +7,7 @@ import veecodeTheme from 'veecode-platform-plugin-veecode-theme';
 import { localSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// Página de demonstração: componentes que leem o tema (cabeçalho e link do Backstage, botões do MUI 5 e da @backstage/ui).
+// Demo page: components that read the theme (Backstage header and link, buttons of MUI 5 and @backstage/ui).
 const demoPlugin = createFrontendPlugin({
   pluginId: 'theme-demo',
   extensions: [
@@ -22,7 +22,7 @@ const demoPlugin = createFrontendPlugin({
   ],
 });
 
-// App do front-end novo (NFS): o tema entra pelo default export da raiz do pacote.
+// App on the new frontend system (NFS): the theme comes from the default export of the package root.
 const app = createApp({
   features: [veecodeTheme, demoPlugin, localSignInModule],
 });

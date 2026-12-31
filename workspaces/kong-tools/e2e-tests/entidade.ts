@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
-/** Entidade de teste simulada (sem serviço externo): o catálogo devolve esta entidade.
- * A página da entidade no NFS também pede `/ancestry`; sem resposta no formato certo ela cai com
+/** Simulated test entity, with no external service: the catalog returns this entity.
+ * The entity page of the new frontend system also requests `/ancestry`. Without a reply in the right format it fails with
  * "Cannot read properties of undefined (reading 'map')" (EntityProcessingErrorsPanel). */
 export function entidade(annotations: Record<string, string>, name = 'example-website', tipo = 'website') {
   return {
@@ -28,7 +28,7 @@ export async function entidadeSimulada(
   });
 }
 
-/** Aba da página da entidade: no front-end novo é um link. */
+/** Tab of the entity page: in the new frontend system it is a link. */
 export function aba(page: Page, nome: string) {
   return page.getByRole('link', { name: nome, exact: true });
 }

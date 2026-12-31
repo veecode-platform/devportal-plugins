@@ -3,8 +3,8 @@ import { entrar } from './entrar';
 
 const shot = (n: string) => `node_modules/.cache/e2e-capturas/marketplace-pending-${n}.png`;
 
-// O botão só aparece com mudança pendente no backend do Marketplace; sem instalação feita, a prova é
-// o componente montado consultar /api/extensions/pending-changes e a página seguir sem erro.
+// The button appears only with a pending change in the Marketplace backend. With nothing installed, the proof is that
+// the mounted component requests /api/extensions/pending-changes and the page stays free of errors.
 test('pending-changes: componente montado consulta o backend', async ({ page }) => {
   const erros: string[] = [];
   page.on('pageerror', e => erros.push(String(e)));

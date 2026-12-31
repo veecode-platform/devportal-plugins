@@ -10,12 +10,12 @@ import { TranslationBlueprint } from '@backstage/plugin-app-react';
 import { pendingChangesApiRef, PendingChangesClient } from './api';
 import { pendingChangesTranslations } from './translations';
 
-// Front-end novo (NFS). Equivalências da fiação antiga (índice de 21/10):
+// New frontend system (NFS). Where each part of the old wiring went:
 //   API pendingChangesApiRef (createApiFactory)                  -> ApiBlueprint
 //   mountPoint global.header/component PendingChangesButton,
 //   priority 55, props.pollingIntervalMs 30000                     -> GlobalHeaderComponentBlueprint (priority 55)
-// A skill rhdh-plugin-nfs-migration manda usar GlobalHeaderMenuItemBlueprint de ./alpha; esse é o de item
-// de menu suspenso. Item da barra do cabeçalho é o GlobalHeaderComponentBlueprint da raiz do pacote 3.2.1.
+// The rhdh-plugin-nfs-migration skill says to use GlobalHeaderMenuItemBlueprint from ./alpha; that one is for items of a
+// dropdown menu. An item of the header bar uses GlobalHeaderComponentBlueprint, from the root of package 3.2.1.
 
 const pendingChangesApi = ApiBlueprint.make({
   params: defineParams =>
@@ -53,7 +53,7 @@ export const pendingChangesTranslationsModule = createFrontendModule({
   ],
 });
 
-/** Botão de mudanças pendentes do Marketplace no front-end novo (NFS). */
+/** Pending-changes button of the Marketplace on the new frontend system (NFS). */
 export default createFrontendPlugin({
   pluginId: 'pending-changes',
   extensions: [pendingChangesApi, pendingChangesHeaderButton],

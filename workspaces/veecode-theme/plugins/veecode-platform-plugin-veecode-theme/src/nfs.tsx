@@ -5,10 +5,10 @@ import {
 import { ThemeBlueprint } from '@backstage/plugin-app-react';
 import { VeecodeDarkThemeProvider, VeecodeLightThemeProvider } from './providers';
 
-// O nome da extensão é próprio (theme:app/veecode-light), e não `light`: o portal carrega o módulo de temas da Red Hat
-// depois dos plugins dinâmicos, e um módulo posterior com o mesmo nome substituiria este sem aviso.
-// O id do tema continua `light`/`dark`, o mesmo da configuração antiga: a escolha já gravada no navegador e o botão de
-// trocar de tema seguem valendo. Para este tema valer, o app-config desliga os de fábrica (ver o README).
+// The extension has its own name (theme:app/veecode-light) instead of `light`: the portal loads the Red Hat
+// theme module after the dynamic plugins, and a later module with the same name would replace this one without warning.
+// The theme id is still `light`/`dark`, as in the old configuration: the choice saved in the browser and the theme button
+// keep working. For this theme to apply, app-config turns off the built-in ones (see the README).
 const lightTheme = ThemeBlueprint.make({
   name: 'veecode-light',
   params: {
@@ -34,8 +34,8 @@ const darkTheme = ThemeBlueprint.make({
 });
 
 /**
- * Temas VeeCode no front-end novo (NFS). É um módulo do plugin `app`, e não um plugin: a entrada de temas do app só aceita
- * extensões dele.
+ * VeeCode themes on the new frontend system (NFS). It is a module of the `app` plugin, not a plugin: the themes input of the
+ * app accepts only its own extensions.
  */
 const veecodeThemeModule: FrontendModule = createFrontendModule({
   pluginId: 'app',

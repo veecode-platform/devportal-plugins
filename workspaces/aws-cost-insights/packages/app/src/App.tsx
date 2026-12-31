@@ -6,7 +6,7 @@ import costInsightsPlugin, {
 import { guestSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): o AWS Cost Insights entra pelo default export da raiz do pacote.
+// App on the new frontend system (NFS): AWS Cost Insights comes from the default export of the package root.
 const app = createApp({
   features: [
     catalogPlugin,

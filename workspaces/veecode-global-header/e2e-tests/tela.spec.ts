@@ -14,7 +14,7 @@ test('global-header: cabeçalho com os itens, logo da VeeCode no lugar do da Red
   await entrar(page, '/catalog');
   const cabecalho = page.locator('#global-header');
   await expect(cabecalho).toBeVisible({ timeout: 60_000 });
-  // Um logo só, e é o nosso.
+  // Only one logo, and it is ours.
   await expect(
     cabecalho.getByTestId('global-header-company-logo'),
   ).toHaveCount(1);

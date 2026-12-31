@@ -13,12 +13,12 @@ import pendingChangesPlugin, {
 import { guestSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): o Marketplace entra pela entrada ./alpha e o pending-changes pelo default export da raiz do
-// pacote, pendurado no cabeçalho global da Red Hat (3.2.1, a versão da linha 2.1).
+// App on the new frontend system (NFS): the Marketplace comes from the ./alpha entry, and pending-changes from the default
+// export of the package root, attached to the Red Hat global header (3.2.1, the version of the 2.1 line).
 const app = createApp({
   features: [
     catalogPlugin,
-    // a busca do cabeçalho global usa o searchApiRef; na RHDH o plugin de busca já vem no app
+    // the search of the global header uses searchApiRef; in RHDH the search plugin comes with the app
     searchPlugin,
     globalHeaderPlugin,
     globalHeaderModule,

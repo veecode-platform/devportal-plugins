@@ -4,7 +4,7 @@ import aboutPlugin from '@veecode-platform/backstage-plugin-about';
 import { guestSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
-// App do front-end novo (NFS): o About entra pelo default export da raiz do pacote.
+// App on the new frontend system (NFS): About comes from the default export of the package root.
 const app = createApp({
   features: [catalogPlugin, aboutPlugin, guestSignInModule],
 });

@@ -27,8 +27,8 @@ const platformValueApi = ApiBlueprint.make({
 
 const platformValuePage = PageBlueprint.makeWithOverrides({
   inputs: {
-    // A aba Adoption mostra a página Adoption Insights da Red Hat. No front-end novo não há Scalprum para buscá-la pelo
-    // nome do módulo: é a configuração que a prende aqui (attachTo em page:adoption-insights, ver o README).
+    // The Adoption tab shows the Adoption Insights page from Red Hat. The new frontend system has no Scalprum to find it by
+    // module name: the configuration attaches it here (attachTo in page:adoption-insights, see the README).
     adoption: createExtensionInput([coreExtensionData.reactElement], {
       singleton: true,
       optional: true,
@@ -41,7 +41,7 @@ const platformValuePage = PageBlueprint.makeWithOverrides({
       title: 'Adoption Insights',
       icon: <AssessmentIcon fontSize="inherit" />,
       routeRef: rootRouteRef,
-      noHeader: true, // as abas e cada aba trazem o próprio cabeçalho
+      noHeader: true, // the tabs, and each tab, bring their own header
       loader: async () => {
         const [{ PlatformValuePage }, { AdoptionNotAvailable }] =
           await Promise.all([
@@ -51,7 +51,7 @@ const platformValuePage = PageBlueprint.makeWithOverrides({
         if (!adoption) {
           return <PlatformValuePage adoption={<AdoptionNotAvailable />} />;
         }
-        // A página presa traz o cabeçalho do front-end novo e o conteúdo, lado a lado; a aba dá a altura a um filho só.
+        // The attached page brings the header of the new frontend system and the content, side by side; the tab gives its height to one child only.
         return (
           <PlatformValuePage
             adoption={
@@ -66,7 +66,7 @@ const platformValuePage = PageBlueprint.makeWithOverrides({
   },
 });
 
-/** Plugin platform-value no front-end novo (NFS). */
+/** platform-value plugin on the new frontend system (NFS). */
 const platformValueNfsPlugin: FrontendPlugin = createFrontendPlugin({
   pluginId: 'platform-value',
   title: 'Adoption Insights',
@@ -77,7 +77,7 @@ const platformValueNfsPlugin: FrontendPlugin = createFrontendPlugin({
 
 export default platformValueNfsPlugin;
 
-/** Traduções: o app só aceita recursos de tradução vindos de um módulo do plugin `app`. */
+/** Translations: the app accepts translation resources only from a module of the `app` plugin. */
 export const platformValueTranslationsModule = createFrontendModule({
   pluginId: 'app',
   extensions: [

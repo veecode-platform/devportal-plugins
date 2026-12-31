@@ -17,7 +17,7 @@ const catalogEntityPrefillField = FormFieldBlueprint.make({
       const { CatalogEntityPrefill } = await import(
         './components/CatalogEntityPrefill'
       );
-      // O nome é o que os templates usam em `ui:field`; não muda.
+      // Templates use this name in `ui:field`; it does not change.
       return createFormField({
         name: 'CatalogEntityPrefill',
         component: CatalogEntityPrefill,
@@ -26,7 +26,7 @@ const catalogEntityPrefillField = FormFieldBlueprint.make({
   },
 });
 
-/** Campo CatalogEntityPrefill do scaffolder no front-end novo (NFS). */
+/** CatalogEntityPrefill scaffolder field on the new frontend system (NFS). */
 const catalogEntityPrefillPlugin: FrontendPlugin = createFrontendPlugin({
   pluginId: 'scaffolder-field-catalog-prefill',
   extensions: [catalogEntityPrefillField],
@@ -34,7 +34,7 @@ const catalogEntityPrefillPlugin: FrontendPlugin = createFrontendPlugin({
 
 export default catalogEntityPrefillPlugin;
 
-/** Traduções: o app só aceita recursos de tradução vindos de um módulo do plugin `app`. */
+/** Translations: the app accepts translation resources only from a module of the `app` plugin. */
 export const catalogEntityPrefillTranslationsModule = createFrontendModule({
   pluginId: 'app',
   extensions: [

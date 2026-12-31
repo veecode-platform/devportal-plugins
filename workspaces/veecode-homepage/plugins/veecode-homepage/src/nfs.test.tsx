@@ -1,8 +1,8 @@
 import plugin from './index';
 import translationsModule from './translationsModule';
 
-// O carregador dinâmico do portal só lê o default export de cada módulo exposto, e a entrada de traduções do app só
-// aceita tradução de um módulo do plugin `app`: o segundo módulo (./translations) tem de ser esse módulo, como default.
+// The dynamic loader of the portal reads only the default export of each exposed module, and the translations input of the app
+// accepts only a module of the `app` plugin: the second module (./translations) has to be that module, as its default.
 describe('veecode-homepage (NFS)', () => {
   it('expõe o plugin como default de "."', () => {
     expect((plugin as unknown as { $$type: string }).$$type).toBe(

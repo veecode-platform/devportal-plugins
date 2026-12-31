@@ -3,14 +3,14 @@ import { defineConfig } from '@playwright/test';
 const baseConfig = `${__dirname}/app-config.yaml`;
 
 export default defineConfig({
-  timeout: 5 * 60 * 1000, // a primeira página espera a compilação do servidor de desenvolvimento
+  timeout: 5 * 60 * 1000, // the first page waits for the development server to compile
   expect: { timeout: 15_000 },
   webServer: process.env.PLAYWRIGHT_URL
     ? []
     : {
-        // só o app: o backend precisa de um servidor LDAP, e o teste simula as respostas dele
+        // app only: the backend needs an LDAP server, and the test simulates its answers
         command: `yarn backstage-cli repo start packages/app --config ${baseConfig}`,
-        // o front-end de desenvolvimento é o último a ficar pronto; o teste espera o backend pela própria tela
+        // the development frontend is the last one to be ready; the test waits for the backend on the screen itself
         url: 'http://localhost:3000',
         timeout: 300_000,
         reuseExistingServer: false,

@@ -1,4 +1,4 @@
-/* eslint-disable no-console -- o pacote não tinha configuração de eslint antes do bump; violação anterior ao bump, só agora verificada */
+/* eslint-disable no-console -- the package had no eslint configuration before the Backstage bump; the violation is older, and is checked only now */
 import { createDevApp } from '@backstage/dev-utils';
 import { LdapAuthFrontendPage, ldapAuthFrontendPlugin } from '../src/legacy';
 import { IdentityApi } from '@backstage/core-plugin-api';

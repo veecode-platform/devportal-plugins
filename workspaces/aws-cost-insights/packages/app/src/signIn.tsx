@@ -2,7 +2,7 @@ import { SignInPage } from '@backstage/core-components';
 import { createFrontendModule } from '@backstage/frontend-plugin-api';
 import { SignInPageBlueprint } from '@backstage/plugin-app-react';
 
-/** Entrada automática como convidado. */
+/** Automatic sign-in as a guest. */
 export const guestSignInModule = createFrontendModule({
   pluginId: 'app',
   extensions: [
