@@ -18,6 +18,7 @@ import {
   coreServices,
   createBackendPlugin,
 } from '@backstage/backend-plugin-api';
+import { aboutPermissions } from './permissions';
 import { createRouter } from './service/router';
 
 /**
@@ -30,12 +31,22 @@ export const aboutPlugin = createBackendPlugin({
   register(env) {
     env.registerInit({
       deps: {
+        logger: coreServices.logger,
         httpRouter: coreServices.httpRouter,
+        httpAuth: coreServices.httpAuth,
+        permissions: coreServices.permissions,
+        permissionsRegistry: coreServices.permissionsRegistry,
       },
-      async init({ httpRouter }) {
-        httpRouter.use(
-          await createRouter(),
-        );
+      async init({
+        logger,
+        httpRouter,
+        httpAuth,
+        permissions,
+        permissionsRegistry,
+      }) {
+        permissionsRegistry.addPermissions(aboutPermissions);
+
+        httpRouter.use(await createRouter({ logger, permissions, httpAuth }));
       },
     });
   },

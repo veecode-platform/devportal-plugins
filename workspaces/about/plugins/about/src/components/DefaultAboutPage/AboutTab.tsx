@@ -27,20 +27,22 @@ export const AboutTab = () => {
     <Grid container direction="row" spacing={3}>
       <Grid item xs={12} md={12}>
         <InfoCard title="Details">
-          <List sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            padding: 0,
-            '& > :nth-of-type(odd)': {
-              backgroundColor: 'background.default',
-              borderRadius: '4px',
-            },
-          }}>
+          <List
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              padding: 0,
+              '& > :nth-of-type(odd)': {
+                backgroundColor: 'background.default',
+                borderRadius: '4px',
+              },
+            }}
+          >
             {/** Devportal Version */}
             <ListItem sx={{ padding: '1rem .5rem' }}>
               <ListItemAvatar>
                 <Avatar>
-                  <VeecodeLogoIcon/>
+                  <VeecodeLogoIcon />
                 </Avatar>
               </ListItemAvatar>
               <ListItemText
@@ -105,4 +107,4 @@ export const AboutTab = () => {
       </Grid>
     </Grid>
   );
-}
+};
