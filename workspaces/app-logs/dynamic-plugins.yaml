@@ -1,0 +1,12 @@
+plugins:
+  - package: ./dynamic-plugins-src/veecode-platform-backstage-plugin-app-logs-backend-dynamic
+    disabled: false
+    pluginConfig:
+      appLogs:
+        loki:
+          baseUrl: http://loki.example.internal:3100
+        app:
+          location: https://gitlab.example.com/example-org/apps/{app}/-/blob/main/
+          labels:
+            namespace: '{app}'
+          kubernetesNamespace: '{app}'

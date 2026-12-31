@@ -1,0 +1,24 @@
+app:
+  title: AppLogs backend development
+  baseUrl: http://localhost:3000
+
+backend:
+  baseUrl: http://localhost:7007
+  listen:
+    port: 7007
+  database:
+    client: better-sqlite3
+    connection: ':memory:'
+
+auth:
+  providers:
+    guest: {}
+
+appLogs:
+  loki:
+    baseUrl: http://localhost:3100
+  app:
+    location: https://gitlab.example.com/example-org/apps/{app}/-/blob/main/
+    labels:
+      namespace: '{app}'
+    kubernetesNamespace: '{app}'

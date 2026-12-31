@@ -1,0 +1,62 @@
+{
+  "name": "@veecode-platform/backstage-plugin-app-logs-backend",
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "Reads the logs of a published app, and whether it runs, for the app's owner: one action of the actions registry, for the portal's MCP tools.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "publishConfig": {
+    "access": "public",
+    "main": "dist/index.cjs.js",
+    "types": "dist/index.d.ts"
+  },
+  "backstage": {
+    "role": "backend-plugin",
+    "pluginId": "app-logs",
+    "pluginPackages": [
+      "@veecode-platform/backstage-plugin-app-logs-backend"
+    ]
+  },
+  "configSchema": "config.d.ts",
+  "scripts": {
+    "start": "backstage-cli package start",
+    "build": "backstage-cli package build",
+    "lint": "backstage-cli package lint",
+    "test": "backstage-cli package test",
+    "clean": "backstage-cli package clean",
+    "prepack": "backstage-cli package prepack",
+    "postpack": "backstage-cli package postpack",
+    "export-dynamic": "npx @red-hat-developer-hub/cli@2.1.3 plugin export"
+  },
+  "dependencies": {
+    "@backstage/errors": "^1.3.1",
+    "express": "^4.22.0",
+    "luxon": "^3.7.0",
+    "zod": "^3.25.76 || ^4.0.0"
+  },
+  "peerDependencies": {
+    "@backstage/backend-plugin-api": "^1.10.0",
+    "@backstage/catalog-model": "^1.10.0",
+    "@backstage/config": "^1.3.8",
+    "@backstage/plugin-catalog-node": "^2.2.4",
+    "@backstage/plugin-permission-common": "^0.9.10"
+  },
+  "devDependencies": {
+    "@backstage/backend-plugin-api": "^1.10.0",
+    "@backstage/backend-test-utils": "^1.11.6",
+    "@backstage/catalog-model": "^1.10.0",
+    "@backstage/cli": "^0.36.5",
+    "@backstage/config": "^1.3.8",
+    "@backstage/plugin-catalog-node": "^2.2.4",
+    "@backstage/plugin-permission-common": "^0.9.10",
+    "@types/express": "^4.17.6",
+    "@types/luxon": "^3.7.0",
+    "@types/supertest": "^2.0.12",
+    "supertest": "^6.2.4"
+  },
+  "files": [
+    "dist",
+    "config.d.ts"
+  ]
+}
