@@ -10,12 +10,15 @@ plugins:
                 title: Vertigo Light
                 variant: light
                 importName: VertigoLightThemeProvider
+                module: Legacy
               - id: dark
                 title: Vertigo Dark
                 variant: dark
                 importName: VertigoDarkThemeProvider
+                module: Legacy
             mountPoints:
               - mountPoint: global.header/component
                 importName: VertigoHeaderBadge
+                module: Legacy
                 config:
                   priority: 98
