@@ -1,16 +1,3 @@
-// Formato raiz: o plugin do front-end novo é o default export de "." (o mesmo de ./alpha, mantido);
-// as exportações antigas seguem com os mesmos nomes.
+// The plugin of the new frontend system is the default export, the same as in ./alpha. The old one is in ./legacy.
 export { default } from './alpha';
-export {
-  githubWorkflowsPlugin,
-  githubWorkflowsPlugin as plugin,
-  // New recommended exports
-  EntityGithubWorkflowsContent,
-  EntityGithubWorkflowsCard,
-  // Legacy exports (deprecated)
-  GithubWorkflowsContent,
-  GithubWorkflowsOverviewContent,
-  GithubWorkflowsTabContent,
-} from './plugin';
 export * from './hooks';
-export * from './components/GitubWorkflowsContent/GithubWorkflowsContent';

@@ -18,6 +18,7 @@ plugins:
             mountPoints:
               - mountPoint: entity.page.overview/cards
                 importName: EntityGithubWorkflowsCard
+                module: Legacy
                 config:
                   layout:
                     gridRowStart:

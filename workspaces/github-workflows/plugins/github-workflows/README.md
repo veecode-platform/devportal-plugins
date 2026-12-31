@@ -164,6 +164,7 @@ plugins:
             mountPoints:
               - mountPoint: entity.page.ci/cards
                 importName: EntityGithubWorkflowsCard
+                module: Legacy
                 config:
                   layout:
                     gridColumnEnd:
@@ -172,6 +173,7 @@ plugins:
                       xs: 'span 12'
               - mountPoint: entity.page.ci/cards
                 importName: EntityGithubWorkflowsContent
+                module: Legacy
                 config:
                   layout:
                     gridColumn: '1 / -1'

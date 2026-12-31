@@ -27,7 +27,7 @@ The GitHub Workflows plugin has been refactored to improve code clarity, follow 
 
 **Before:**
 ```tsx
-import { GithubWorkflowsOverviewContent } from '@veecode-platform/plugin-github-workflows';
+import { GithubWorkflowsOverviewContent } from '@veecode-platform/backstage-plugin-github-workflows/legacy';
 
 const overviewContent = (
   <Grid item md={6}>
@@ -38,7 +38,7 @@ const overviewContent = (
 
 **After:**
 ```tsx
-import { EntityGithubWorkflowsCard } from '@veecode-platform/plugin-github-workflows';
+import { EntityGithubWorkflowsCard } from '@veecode-platform/backstage-plugin-github-workflows/legacy';
 
 const overviewContent = (
   <Grid item md={6}>
@@ -51,7 +51,7 @@ const overviewContent = (
 
 **Before:**
 ```tsx
-import { GithubWorkflowsContent } from '@veecode-platform/plugin-github-workflows';
+import { GithubWorkflowsContent } from '@veecode-platform/backstage-plugin-github-workflows/legacy';
 
 const serviceEntityPage = (
   <EntityLayout.Route path="/github-workflows" title="Workflows">
@@ -62,7 +62,7 @@ const serviceEntityPage = (
 
 **After:**
 ```tsx
-import { EntityGithubWorkflowsContent } from '@veecode-platform/plugin-github-workflows';
+import { EntityGithubWorkflowsContent } from '@veecode-platform/backstage-plugin-github-workflows/legacy';
 
 const serviceEntityPage = (
   <EntityLayout.Route path="/github-workflows" title="Workflows">

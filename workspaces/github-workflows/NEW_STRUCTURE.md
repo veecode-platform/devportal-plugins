@@ -132,7 +132,7 @@ src/components/
 ### Card Widget (Overview Page)
 
 ```tsx
-import { EntityGithubWorkflowsCard } from '@veecode-platform/plugin-github-workflows';
+import { EntityGithubWorkflowsCard } from '@veecode-platform/backstage-plugin-github-workflows/legacy';
 
 <EntityLayout>
   <EntityLayout.Route path="/" title="Overview">
@@ -148,7 +148,7 @@ import { EntityGithubWorkflowsCard } from '@veecode-platform/plugin-github-workf
 ### Full Tab (Entity Page)
 
 ```tsx
-import { EntityGithubWorkflowsContent } from '@veecode-platform/plugin-github-workflows';
+import { EntityGithubWorkflowsContent } from '@veecode-platform/backstage-plugin-github-workflows/legacy';
 
 <EntityLayout>
   <EntityLayout.Route path="/workflows" title="Workflows">
