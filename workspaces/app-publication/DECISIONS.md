@@ -13,6 +13,8 @@ the owner gets no GitLab data at all.
 
 **Consequences:** Platform staff who want an app's status read the pipeline in GitLab instead of calling the tools.
 
+**Amended by PDR-019 (2026-12-29):** a holder of `app-publication.read.all` who is not the owner may also call both tools, when `appPublication.readAll` and `permission.enabled` are both true. The rest of this decision stands.
+
 ## PDR-002: A failed job with no fixed explanation returns the end of its log
 
 **Status:** Accepted
@@ -44,6 +46,11 @@ Schema 1 is not mapped.
 
 **Consequences:** An app created before schema 2 shows "no detail" after a failed deploy until its pipeline writes
 schema 2.
+
+**Amended 2026-12-29:** a pipeline may write no result file at all. With `appPublication.acceptDeployWithoutResult`, which
+is off by default, a deploy job that succeeded and left no file counts as published, with the code `no_detail`. The next
+step says that the smoke check was not verified, because nothing read says that the app answers. A file that is there and
+is not valid is still "no detail" and not published.
 
 ## PDR-004: A failed install keeps its release; there is no Helm rollback
 
@@ -137,6 +144,10 @@ the System are left out, with no note in the sheet.
 
 **Consequences:** A misnamed Component is invisible to this tool. The platform team finds it in the catalog.
 
+**Amended 2026-12-29:** the backend log names each Component left out, with the form a name must fit. When none of the
+app's Component names fits, the next step says so instead of saying that the app has no piece. The names stay out of
+the answer.
+
 ## PDR-010: A deploy that did not run, and a deploy history window
 
 **Status:** Accepted
@@ -219,8 +230,8 @@ could fail a whole answer, and that a name's shape cannot be trusted.
   A version pin made of digits (`lodash@4.17.21`) is not replaced.
 - The scan sentence on a merge request adds, in fixed text: a real secret already reached GitLab with the push, so
   Claude tells the user it is exposed and must be changed where it was issued, without repeating it, and redoes the
-  change as the app's root `CLAUDE.md` describes (a new branch from the default branch, one commit that never held the
-  value). The rest of the sentence stays.
+  change as the app's root `CLAUDE.md` describes, if the app has one (a new branch from the default branch, one commit
+  that never held the value). The rest of the sentence stays.
 - The scan sentence on the default branch is another sentence: the value is already on the default branch, so there is
   no change to redo on a new branch. Claude tells the user it is exposed and must be changed where it was issued,
   without repeating it, and gives the platform team the job's link, because removing it from the history is the
@@ -267,7 +278,7 @@ branch. For that commit the tool kept answering `waiting_for_push`, while `get-a
 
 - A published answer carries `addresses`: the System's links of the configured type whose address is http or https, with
   the catalog title. The fixed sentence says to give each address to the person, with its title as a label, and that an
-  empty or missing list means the app has no address of its own. No address is written into the sentence.
+  empty or missing list means the catalog entry lists no address for the app. No address is written into the sentence.
 - A failed deploy with a recognized result file returns the cleaned end of its log, with the cleaning and the
   `failedJobLogLines` limit of every other failed job. Its sentence and its unreadable-log clause are the generic ones.
 - When no merge request holds the commit, the wait tool looks for a pipeline of that commit on the default branch. If one
@@ -390,3 +401,28 @@ so the `merged` sentence says only that the change went in.
 the tool, which GitLab already shows that person. The log lines are data from the job, returned as `untrustedJobOutput`.
 
 **Residual risks:** The tool trusts the User entity's GitLab id as the GitLab org provider wrote it.
+
+## PDR-019: A basic permission lets a holder read any app's publication, through the two status tools only
+
+**Status:** Accepted, 2026-12-29
+
+**Context:** PDR-001 lets only the owner of the System call `get-app-status` and `wait-for-app-publication`. Platform staff who
+support a business app sometimes need its publication without owning it. Both tools read the app's GitLab project with the
+portal's token, as PDR-001 describes, so the grant must not depend on the catalog relation of the caller.
+
+**Decision:** The permission `app-publication.read.all` is a basic permission, checked without an app, as the GitLab pipelines
+module checks its read-all grant. The grant is opt-in: the key `appPublication.readAll` (default false) must be true, and
+`permission.enabled` must be true. Only then the permission is asked, and only for a caller who is not the owner. The owner is
+accepted by the rule of PDR-001 before the permission is asked, so the owner does not depend on the permission service. A failed
+check refuses the caller as a non-owner, with the same message as today. The log names the error and no one: neither the caller
+nor the app. With the key off or absent, or `permission.enabled` not true, the permission is not asked. A key of true with
+`permission.enabled` not true logs one warning at startup that names both keys. The caller must be a user: a static token of the
+MCP server is a service, and the tools refuse it. The permission amends PDR-001 as follows: a holder who is not the owner passes
+the owner check. Everything else stays. The System is read with the caller's credentials and must exist, and the refusal happens
+before any GitLab request. Wherever another decision says "the owner check", a holder who is not the owner passes it too (PDR-002,
+PDR-008, PDR-012, PDR-013). The permission opens no write: the template actions and `get-commit-checks` keep their own rules.
+
+**Consequences:** A holder reads the pipeline, the addresses, and the end of the output of a failed job (PDR-002), for any app that
+the portal's token reaches. That output can show what the job printed, so the permission goes to people who could read that job's
+log in GitLab, and to people who support apps. Whether the grant should be narrowed to groups or to environments is not decided
+here. The policy that grants the permission lives outside this workspace, and the key does not replace it.

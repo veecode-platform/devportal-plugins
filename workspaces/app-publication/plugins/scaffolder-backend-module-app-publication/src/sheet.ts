@@ -136,9 +136,14 @@ export async function readSheet(
 
   let state: StatusOutput['state'];
   let nextStep: string;
-  if (ctx.pieces.size === 0) {
+  // With acceptDeployWithoutResult a deploy counts without a piece, so the last
+  // deploy, when there is one, says more than the missing piece.
+  if (
+    ctx.pieces.size === 0 &&
+    (last === undefined || !ctx.settings.acceptDeployWithoutResult)
+  ) {
     state = 'no_pieces';
-    nextStep = S.SENTENCE.noPieces;
+    nextStep = ctx.noPieceName ? S.SENTENCE.noPieceName : S.SENTENCE.noPieces;
   } else if (latest !== undefined && RUNNING_STATES.includes(latest.status)) {
     state = 'publishing';
     nextStep = S.PUBLICATION_RUNNING(latest.sha);
@@ -150,12 +155,15 @@ export async function readSheet(
     nextStep = last.step.sentence + liveSentence;
   } else if (last?.step.kind === 'published') {
     state = 'published';
-    nextStep = S.PUBLISHED_AT(last.step.commit);
+    nextStep =
+      last.step.deploy.code === 'ok'
+        ? S.PUBLISHED_AT(last.step.commit)
+        : S.PUBLISHED_AT_NOT_VERIFIED(last.step.commit);
   } else {
     state = 'not_published';
     nextStep = olderThanWindow
       ? S.SENTENCE.olderDeploy
-      : S.SENTENCE.notPublished;
+      : S.NOT_PUBLISHED(ctx.settings.deployJobName);
   }
   if (olderThanWindow && state !== 'not_published') {
     nextStep = `${S.SENTENCE.olderDeploy} ${nextStep}`;

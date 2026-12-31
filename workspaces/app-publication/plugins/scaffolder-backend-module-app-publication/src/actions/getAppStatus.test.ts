@@ -1,4 +1,4 @@
-import { NotAllowedError } from '@backstage/errors';
+import { NotAllowedError, NotFoundError } from '@backstage/errors';
 import {
   APP_REF,
   AUTHOR_EMAIL,
@@ -27,8 +27,10 @@ import {
   exampleSystem,
   expectDeclared,
   json,
+  owner,
   paths,
   run,
+  service,
   status,
   stranger,
   text,
@@ -36,7 +38,8 @@ import {
   type Reply,
   type World,
 } from '../fixtures';
-import { GET_APP_STATUS } from './appPublication';
+import { appPublicationReadAllPermission } from '../permissions';
+import { GET_APP_STATUS, WAIT_FOR_APP_PUBLICATION } from './appPublication';
 
 const pipeline = (id: number, sha: string, pipelineStatus: string) => ({
   id,
@@ -925,6 +928,10 @@ describe('get-app-status: a failed route lookup, and the not-published wording',
     expect(output.nextStep).toContain(
       'Push a change to the default branch to publish it.',
     );
+    expect(output.nextStep).toContain(
+      'The pipeline needs the deploy job `deploy`',
+    );
+    expect(output.nextStep).toContain('`appPublication.deployJobName`');
     expect(output.nextStep).not.toContain('Merge a change');
   });
 });
@@ -1149,5 +1156,130 @@ describe('get-app-status: a failed contract job on the default branch', () => {
         }),
       ],
     });
+  });
+});
+
+describe('get-app-status and wait-for-app-publication: the read-all permission', () => {
+  it('lets a caller who holds app-publication.read.all read the status of an app another team owns', async () => {
+    const w = world({
+      readAllEnabled: true,
+      holdsReadAll: true,
+      ownershipRefs: [],
+    });
+
+    const output = await run(w, GET_APP_STATUS, { app: APP_REF }, stranger());
+
+    expect(output).toMatchObject({ app: APP_REF });
+    expect(w.permissions.authorize).toHaveBeenCalledWith(
+      [{ permission: appPublicationReadAllPermission }],
+      expect.anything(),
+    );
+  });
+
+  it('accepts the owner without asking the permission, even when the permission check would fail', async () => {
+    const w = world({
+      readAllEnabled: true,
+      holdsReadAll: false,
+      permissionFails: true,
+    });
+
+    await expect(
+      run(w, GET_APP_STATUS, { app: APP_REF }, owner()),
+    ).resolves.toMatchObject({ app: APP_REF });
+    expect(w.permissions.authorize).not.toHaveBeenCalled();
+    expect(w.logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('does not ask the permission when the key is off, and refuses a holder before any GitLab request', async () => {
+    const w = world({
+      readAllEnabled: false,
+      holdsReadAll: true,
+      ownershipRefs: [],
+    });
+
+    await expect(
+      run(w, GET_APP_STATUS, { app: APP_REF }, stranger()),
+    ).rejects.toThrow(NotAllowedError);
+    expect(w.permissions.authorize).not.toHaveBeenCalled();
+    expect(w.gitlab.calls).toEqual([]);
+  });
+
+  it('refuses a stranger who does not hold the permission, before any GitLab request', async () => {
+    const w = world({
+      readAllEnabled: true,
+      holdsReadAll: false,
+      ownershipRefs: [],
+    });
+
+    await expect(
+      run(w, GET_APP_STATUS, { app: APP_REF }, stranger()),
+    ).rejects.toThrow(NotAllowedError);
+    expect(w.permissions.authorize).toHaveBeenCalled();
+    expect(w.gitlab.calls).toEqual([]);
+  });
+
+  it('refuses a holder who is not a user, before the permission is asked', async () => {
+    const w = world({ readAllEnabled: true, holdsReadAll: true });
+
+    await expect(
+      run(w, GET_APP_STATUS, { app: APP_REF }, service()),
+    ).rejects.toThrow(NotAllowedError);
+    expect(w.permissions.authorize).not.toHaveBeenCalled();
+    expect(w.gitlab.calls).toEqual([]);
+  });
+
+  it('still needs the System: a holder gets not-found for an app that is not in the catalog', async () => {
+    const w = world({
+      system: undefined,
+      readAllEnabled: true,
+      holdsReadAll: true,
+      ownershipRefs: [],
+    });
+
+    await expect(
+      run(w, GET_APP_STATUS, { app: APP_REF }, stranger()),
+    ).rejects.toThrow(NotFoundError);
+    expect(w.permissions.authorize).not.toHaveBeenCalled();
+    expect(w.gitlab.calls).toEqual([]);
+  });
+
+  it('refuses a non-owner with the same message as before when the permission check fails, and logs no one', async () => {
+    const w = world({
+      readAllEnabled: true,
+      holdsReadAll: false,
+      permissionFails: true,
+      ownershipRefs: [],
+    });
+
+    await expect(
+      run(w, GET_APP_STATUS, { app: APP_REF }, stranger()),
+    ).rejects.toThrow(
+      `The user does not own "${APP_REF}". Only the app's owner can read its publication.`,
+    );
+    expect(w.gitlab.calls).toEqual([]);
+    expect(w.logger.warn).toHaveBeenCalledTimes(1);
+    const logged = w.logger.warn.mock.calls[0][0] as string;
+    expect(logged).toContain('app-publication.read.all');
+    expect(logged).not.toContain('someone.else');
+    expect(logged).not.toContain('user:default');
+    expect(logged).not.toContain('example-app');
+  });
+
+  it('refuses wait-for-app-publication to a holder when the key is off, before any GitLab request', async () => {
+    const w = world({
+      readAllEnabled: false,
+      holdsReadAll: true,
+      ownershipRefs: [],
+    });
+
+    await expect(
+      run(
+        w,
+        WAIT_FOR_APP_PUBLICATION,
+        { app: APP_REF, commit: COMMIT },
+        stranger(),
+      ),
+    ).rejects.toThrow(NotAllowedError);
+    expect(w.gitlab.calls).toEqual([]);
   });
 });

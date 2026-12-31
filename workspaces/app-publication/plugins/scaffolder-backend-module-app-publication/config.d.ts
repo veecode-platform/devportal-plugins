@@ -13,10 +13,19 @@ export interface Config {
     projectPathPrefix: string;
     /**
      * Environments a deploy file may name. A file for any other environment is
-     * treated as unreadable. Default: dev.
+     * treated as unreadable, and the backend log names it. Default: dev.
      * @visibility backend
      */
     environments?: string[];
+    /**
+     * Set to true to let whoever holds the permission app-publication.read.all
+     * read the publication of every app, and not only their own. It has no
+     * effect unless permission.enabled is true as well, and the policy decides
+     * who holds the permission. A holder also receives the end of the output of
+     * a failed job, which can show what the job printed. Default: false.
+     * @visibility backend
+     */
+    readAll?: boolean;
     /**
      * Name of the job that deploys every piece and runs the smoke check.
      * Default: deploy.
@@ -28,6 +37,14 @@ export interface Config {
      * @visibility backend
      */
     deployResultArtifact?: string;
+    /**
+     * Whether a deploy job that succeeds and leaves no result file counts as
+     * published. The answer then says that the smoke check was not verified. A
+     * file that is there but is not a valid result never counts.
+     * Default: false.
+     * @visibility backend
+     */
+    acceptDeployWithoutResult?: boolean;
     /**
      * Name of the merge-request job that checks platform-owned files.
      * Default: contract.

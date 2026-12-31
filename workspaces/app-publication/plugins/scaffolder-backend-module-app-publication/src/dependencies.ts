@@ -1,5 +1,7 @@
 import type {
   AuthService,
+  LoggerService,
+  PermissionsService,
   UserInfoService,
 } from '@backstage/backend-plugin-api';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
@@ -20,6 +22,13 @@ export interface PublicationDependencies {
   auth: AuthService;
   catalog: CatalogService;
   userInfo: UserInfoService;
+  permissions: PermissionsService;
+  /**
+   * True only when appPublication.readAll and permission.enabled are both true.
+   * Only then the permission is asked, and only for a caller who is not the owner.
+   */
+  readAllEnabled: boolean;
+  logger: LoggerService;
   settings: AppPublicationSettings;
   gitlabIntegrations: GitlabIntegrations;
   fetch: FetchFunction;
