@@ -1,5 +1,5 @@
+// The plugin of the new frontend system is the default export. The old one is in ./legacy.
 export { default, catalogEntityPrefillTranslationsModule } from './nfs';
-export { CatalogEntityPrefillExtension } from './plugin';
 export {
   catalogEntityPrefillTranslations,
   catalogEntityPrefillTranslationRef,

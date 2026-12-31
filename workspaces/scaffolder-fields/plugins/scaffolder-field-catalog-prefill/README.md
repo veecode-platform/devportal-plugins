@@ -154,6 +154,7 @@ plugins:
           veecode-platform.backstage-plugin-scaffolder-field-catalog-prefill:
             scaffolderFieldExtensions:
               - importName: CatalogEntityPrefillExtension
+                module: Legacy
             translationResources:
               - importName: catalogEntityPrefillTranslations
                 ref: catalogEntityPrefillTranslationRef
