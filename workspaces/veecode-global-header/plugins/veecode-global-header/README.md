@@ -56,6 +56,7 @@ dynamicPlugins:
       mountPoints:
         - mountPoint: application/header
           importName: GlobalHeader
+          module: Legacy
           config:
             position: above-sidebar # above-main-content | above-sidebar
 ```
@@ -78,6 +79,7 @@ dynamicPlugins:
         # ...the other mount points of the header
         - mountPoint: global.header/application-launcher
           importName: MenuItemLink
+          module: Legacy
           config:
             section: Documentation
             priority: 150
@@ -87,6 +89,7 @@ dynamicPlugins:
               link: https://docs.example.org/handbook
         - mountPoint: global.header/help
           importName: MenuItemLink
+          module: Legacy
           config:
             priority: 100
             props:

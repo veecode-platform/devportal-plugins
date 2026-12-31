@@ -1,5 +1,22 @@
 # @veecode-platform/plugin-veecode-global-header
 
+## 2.0.0
+
+### Major Changes
+
+- The exports of the old frontend system move from the package root to `./legacy`. The root keeps the plugin of the new frontend system as the default export, and what both systems use.
+
+  **Breaking.** An app on the old frontend system changes the import path:
+
+  ```diff
+  - import { ApplicationLauncherDropdown } from '@veecode-platform/plugin-veecode-global-header';
+  + import { ApplicationLauncherDropdown } from '@veecode-platform/plugin-veecode-global-header/legacy';
+  ```
+
+  In a dynamic plugin configuration of the old system, add `module: Legacy` next to the `importName` of each export listed below.
+
+  Moved: `ApplicationLauncherDropdown`, `CompanyLogo`, `CreateDropdown`, `Divider`, `GlobalHeader`, `GlobalHeaderComponent`, `HeaderButton`, `HeaderIcon`, `HeaderIconButton`, `HelpDropdown`, `LogoutButton`, `MenuItemLink`, `NotificationBanner`, `NotificationButton`, `ProfileDropdown`, `RegisterAComponentSection`, `SearchComponent`, `SoftwareTemplatesSection`, `Spacer`, `StarredDropdown`, `SupportButton`, `ToggleThemeButton`, `defaultGlobalHeaderComponentsMountPoints`, `globalHeaderPlugin`. A portal on the new frontend system needs no change.
+
 ## 1.3.0
 
 ### Minor Changes
