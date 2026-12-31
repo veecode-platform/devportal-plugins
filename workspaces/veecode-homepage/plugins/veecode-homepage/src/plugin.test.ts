@@ -1,6 +1,6 @@
 import { VisitsStorageApi } from '@backstage/plugin-home';
 import { mockApis } from '@backstage/test-utils';
-import { VisitListener } from './index';
+import { VisitListener } from './legacy';
 import { veecodeHomepagePlugin } from './plugin';
 
 describe('veecode-homepage', () => {
@@ -16,30 +16,36 @@ describe('veecode-homepage', () => {
 
   // Browsers expose crypto.randomUUID only in secure contexts, so a plain-HTTP
   // origin is simulated by shadowing it before the plugin module loads.
-  it('saves a visit on an origin without crypto.randomUUID', async () => {
-    Object.defineProperty(window.crypto, 'randomUUID', {
-      value: undefined,
-      configurable: true,
-      writable: true,
-    });
-    try {
-      await jest.isolateModulesAsync(async () => {
-        await import('./plugin');
+  it.each([
+    ['the new entry', () => import('./index')],
+    ['the old entry', () => import('./legacy')],
+  ])(
+    '%s saves a visit on an origin without crypto.randomUUID',
+    async (_, load) => {
+      Object.defineProperty(window.crypto, 'randomUUID', {
+        value: undefined,
+        configurable: true,
+        writable: true,
       });
-      const visits = VisitsStorageApi.create({
-        storageApi: mockApis.storage(),
-        identityApi: mockApis.identity(),
-      });
+      try {
+        await jest.isolateModulesAsync(async () => {
+          await load();
+        });
+        const visits = VisitsStorageApi.create({
+          storageApi: mockApis.storage(),
+          identityApi: mockApis.identity(),
+        });
 
-      const saved = await visits.save({
-        visit: { name: 'Catalog', pathname: '/catalog' },
-      });
+        const saved = await visits.save({
+          visit: { name: 'Catalog', pathname: '/catalog' },
+        });
 
-      expect(saved.id).toMatch(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-      );
-    } finally {
-      delete (window.crypto as { randomUUID?: unknown }).randomUUID;
-    }
-  });
+        expect(saved.id).toMatch(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+        );
+      } finally {
+        delete (window.crypto as { randomUUID?: unknown }).randomUUID;
+      }
+    },
+  );
 });

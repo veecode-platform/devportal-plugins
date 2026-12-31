@@ -1,18 +1,22 @@
 {
   "name": "@veecode-platform/plugin-veecode-homepage",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "license": "Apache-2.0",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
     "./translations": "./src/translationsModule.ts",
+    "./legacy": "./src/legacy.ts",
     "./package.json": "./package.json"
   },
   "typesVersions": {
     "*": {
       "translations": [
         "src/translationsModule.ts"
+      ],
+      "legacy": [
+        "src/legacy.ts"
       ],
       "package.json": [
         "package.json"

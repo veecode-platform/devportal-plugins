@@ -26,7 +26,7 @@ yarn add @veecode-platform/plugin-veecode-homepage
 Then add it to your app by importing it in your `App.tsx`:
 
 ```tsx
-import { VeecodeHomepagePage } from '@veecode-platform/plugin-veecode-homepage';
+import { VeecodeHomepagePage } from '@veecode-platform/plugin-veecode-homepage/legacy';
 
 // In your routes
 <Route path="/" element={<VeecodeHomepagePage />} />;
@@ -55,9 +55,11 @@ dynamicPlugins:
       dynamicRoutes:
         - path: /
           importName: VeecodeHomepagePage
+          module: Legacy
       mountPoints:
         - mountPoint: application/listener
           importName: VisitListener
+          module: Legacy
 ```
 
 `VisitListener` records the visits that the "Recently Visited" and "Top Visited" cards show.

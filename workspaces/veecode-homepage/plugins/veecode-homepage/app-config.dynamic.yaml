@@ -5,6 +5,7 @@ dynamicPlugins:
       dynamicRoutes:
         - path: /
           importName: VeecodeHomepagePage
+          module: Legacy
           config:
             props:
               width: 1500
@@ -17,3 +18,4 @@ dynamicPlugins:
       mountPoints:
         - mountPoint: application/listener
           importName: VisitListener
+          module: Legacy

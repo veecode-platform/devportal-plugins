@@ -14,8 +14,11 @@ import {
   visitsApiRef,
 } from '@backstage/plugin-home';
 import HomeIcon from '@mui/icons-material/Home';
+import { ensureRandomUuid } from './randomUuidFallback';
 import { rootRouteRef } from './routes';
 import { homepageTranslations } from './translations';
+
+ensureRandomUuid();
 
 // Front-end novo (NFS). Equivalências da fiação antiga (app-config.dynamic.yaml):
 //   dynamicRoutes "/" VeecodeHomepagePage      -> PageBlueprint (path "/")
