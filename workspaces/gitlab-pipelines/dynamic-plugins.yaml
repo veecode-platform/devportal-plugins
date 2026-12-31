@@ -18,11 +18,13 @@ plugins:
             mountPoints:
               - mountPoint: entity.page.ci/cards
                 importName: GitlabPipelineList
+                module: Legacy
                 config:
                   layout: { gridColumn: "1 / -1" }
                   if: { allOf: [isGitlabAvailable] }
               - mountPoint: entity.page.overview/cards
                 importName: GitlabJobs
+                module: Legacy
                 config:
                   layout: { gridColumnEnd: { lg: "span 4", md: "span 6", xs: "span 12" } }
                   if: { allOf: [isGitlabJobsAvailable] }
