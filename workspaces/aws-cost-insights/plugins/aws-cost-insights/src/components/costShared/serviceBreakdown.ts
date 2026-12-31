@@ -36,16 +36,3 @@ export function splitTopServices(
     restTotal: sumAmounts(rest),
   };
 }
-
-// Each service's total over the days of a chart, highest first.
-export function serviceTotals(
-  days: ReadonlyArray<Record<string, unknown>>,
-  names: ReadonlyArray<string>,
-): ServiceAmount[] {
-  return visibleServices(
-    names.map(name => ({
-      name,
-      amount: days.reduce((sum, day) => sum + Number(day[name] ?? 0), 0),
-    })),
-  );
-}

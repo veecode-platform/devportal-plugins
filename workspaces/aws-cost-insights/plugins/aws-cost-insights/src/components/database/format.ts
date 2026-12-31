@@ -1,10 +1,13 @@
 const MEBIBYTE = 1024 ** 2;
 const GIBIBYTE = 1024 ** 3;
 
+// An average too small for two decimals is not zero, and does not read as it.
 export function formatSessions(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, {
-    maximumFractionDigits: 2,
-  }).format(value);
+  const smallest = 0.01;
+  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  return value > 0 && value < smallest
+    ? `<${format.format(smallest)}`
+    : format.format(value);
 }
 
 // Sizes are binary multiples, so the labels are MiB and GiB. The threshold is

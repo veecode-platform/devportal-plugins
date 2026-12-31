@@ -9,13 +9,16 @@ import { sourceLabelKey } from './lines';
 export const SectionError: FC<{
   source?: string;
   message?: string;
+  /** HTTP status of the failed read. A 403 names the permission that is missing. */
+  status?: number;
   onRetry?: () => void;
-}> = ({ source, message, onRetry }) => {
+}> = ({ source, message, status, onRetry }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
   const sourceKey = sourceLabelKey(source);
-  const text = sourceKey
+  const failure = sourceKey
     ? t('costShared.sourceError' as any, { source: t(sourceKey) })
     : message ?? t('costShared.loadError');
+  const text = status === 403 ? t('costShared.forbidden') : failure;
   return (
     <Alert
       severity="warning"

@@ -1,17 +1,10 @@
 export const ownerMessages = {
   entityCard: {
-    cloudTitle: 'AWS resources with your tags',
-    cloudTitleWithPeriod: 'AWS resources with your tags · {{period}}',
+    cloudTitle: 'AWS resources of this entity',
     noAnnotationInfo:
-      'Cost tracking is not configured for this entity. Add the aws.amazon.com/cost-insights-tags annotation to its catalog-info to enable AWS cost visibility.',
-    cloudSubtitleSingle: 'Dedicated billed resources: {{service}}',
-    cloudSubtitleMultiple: 'Cloud resources filtered by AWS tags ({{tags}})',
-    defaultTagFallback: 'default',
+      'Cost tracking is not configured for this entity. The AWS cost needs the aws.amazon.com/cost-insights-tags or aws.amazon.com/cost-insights-cost-categories annotation, and the cost of an app needs backstage.io/kubernetes-label-selector.',
+    cloudSubtitle: 'Filtered by {{tags}}',
     totalInPeriod: 'Total, {{period}}',
-    totalSeries: 'Total',
-    dailyAvgFormat: '~${{avg}}/day avg',
-    totalCostTab: 'Total cost',
-    breakdownTab: 'Breakdown by service',
     noData: 'No cost data found for this entity in the selected period.',
     fetchError: 'Error fetching entity cost data: {{error}}',
     fetchErrorFallback: 'Error fetching entity cost data',
@@ -20,39 +13,37 @@ export const ownerMessages = {
     title: 'Cost of {{app}}',
     heroClosed: 'in {{month}}',
     heroOpen: 'so far in {{month}}',
-    databaseAndFilesLabel: 'Database + files',
-    databaseAndFilesHint:
-      'Use this amount to compare database and file storage with a managed backend.',
-    percentOfTotal: '{{percent}} of the total',
     platformNote:
       'Platform costs (platform services and shared AWS) are kept in their own line in the admin view, not in your app’s cost.',
     columns: {
       share: 'Share',
       amount: 'Amount',
     },
-    viewLabel: 'View',
-    viewMonth: 'This month',
-    viewHistory: 'Last 6 months',
     noCost: 'No cost recorded for {{app}} in {{month}}.',
     monthNotOffered:
       'The link asks for "{{requested}}", which this page does not offer. Showing {{shown}}.',
-    technicalTitle: 'Technical details',
-    technicalHint:
-      'Raw AWS and cluster figures, each with its own period. They do not add up to the month above.',
-    historyChartLabel: 'Monthly cost of {{app}} by group',
     historyNoCost: 'No cost',
     historyError: 'Could not load',
     historyIncomplete: 'Incomplete',
+    historyIncompleteNote:
+      '* The total leaves out a line that the month did not measure.',
+    barLabel: 'How the cost of the app is split',
+    nothingHere:
+      'There is no cost to show for this entity. Its cost needs the cost-insights-aws.cost.read permission.',
   },
   clusterCard: {
     title: 'In-cluster spend · last 7 days',
-    subtitle: 'CPU and memory allocated to this app in the platform cluster',
+    subtitle:
+      'Cluster cost that OpenCost allocates to this app, at OpenCost’s prices',
     workloadHeader: 'Workload / Namespace',
     efficiencyHeader: 'Efficiency',
     efficiencyUnmeasured:
       'The cluster did not report efficiency for this app in the last 7 days.',
     errorFetching: 'Unable to load in-cluster spend: {{error}}',
     fetchErrorFallback: 'Could not load in-cluster spend',
+    off: 'In-cluster spend is off on this portal, because the backend setting aws.costInsights.opencost.baseUrl has no value.',
+    needsPermission:
+      'Reading the in-cluster spend of this entity needs the cost-insights-aws.cost.read permission.',
   },
   entityClusterCard: {
     cpuCostHeader: 'CPU Cost (7 days)',

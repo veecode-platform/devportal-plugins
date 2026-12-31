@@ -102,10 +102,10 @@ describe('splitDatabaseServer', () => {
   });
 
   it.each([
-    [8, false],
-    [9, true],
+    [0, false],
+    [1, true],
   ])(
-    'with a load sample in %s of 10 hours, measures the month: %s',
+    'with a load sample in %s of 10 hours, measures the period: %s',
     (sampled, measured) => {
       const split = splitDatabaseServer({
         hours: 10,
@@ -130,6 +130,21 @@ describe('splitDatabaseServer', () => {
 
     expect(split.usedByApp['app-a']).toBe(usd(10));
     expect(split.avgActiveSessions['app-a']).toBe(0.5);
+  });
+
+  it('keeps the parts adding up to the instance cost when most hours have no sample', () => {
+    const split = measure(
+      10,
+      hourly(2, () => [
+        ['app-a_dev', 0.5],
+        ['postgres', 0.5],
+      ]),
+      { instanceCost: usd(40) },
+    );
+
+    expect(split.usedByApp['app-a']).toBe(usd(10));
+    expect(split.usedByOther).toBe(usd(10));
+    expect(split.unused).toBe(usd(20));
   });
 
   it('drops a sample that is not a number instead of spreading it into the split', () => {

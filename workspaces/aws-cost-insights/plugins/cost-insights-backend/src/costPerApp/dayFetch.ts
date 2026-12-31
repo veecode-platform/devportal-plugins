@@ -12,6 +12,7 @@
  */
 
 import { createHash } from 'crypto';
+import { DEFAULT_DATABASE_TEMPLATE } from '../config';
 import { CostInsightsAwsConfigCostPerApp } from '../config/types';
 import { DATABASE_LOAD, databaseLoadQuery } from './databaseLoad';
 import {
@@ -44,6 +45,13 @@ function sumBy(
 }
 
 /**
+ * Stands for an unset storage class in the source key. It is the class that
+ * stored days were read with while the setting had a default, so an install
+ * that never set it keeps its history.
+ */
+const UNSET_STORAGE_CLASS = 'efs-apps';
+
+/**
  * Names the settings that shape a stored day. A day read under other settings
  * is not mixed into a report; it is read again while Thanos still has it.
  */
@@ -58,7 +66,12 @@ export function usageSourceKey(
         config.opencostLabelKey,
         config.environments,
         config.databaseMetricSelector,
-        config.volumeStorageClass,
+        config.volumeStorageClass ?? UNSET_STORAGE_CLASS,
+        // A day stores only the sizes the template matches. The default one is
+        // left out, so the days stored before the setting keep their key.
+        ...(config.databaseTemplate === DEFAULT_DATABASE_TEMPLATE
+          ? []
+          : [config.databaseTemplate]),
       ]),
     )
     .digest('hex');
@@ -100,7 +113,12 @@ export async function fetchDayUsage(
   const sizes = await thanosInstant(
     getter,
     thanosUrl,
-    databaseSizeQuery(config.environments, serverSelector, dayRange),
+    databaseSizeQuery(
+      config.environments,
+      config.databaseTemplate,
+      serverSelector,
+      dayRange,
+    ),
     window.endEpochSeconds,
   );
   const load = await thanosRange(
@@ -111,12 +129,14 @@ export async function fetchDayUsage(
     window.endEpochSeconds,
     hourSeconds,
   );
-  const volumes = await thanosInstant(
-    getter,
-    thanosUrl,
-    volumeBytesQuery(config.volumeStorageClass, dayRange),
-    window.endEpochSeconds,
-  );
+  const volumes = config.volumeStorageClass
+    ? await thanosInstant(
+        getter,
+        thanosUrl,
+        volumeBytesQuery(config.volumeStorageClass, dayRange),
+        window.endEpochSeconds,
+      )
+    : [];
 
   const databaseByteHours = sumBy(sizes, 'datname');
   const volumeByteHours = sumBy(volumes, 'namespace');

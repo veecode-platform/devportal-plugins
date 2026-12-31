@@ -90,6 +90,7 @@ export const costInsightsAwsPlugin = createBackendPlugin({
         createGetTrailingCostsAction({
           costInsightsAwsService,
           actionsRegistry,
+          permissions,
         });
       },
     });

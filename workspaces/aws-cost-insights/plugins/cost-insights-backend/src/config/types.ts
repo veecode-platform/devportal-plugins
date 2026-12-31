@@ -22,12 +22,19 @@ export type CostInsightsAwsConfig = {
 export type DatabaseIdleRule = 'share' | 'platform';
 
 export type CostInsightsAwsConfigCostPerApp = {
+  /** The catalog entity that is an app. Its name is the app's name. */
+  appEntity: { kind: string; namespace: string };
   opencostBaseUrl: string | undefined;
   opencostLabelKey: string;
   platformNamespaces: string[];
   thanosBaseUrl: string | undefined;
   environments: string[];
-  volumeStorageClass: string;
+  /** How an app's namespaces are named, with {app} and {environment}. */
+  namespaceTemplate: string;
+  /** How an app's databases are named, with {app} and {environment}. */
+  databaseTemplate: string;
+  /** The storage class of the apps' volumes. Unset leaves the files line unmeasured. */
+  volumeStorageClass: string | undefined;
   databaseVcpus: number | undefined;
   databaseIdle: DatabaseIdleRule;
   /** Label matchers that name one server's database metrics, such as job="...". Empty for every server. */

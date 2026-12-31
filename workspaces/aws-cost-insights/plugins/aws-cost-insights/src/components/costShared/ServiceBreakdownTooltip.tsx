@@ -4,8 +4,7 @@ import Typography from '@material-ui/core/Typography';
 import { useTheme } from '@material-ui/core/styles';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { costInsightsTranslationRef } from '../../translations';
-import { formatUsd } from '../../api/CostPerAppClient';
-import { TABULAR_NUMS, formatDay } from './format';
+import { TABULAR_NUMS, formatDay, formatUsd } from './format';
 import {
   ServiceAmount,
   splitTopServices,
@@ -23,27 +22,19 @@ export interface ServiceBreakdownTooltipProps {
   active?: boolean;
   label?: string | number;
   payload?: ReadonlyArray<TooltipEntry>;
-  colorOf: (name: string) => string;
 }
 
-const Row: FC<{ color?: string; name: string; amount: number }> = ({
-  color,
-  name,
-  amount,
-}) => (
+const Row: FC<{
+  name: string;
+  amount: number;
+  locale: string;
+}> = ({ name, amount, locale }) => (
   <Box
     component="li"
     display="flex"
     alignItems="center"
     style={{ gap: 8, minWidth: 0 }}
   >
-    <Box
-      flexShrink={0}
-      width={10}
-      height={10}
-      borderRadius={2}
-      style={{ background: color ?? 'transparent' }}
-    />
     <Typography
       variant="body2"
       noWrap
@@ -57,7 +48,7 @@ const Row: FC<{ color?: string; name: string; amount: number }> = ({
       component="span"
       style={{ ...TABULAR_NUMS, flexShrink: 0, textAlign: 'right' }}
     >
-      {formatUsd(amount)}
+      {formatUsd(amount, locale)}
     </Typography>
   </Box>
 );
@@ -69,7 +60,6 @@ export const ServiceBreakdownTooltip: FC<ServiceBreakdownTooltipProps> = ({
   active,
   label,
   payload,
-  colorOf,
 }) => {
   const { t } = useTranslationRef(costInsightsTranslationRef);
   const theme = useTheme();
@@ -118,19 +108,21 @@ export const ServiceBreakdownTooltip: FC<ServiceBreakdownTooltipProps> = ({
           component="span"
           style={{ ...TABULAR_NUMS, fontWeight: 700 }}
         >
-          {formatUsd(dayTotal)}
+          {formatUsd(dayTotal, locale)}
         </Typography>
       </Box>
       <Box component="ul" m={0} p={0} style={{ listStyle: 'none' }}>
         {shown.map(service => (
           <Row
             key={service.name}
-            color={colorOf(service.name)}
             name={service.name}
             amount={service.amount}
+            locale={locale}
           />
         ))}
-        {rest.length > 0 && <Row name={otherName} amount={restTotal} />}
+        {rest.length > 0 && (
+          <Row name={otherName} amount={restTotal} locale={locale} />
+        )}
       </Box>
     </Box>
   );

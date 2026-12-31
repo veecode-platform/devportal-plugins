@@ -7,21 +7,16 @@ export const databaseMessages = {
       data: 'Data',
       dataSize: "Your app's database: {{size}}.",
       changes:
-        'What changes this amount: slower or more frequent queries raise the server part, and more stored data raises the data part.',
+        'This amount depends on the app’s part of the server’s load and of the stored data.',
     },
     admin: {
-      title: 'Shared database server',
-      subtitle:
-        "The apps' databases share one server. This is what it cost in the month.",
+      title: 'Shared database',
+      hint: 'Server and data',
       instanceCost: 'Server cost',
       dataCost: 'Storage, backups and I/O',
-      idleShare: 'Idle share of the month',
       barLabel: "How the server's cost was used in the month",
       barCaption:
-        "The bar shows the server cost only. Storage, backups and I/O are split by each database's size.",
-      segmentApp: '{{app}}: {{amount}}',
-      segmentOther: 'Other databases: {{amount}}',
-      segmentIdle: 'Idle: {{amount}}',
+        'The percentages are of the server cost. Storage, backups and I/O are not in them.',
       otherDatabases: 'Other databases',
       idle: 'Idle',
       columns: {
@@ -37,8 +32,6 @@ export const databaseMessages = {
           'Idle capacity is divided among the apps in proportion to their use of the server.',
         platform: 'Idle capacity is not charged to any app.',
       },
-      idleMostly:
-        'The server was idle most of the month; a smaller instance class would cost less.',
       notMeasured: 'The shared server was not measured this month.',
     },
   },

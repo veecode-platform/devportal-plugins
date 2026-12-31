@@ -19,6 +19,7 @@ import { CatalogService } from '@backstage/plugin-catalog-node';
 import { fromMicros, Micros } from './allocate';
 import {
   AppCost,
+  ClusterCost,
   COST_LINE_DEFINITIONS,
   COST_LINE_KEYS,
   CostAmounts,
@@ -32,6 +33,7 @@ import {
   PlatformCost,
   sortRows,
 } from './costPerApp';
+import { MissingSetting } from './missingSettings';
 
 export type CostSourceName = 'opencost' | 'aws-bill' | 'thanos';
 
@@ -42,11 +44,24 @@ export class CostSourceError extends Error {
   }
 }
 
+/** Days as YYYY-MM-DD, from `from` up to, not including, `to`. */
+export type BillPeriod = { from: string; to: string };
+
+export type BillDay = {
+  date: string;
+  services: Array<{ service: string; amount: Micros }>;
+};
+
 export interface CostPerAppSource {
   getReport(month: string): Promise<CostPerAppReport>;
+  /** The bill the report splits, by day and service. */
+  getBill(period: BillPeriod): Promise<BillDay[]>;
 }
 
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+/** Cost Explorer keeps daily data for about 14 months. */
+const MAX_BILL_DAYS = 366;
 const SORTS: readonly CostPerAppSort[] = ['total', 'databaseAndFiles'];
 
 /**
@@ -104,8 +119,39 @@ function monthParam(
   if (month && MONTH_PATTERN.test(month)) {
     return month;
   }
-  response.status(400).json({ error: 'month deve ser AAAA-MM' });
+  response.status(400).json({ error: 'month must be YYYY-MM' });
   return undefined;
+}
+
+// A date such as 2026-02-31 does not survive the round trip.
+function isDay(value: string | undefined): value is string {
+  if (value === undefined || !DAY_PATTERN.test(value)) {
+    return false;
+  }
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
+  );
+}
+
+function periodParam(
+  request: express.Request,
+  response: express.Response,
+): BillPeriod | undefined {
+  const from = queryString(request.query.from);
+  const to = queryString(request.query.to);
+  if (!isDay(from) || !isDay(to)) {
+    response.status(400).json({ error: 'from and to must be YYYY-MM-DD' });
+    return undefined;
+  }
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  if (days < 1 || days > MAX_BILL_DAYS) {
+    response.status(400).json({
+      error: `to must be 1 to ${MAX_BILL_DAYS} days after from`,
+    });
+    return undefined;
+  }
+  return { from, to };
 }
 
 function lineMeta(key: CostLineKey) {
@@ -159,6 +205,14 @@ function detailJson(detail: DatabaseDetail | null, full = true) {
     : { ...own, sizeBytes: detail.sizeBytes };
 }
 
+function clusterJson(cluster: ClusterCost) {
+  return {
+    machines: fromMicros(cluster.machines),
+    controlPlane: fromMicros(cluster.controlPlane),
+    usage: cluster.usage,
+  };
+}
+
 function serverJson(server: DatabaseServer | null) {
   if (server === null) {
     return null;
@@ -205,11 +259,13 @@ export function tableJson(
   report: CostPerAppReport,
   month: string,
   rows: readonly AppCost[],
+  missingSettings: readonly MissingSetting[],
 ) {
   return {
     month,
     currency: 'USD',
     coverage: report.coverage,
+    missingSettings,
     bill: fromMicros(report.bill),
     columns: COST_LINE_KEYS.map(lineMeta),
     rows: rows.map(row => ({
@@ -225,22 +281,23 @@ export function tableJson(
       databaseAndFiles: nullableUsd(report.unassigned.databaseAndFiles),
       total: nullableUsd(report.unassigned.total),
     },
+    cluster: clusterJson(report.cluster),
     databaseServer: serverJson(report.databaseServer),
   };
 }
 
-async function loadReport(
-  source: CostPerAppSource,
-  month: string,
+// Runs a read of the source. A source that is down answers 502 with its name.
+async function readSource<T>(
+  read: () => Promise<T>,
   response: express.Response,
-): Promise<CostPerAppReport | undefined> {
+): Promise<T | undefined> {
   try {
-    return await source.getReport(month);
+    return await read();
   } catch (error) {
     if (error instanceof CostSourceError) {
       response
         .status(502)
-        .json({ error: 'fonte de custo indisponível', source: error.source });
+        .json({ error: 'cost source unavailable', source: error.source });
       return undefined;
     }
     throw error;
@@ -251,8 +308,10 @@ export function createCostPerAppRouter(options: {
   source: CostPerAppSource;
   catalog: CatalogService;
   httpAuth: HttpAuthService;
+  /** The settings with no value, which the table names next to its figures. */
+  missingSettings: readonly MissingSetting[];
 }): express.Router {
-  const { source, catalog, httpAuth } = options;
+  const { source, catalog, httpAuth, missingSettings } = options;
   const router = Router();
 
   router.get('/v1/cost-per-app', async (request, response) => {
@@ -265,18 +324,46 @@ export function createCostPerAppRouter(options: {
     if (!SORTS.includes(sort as CostPerAppSort)) {
       response
         .status(400)
-        .json({ error: 'sort deve ser total ou databaseAndFiles' });
+        .json({ error: 'sort must be total or databaseAndFiles' });
       return;
     }
 
-    const report = await loadReport(source, month, response);
+    const report = await readSource(() => source.getReport(month), response);
     if (!report) {
       return;
     }
 
     response.json(
-      tableJson(report, month, sortRows(report.rows, sort as CostPerAppSort)),
+      tableJson(
+        report,
+        month,
+        sortRows(report.rows, sort as CostPerAppSort),
+        missingSettings,
+      ),
     );
+  });
+
+  router.get('/v1/cost-per-app/bill', async (request, response) => {
+    const period = periodParam(request, response);
+    if (!period) {
+      return;
+    }
+
+    const days = await readSource(() => source.getBill(period), response);
+    if (!days) {
+      return;
+    }
+
+    response.json({
+      ...period,
+      currency: 'USD',
+      days: days.map(({ date, services }) => ({
+        date,
+        services: Object.fromEntries(
+          services.map(({ service, amount }) => [service, fromMicros(amount)]),
+        ),
+      })),
+    });
   });
 
   // The owner's view of one app. The app is the entity's name, read from the
@@ -296,11 +383,11 @@ export function createCostPerAppRouter(options: {
         { credentials: await httpAuth.credentials(request) },
       );
       if (!entity) {
-        response.status(404).json({ error: 'entidade não encontrada' });
+        response.status(404).json({ error: 'entity not found' });
         return;
       }
 
-      const report = await loadReport(source, month, response);
+      const report = await readSource(() => source.getReport(month), response);
       if (!report) {
         return;
       }
@@ -308,7 +395,9 @@ export function createCostPerAppRouter(options: {
       const app = entity.metadata.name;
       const row = report.rows.find(candidate => candidate.app === app);
       if (!row) {
-        response.status(404).json({ error: 'app sem custo registrado no mês' });
+        response
+          .status(404)
+          .json({ error: 'no cost recorded for the app in the month' });
         return;
       }
 

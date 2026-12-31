@@ -25,11 +25,14 @@ export function costPerAppConfig(
   overrides: Partial<CostInsightsAwsConfigCostPerApp> = {},
 ): CostInsightsAwsConfigCostPerApp {
   return {
+    appEntity: { kind: 'System', namespace: 'default' },
     opencostBaseUrl: 'http://opencost.example',
     opencostLabelKey: 'app.kubernetes.io/part-of',
     platformNamespaces: ['kong', 'keda', 'observability', 'kube-system'],
     thanosBaseUrl: 'http://thanos.example',
     environments: ['dev'],
+    namespaceTemplate: '{app}-{environment}',
+    databaseTemplate: '{app}_{environment}',
     volumeStorageClass: 'efs-apps',
     databaseVcpus: 2,
     databaseIdle: 'platform',
@@ -91,6 +94,17 @@ export function memoryUsageStore(
 export function fixtureInputs(overrides: Partial<CostInputs> = {}): CostInputs {
   return {
     billTotal: usd(100),
+    cluster: {
+      machines: usd(50),
+      controlPlane: usd(10),
+      usage: {
+        apps: 0.4,
+        platform: 0.1,
+        other: 0,
+        idle: 0.5,
+        platformNamespaces: [{ namespace: 'observability', share: 0.1 }],
+      },
+    },
     clusterAvailable: true,
     clusterDirect: { 'app-a': usd(10), 'app-b': usd(30) },
     clusterWithIdle: { 'app-a': usd(14), 'app-b': usd(42) },
@@ -118,6 +132,7 @@ export function fixtureInputs(overrides: Partial<CostInputs> = {}): CostInputs {
       periodDays: 30,
       clusterDays: 30,
       databaseDays: 30,
+      databaseLoadHours: 30 * 24,
       filesDays: 30,
     },
     ...overrides,

@@ -1,143 +1,109 @@
+import { CompoundEntityRef } from '@backstage/catalog-model';
 import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
-import { Entity } from '@backstage/catalog-model';
+import { errorMessageOf } from './errorMessage';
 
-export const DAYS_IN_MONTH = 30.5;
+// The cluster cards read through this plugin's backend, which asks OpenCost
+// itself and returns only the figures a card shows. The browser sends an entity
+// reference, never a namespace or a label: the backend reads those from the
+// entity, under the cost read permission.
 
-// The cluster cost card reads a 7-day total and projects it to a month as 30/7 of it.
-export const CLUSTER_WINDOW = '7d';
-const CLUSTER_WINDOW_DAYS = 7;
-const CLUSTER_MONTH_DAYS = 30;
+/** The code the backend sends when this portal has no OpenCost address. */
+export const OPENCOST_NOT_CONFIGURED = 'opencost-not-configured';
 
-const SELECTOR_ANNOTATION = 'backstage.io/kubernetes-label-selector';
-// Exactly one `key=value` or `key==value`. Inequality, set-based and multi-term
-// selectors do not match, so they keep the namespace rules.
-const SINGLE_EQUALITY =
-  /^\s*([A-Za-z0-9][-A-Za-z0-9_./]*)\s*==?\s*([A-Za-z0-9][-A-Za-z0-9_.]*)\s*$/;
-
-export interface OpenCostAllocation {
+/** One workload's cost. A figure the cluster did not report is null, never zero. */
+export interface ClusterAllocation {
   name: string;
-  cpuCost: number;
-  ramCost: number;
-  gpuCost?: number;
-  pvCost?: number;
-  networkCost?: number;
-  sharedCost?: number;
-  externalCost?: number;
-  totalCost: number;
-  cpuEfficiency?: number;
-  ramEfficiency?: number;
-  totalEfficiency?: number;
+  cpuCost: number | null;
+  ramCost: number | null;
+  totalCost: number | null;
+  /** The share of the allocated resources that was used, from 0 to 1. */
+  efficiency: number | null;
 }
 
-export interface MatchedNamespaceAllocation {
-  namespace: string;
-  allocation: OpenCostAllocation;
-  monthlyProjection: number;
+export interface YesterdayClusterSpend {
+  window: 'yesterday';
+  spend: number | null;
+  /** The average efficiency of the workloads that cost something, from 0 to 1. */
+  efficiency: number | null;
 }
 
-function toMatchedAllocation(
-  namespace: string,
-  allocation: OpenCostAllocation,
-): MatchedNamespaceAllocation {
-  return {
-    namespace,
-    allocation,
-    monthlyProjection: Number(
-      ((allocation.totalCost || 0) * DAYS_IN_MONTH).toFixed(2),
-    ),
-  };
+/** The entity's 7-day cost. A null allocation means the cluster has no row for it. */
+export interface EntityClusterCost {
+  window: '7d';
+  allocation: ClusterAllocation | null;
 }
 
-export async function fetchOpenCostAllocations(
+export class ClusterCostError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.name = 'ClusterCostError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** True when this portal has no OpenCost address, so the card says the cost is off. */
+export function isClusterCostOff(error: unknown): boolean {
+  return (
+    error instanceof ClusterCostError && error.code === OPENCOST_NOT_CONFIGURED
+  );
+}
+
+/** True when the caller may not read this cost: the card asks for the permission. */
+export function isClusterCostForbidden(error: unknown): boolean {
+  return error instanceof ClusterCostError && error.status === 403;
+}
+
+async function getJson<T>(
   discoveryApi: DiscoveryApi,
   fetchApi: FetchApi,
-  // 'yesterday' is the most recent COMPLETE day. 'today' is a partial window
-  // (midnight → now), so any daily figure or *DAYS_IN_MONTH projection built
-  // on it would swing with the wall clock (~$0 right after midnight).
-  window: string = 'yesterday',
-  aggregate: string = 'namespace',
-  accumulate: boolean = false,
-): Promise<Record<string, OpenCostAllocation>> {
-  const baseUrl = await discoveryApi.getBaseUrl('proxy');
-  const response = await fetchApi.fetch(
-    `${baseUrl}/opencost/allocation/compute?window=${encodeURIComponent(
-      window,
-    )}&aggregate=${encodeURIComponent(aggregate)}${
-      accumulate ? '&accumulate=true' : ''
-    }`,
-  );
+  path: string,
+): Promise<T> {
+  const baseUrl = await discoveryApi.getBaseUrl('cost-insights-aws');
+  const response = await fetchApi.fetch(`${baseUrl}/${path}`);
 
   if (!response.ok) {
-    throw new Error(
-      `OpenCost proxy request failed with HTTP ${response.status}: ${response.statusText}`,
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: unknown;
+      code?: string;
+    };
+    throw new ClusterCostError(
+      response.status,
+      errorMessageOf(body.error, response.statusText),
+      body.code,
     );
   }
 
-  const json = await response.json();
-  if (!json?.data || !Array.isArray(json.data) || json.data.length === 0) {
-    return {};
-  }
-
-  return json.data[0] as Record<string, OpenCostAllocation>;
+  return (await response.json()) as T;
 }
 
-export function findMatchingNamespaceAllocation(
-  allocations: Record<string, OpenCostAllocation>,
-  entity: Entity,
-): MatchedNamespaceAllocation | null {
-  const explicitNs =
-    entity.metadata.annotations?.['backstage.io/kubernetes-namespace'];
-  if (explicitNs && allocations[explicitNs]) {
-    return toMatchedAllocation(explicitNs, allocations[explicitNs]);
-  }
-
-  const explicitK8sId =
-    entity.metadata.annotations?.['backstage.io/kubernetes-id'];
-  if (explicitK8sId && allocations[explicitK8sId]) {
-    return toMatchedAllocation(explicitK8sId, allocations[explicitK8sId]);
-  }
-
-  // Exact match on entity name (no substring matching to avoid collisions)
-  const entityName = entity.metadata.name;
-  if (entityName && allocations[entityName]) {
-    return toMatchedAllocation(entityName, allocations[entityName]);
-  }
-
-  return null;
-}
-
-export function parseLabelEquality(
-  selector: string | undefined,
-): { key: string; value: string } | null {
-  const match = selector?.match(SINGLE_EQUALITY);
-  return match ? { key: match[1], value: match[2] } : null;
-}
-
-export function clusterAggregate(entity: Entity): string {
-  const equality = parseLabelEquality(
-    entity.metadata.annotations?.[SELECTOR_ANNOTATION],
-  );
-  return equality ? `label:${equality.key}` : 'namespace';
-}
-
-export function findClusterAllocation(
-  allocations: Record<string, OpenCostAllocation>,
-  entity: Entity,
-): OpenCostAllocation | null {
-  const equality = parseLabelEquality(
-    entity.metadata.annotations?.[SELECTOR_ANNOTATION],
-  );
-  if (equality) {
-    // No namespace fallback: those rules would read a map keyed by label values.
-    return Object.prototype.hasOwnProperty.call(allocations, equality.value)
-      ? allocations[equality.value]
-      : null;
-  }
-  return (
-    findMatchingNamespaceAllocation(allocations, entity)?.allocation ?? null
+/** Yesterday's spend of the whole cluster. Needs the cost read permission. */
+export function fetchYesterdayClusterSpend(
+  discoveryApi: DiscoveryApi,
+  fetchApi: FetchApi,
+): Promise<YesterdayClusterSpend> {
+  return getJson<YesterdayClusterSpend>(
+    discoveryApi,
+    fetchApi,
+    'v1/cluster-cost/yesterday',
   );
 }
 
-export function clusterMonthlyProjection(windowTotal: number): number {
-  return (windowTotal * CLUSTER_MONTH_DAYS) / CLUSTER_WINDOW_DAYS;
+/** The 7-day cluster cost of one entity, read by the backend from the entity itself. */
+export function fetchEntityClusterCost(
+  discoveryApi: DiscoveryApi,
+  fetchApi: FetchApi,
+  entityRef: CompoundEntityRef,
+): Promise<EntityClusterCost> {
+  const entity = [entityRef.namespace, entityRef.kind, entityRef.name]
+    .map(encodeURIComponent)
+    .join('/');
+  return getJson<EntityClusterCost>(
+    discoveryApi,
+    fetchApi,
+    `v1/cluster-cost/entity/${entity}`,
+  );
 }

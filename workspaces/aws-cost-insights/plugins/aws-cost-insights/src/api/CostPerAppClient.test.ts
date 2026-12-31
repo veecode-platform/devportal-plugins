@@ -1,15 +1,12 @@
 import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
 import {
   CostPerAppError,
-  CostPerAppRow,
-  LineAmount,
   fetchAppCost,
+  fetchBillDays,
   fetchCostPerAppTable,
-  formatUsd,
   isOpenMonth,
   lastClosedMonth,
   recentMonths,
-  sortRows,
 } from './CostPerAppClient';
 
 const BASE = 'http://localhost:7007/api/cost-insights-aws';
@@ -65,7 +62,7 @@ describe('CostPerAppClient requests', () => {
       status: 502,
       statusText: 'Bad Gateway',
       json: async () => ({
-        error: 'fonte de custo indisponível',
+        error: 'cost source unavailable',
         source: 'aws-bill',
       }),
     });
@@ -78,79 +75,53 @@ describe('CostPerAppClient requests', () => {
     ).rejects.toBeInstanceOf(CostPerAppError);
   });
 
-  it.each([
-    [{ name: 'NotAllowedError', message: 'no access' }, 'no access'],
-    [{ name: 'NotAllowedError', message: '' }, 'Forbidden'],
-  ])('reads the text of a Backstage error body %j', async (error, message) => {
+  it('reads the whole sentence of an error the Backstage error middleware sends as an object', async () => {
     const fetchApi = fetchReturning({
       ok: false,
-      status: 403,
-      statusText: 'Forbidden',
-      json: async () => ({ error, response: { statusCode: 403 } }),
+      status: 500,
+      statusText: 'Internal Server Error',
+      json: async () => ({
+        error: { name: 'Error', message: 'the cost table could not be read' },
+        request: { method: 'GET', url: '/v1/cost-per-app/entity/x' },
+        response: { statusCode: 500 },
+      }),
     });
 
     await expect(
       fetchAppCost(discoveryApi, fetchApi, APP_A, '2026-11'),
-    ).rejects.toMatchObject({ status: 403, message });
+    ).rejects.toMatchObject({
+      status: 500,
+      message: 'the cost table could not be read',
+    });
   });
 
-  it('sends the chosen sort with the table request', async () => {
-    const fetchApi = fetchReturning({
-      ok: true,
-      json: async () => ({ rows: [] }),
-    });
+  it('asks the table route for one month', async () => {
+    const table = { rows: [] };
+    const fetchApi = fetchReturning({ ok: true, json: async () => table });
 
-    await fetchCostPerAppTable(
-      discoveryApi,
-      fetchApi,
-      '2026-11',
-      'databaseAndFiles',
-    );
+    await expect(
+      fetchCostPerAppTable(discoveryApi, fetchApi, '2026-11'),
+    ).resolves.toEqual(table);
 
     expect(fetchApi.fetch).toHaveBeenCalledWith(
-      `${BASE}/v1/cost-per-app?month=2026-11&sort=databaseAndFiles`,
+      `${BASE}/v1/cost-per-app?month=2026-11`,
     );
   });
-});
 
-describe('sortRows', () => {
-  const amounts = {} as Record<string, LineAmount>;
-  const row = (
-    app: string,
-    total: number | null,
-    databaseAndFiles: number | null,
-  ): CostPerAppRow => ({
-    app,
-    amounts: amounts as CostPerAppRow['amounts'],
-    total,
-    databaseAndFiles,
-    database: null,
-  });
+  it('asks the bill route for the days of a period', async () => {
+    const days = [{ date: '2026-11-01', services: { RDS: 2 } }];
+    const fetchApi = fetchReturning({ ok: true, json: async () => ({ days }) });
 
-  it('orders by total, puts unmeasured totals last, and breaks ties by name', () => {
-    const rows = [
-      row('b', 10, 1),
-      row('a', null, 9),
-      row('c', 10, 2),
-      row('d', 30, 0),
-    ];
+    await expect(
+      fetchBillDays(discoveryApi, fetchApi, {
+        from: '2026-11-01',
+        to: '2026-12-01',
+      }),
+    ).resolves.toEqual(days);
 
-    expect(sortRows(rows, 'total').map(r => r.app)).toEqual([
-      'd',
-      'b',
-      'c',
-      'a',
-    ]);
-  });
-
-  it('orders by database plus files when chosen', () => {
-    const rows = [row('b', 10, 1), row('a', 99, 9), row('c', 10, 2)];
-
-    expect(sortRows(rows, 'databaseAndFiles').map(r => r.app)).toEqual([
-      'a',
-      'c',
-      'b',
-    ]);
+    expect(fetchApi.fetch).toHaveBeenCalledWith(
+      `${BASE}/v1/cost-per-app/bill?from=2026-11-01&to=2026-12-01`,
+    );
   });
 });
 
@@ -181,12 +152,5 @@ describe('month helpers', () => {
 
     expect(isOpenMonth('2026-12', today)).toBe(true);
     expect(isOpenMonth('2026-11', today)).toBe(false);
-  });
-});
-
-describe('formatUsd', () => {
-  it('formats with two decimals and a dollar sign', () => {
-    expect(formatUsd(1.5)).toBe('$1.50');
-    expect(formatUsd(0)).toBe('$0.00');
   });
 });

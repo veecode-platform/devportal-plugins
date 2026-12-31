@@ -13,6 +13,7 @@
 
 import { compareKeys, Micros, splitByWeight, sumMicros } from './allocate';
 import { DatabaseIdleRule } from '../config/types';
+import { ClusterUsage } from './clusterUsage';
 import { DatabaseServerSplit } from './databaseServer';
 
 export const COST_LINE_KEYS = [
@@ -35,26 +36,26 @@ export type CostLineDefinition = {
 
 /**
  * Where each line's value comes from and how it is divided among apps.
- * Labels are pt-BR for the portal.
+ * The labels are English API metadata; the UI has its own translated names.
  */
 export const COST_LINE_DEFINITIONS: Record<CostLineKey, CostLineDefinition> = {
   clusterDirect: {
-    label: 'Cluster direto',
+    label: 'Cluster direct',
     source: 'opencost',
     split: 'direct',
   },
   idle: {
-    label: 'Ociosidade do cluster',
+    label: 'Cluster idle',
     source: 'opencost',
     split: 'weight',
   },
   database: {
-    label: 'Banco',
+    label: 'Database',
     source: 'aws-bill',
     split: 'usage',
   },
   files: {
-    label: 'Arquivos',
+    label: 'Files',
     source: 'aws-bill',
     split: 'usage',
   },
@@ -89,17 +90,30 @@ export type Coverage = {
   clusterDays: number;
   /** Days, among the cluster days, with database sizes, behind the database line. */
   databaseDays: number;
+  /** Hours of the database days with a load sample; the others take the average of these. */
+  databaseLoadHours: number;
   /** Days, among the cluster days, with volume sizes, behind the files line. */
   filesDays: number;
 };
 
+/** What the account paid for the cluster, and who used it. */
+export type ClusterCost = {
+  /** Every EC2 instance on the bill; an instance outside the cluster is in it too. */
+  machines: Micros;
+  controlPlane: Micros;
+  /** Null when no day of the period has cluster data. */
+  usage: ClusterUsage | null;
+};
+
 export type CostInputs = {
   billTotal: Micros;
+  cluster: ClusterCost;
   /** False when no day of the period has cluster data; the cluster-weighted lines are then unknown, never zero. */
   clusterAvailable: boolean;
+  /** OpenCost's cost per app, times the price factor of the period, as in the two fields below. */
   clusterDirect: Readonly<Record<string, Micros>>;
   clusterWithIdle: Readonly<Record<string, Micros>>;
-  /** The platform namespaces' OpenCost cost; the platform line, not divided among apps. */
+  /** The platform namespaces' cluster cost; the platform line, not divided among apps. */
   platformServices: Micros;
   database: DatabaseInputs;
   files: {
@@ -141,6 +155,7 @@ export type AppCost = {
   amounts: CostAmounts;
   database: DatabaseDetail | null;
   databaseAndFiles: Micros | null;
+  /** Null without cluster data. A database or files line with no measurement is left out. */
   total: Micros | null;
 };
 
@@ -161,6 +176,7 @@ export type CostPerAppReport = {
   rows: AppCost[];
   platform: PlatformCost;
   unassigned: UnassignedCost;
+  cluster: ClusterCost;
   databaseServer: DatabaseServer | null;
   coverage: Coverage;
 };
@@ -184,6 +200,22 @@ function sumWhenAvailable(values: readonly LineValue[]): Micros | null {
     amounts.push(value.amount);
   }
   return sumMicros(amounts);
+}
+
+/**
+ * An app's total needs the cluster lines, which every app has. The database and
+ * files lines join it when they were measured; when they were not, their cost
+ * stays in not assigned, so the parts still add up to the bill.
+ */
+function appTotal(amounts: CostAmounts): Micros | null {
+  const cluster = sumWhenAvailable([amounts.clusterDirect, amounts.idle]);
+  if (cluster === null) {
+    return null;
+  }
+  const measured = [amounts.database, amounts.files].map(value =>
+    value.status === 'ok' ? value.amount : (0 as Micros),
+  );
+  return sumMicros([cluster, ...measured]);
 }
 
 function assignedTo(rows: readonly AppCost[], key: CostLineKey): Micros {
@@ -288,7 +320,7 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
       amounts,
       database: detail,
       databaseAndFiles: sumWhenAvailable([amounts.database, amounts.files]),
-      total: sumWhenAvailable(COST_LINE_KEYS.map(key => amounts[key])),
+      total: appTotal(amounts),
     };
   });
 
@@ -302,6 +334,7 @@ export function buildCostPerApp(inputs: CostInputs): CostPerAppReport {
     coverage: inputs.coverage,
     rows,
     platform,
+    cluster: inputs.cluster,
     databaseServer: serverReport(database, server),
     unassigned: {
       amounts: {

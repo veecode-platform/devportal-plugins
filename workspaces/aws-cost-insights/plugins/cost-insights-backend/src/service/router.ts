@@ -36,6 +36,9 @@ import {
   ownerRouteEntityRef,
   setCostPerAppAccess,
 } from '../costPerApp/router';
+import { missingSettings } from '../costPerApp/missingSettings';
+import { createClusterCostRouter } from '../clusterCost/router';
+import { ClusterCostSource } from '../clusterCost/source';
 import { CostInsightsAwsConfig } from '../config';
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import { Config } from '@backstage/config';
@@ -53,13 +56,18 @@ export interface RouterOptions {
   costPerApp?: CostPerAppSource;
 }
 
-// A business app is the System in the default namespace that carries its
+// An app is the entity of the configured kind and namespace that carries its
 // name. Cost rows are keyed by that name alone, so an owner of an entity of
 // another kind or namespace with the same name must not read them.
-function isAppSystem(entityRef: CompoundEntityRef): boolean {
+function isAppEntity(
+  entityRef: CompoundEntityRef,
+  appEntity: CostInsightsAwsConfig['costPerApp']['appEntity'],
+): boolean {
+  const same = (a: string, b: string) =>
+    a.toLocaleLowerCase('en-US') === b.toLocaleLowerCase('en-US');
   return (
-    entityRef.kind.toLocaleLowerCase('en-US') === 'system' &&
-    entityRef.namespace.toLocaleLowerCase('en-US') === 'default'
+    same(entityRef.kind, appEntity.kind) &&
+    same(entityRef.namespace, appEntity.namespace)
   );
 }
 
@@ -122,9 +130,10 @@ export async function createRouter(
   // '/v1' also structurally excludes /health, which stays unauthenticated.
   //
   // Without the permission, a user may still read the owner route of an app
-  // System they own. Every other /v1 route, including the admin table and
-  // the tag-filtered /v1/entity route, stays behind the permission: an owner
-  // can edit the tags in their own catalog-info.
+  // they own. Every other /v1 route, including the admin table, the
+  // cluster cost routes and the tag-filtered /v1/entity route, stays behind
+  // the permission: an owner can edit the tags and annotations in their own
+  // catalog-info.
   async function authorizeV1(
     request: express.Request,
   ): Promise<CostPerAppAccess> {
@@ -140,7 +149,7 @@ export async function createRouter(
     const entityRef = ownerRouteEntityRef(request.path);
     if (
       entityRef &&
-      isAppSystem(entityRef) &&
+      isAppEntity(entityRef, config.costPerApp.appEntity) &&
       (await callerOwnsEntity({ catalog, userInfo, credentials, entityRef }))
     ) {
       return 'owner';
@@ -167,8 +176,14 @@ export async function createRouter(
     router.use((req, res, next) => {
       // The cost per app reads days the hourly task keeps adding, so a cached
       // answer would hide them; its source caches the Cost Explorer bill instead.
-      // Express matches routes without regard to case, so the check does too.
-      if (req.path.toLowerCase().startsWith('/v1/cost-per-app')) {
+      // The cluster reads are kept by their own source: yesterday for the UTC
+      // day, the 7-day read for an hour. Express matches routes without regard
+      // to case, so the check does too.
+      const path = req.path.toLowerCase();
+      if (
+        path.startsWith('/v1/cost-per-app') ||
+        path.startsWith('/v1/cluster-cost')
+      ) {
         next();
         return;
       }
@@ -201,9 +216,28 @@ export async function createRouter(
 
   if (costPerApp) {
     router.use(
-      createCostPerAppRouter({ source: costPerApp, catalog, httpAuth }),
+      createCostPerAppRouter({
+        source: costPerApp,
+        catalog,
+        httpAuth,
+        missingSettings: missingSettings(config.costPerApp),
+      }),
     );
   }
+
+  router.use(
+    createClusterCostRouter({
+      source: new ClusterCostSource({
+        baseUrl: config.costPerApp.opencostBaseUrl,
+        cache: config.cache.enable ? cache : undefined,
+        cacheTtlMs: config.cache.defaultTtl,
+        cacheReadTimeoutMs: config.cache.readTimeout,
+      }),
+      catalog,
+      httpAuth,
+      logger,
+    }),
+  );
 
   router.get(
     '/v1/entity/:namespace/:kind/:name/:intervals',

@@ -1,7 +1,5 @@
-/* eslint-disable jest/no-standalone-expect -- já falhavam neste arquivo antes do bump para o 1.54.9 */
-// eslint-disable-next-line no-restricted-syntax -- o teste confere o próprio React
-import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { ResponseError } from '@backstage/errors';
 import { TestApiProvider, mockApis } from '@backstage/test-utils';
 import { errorApiRef, ErrorApi } from '@backstage/core-plugin-api';
 import { translationApiRef } from '@backstage/core-plugin-api/alpha';
@@ -57,7 +55,6 @@ describe('CleanEntityCostCard', () => {
   };
 
   beforeEach(() => {
-    expect(React).toBeDefined();
     jest.clearAllMocks();
     currentEntity = mockEntity;
   });
@@ -95,53 +92,55 @@ describe('CleanEntityCostCard', () => {
     expect(mockClient.getCatalogEntityDailyCost).not.toHaveBeenCalled();
   });
 
-  it('titles the card with its own period and shows that period total', async () => {
-    const mockClient = {
-      getCatalogEntityDailyCost: jest
-        .fn()
-        .mockResolvedValue(sampleAwsCost as any),
-    };
+  it('shows the total of its own period, and names what it covers', async () => {
+    renderCard({
+      getCatalogEntityDailyCost: jest.fn().mockResolvedValue(sampleAwsCost),
+    });
 
-    renderCard(mockClient);
-
+    expect(await screen.findByText('Total, Past 30 Days')).toBeInTheDocument();
     expect(
-      await screen.findByText('AWS resources with your tags · Past 30 Days'),
+      screen.getByText('AWS resources of this entity'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Total, Past 30 Days')).toBeInTheDocument();
-    expect(screen.getByText('$20.00')).toBeInTheDocument();
+    expect(screen.getAllByText('$20.00').length).toBeGreaterThan(0);
   });
 
-  it('names every service in the breakdown legend', async () => {
-    const twoServices = {
-      id: 'test-service',
-      aggregation: [{ date: '2026-09-01', amount: 15 }],
-      groupedCosts: {
-        service: [
-          {
-            id: 'AmazonEC2',
-            aggregation: [{ date: '2026-09-01', amount: 10 }],
-          },
-          {
-            id: 'AmazonS3',
-            aggregation: [{ date: '2026-09-01', amount: 5 }],
-          },
-        ],
-      },
-    };
-    const mockClient = {
-      getCatalogEntityDailyCost: jest
-        .fn()
-        .mockResolvedValue(twoServices as any),
-    };
+  it('lists every service of the period, highest first', async () => {
+    renderCard({
+      getCatalogEntityDailyCost: jest.fn().mockResolvedValue({
+        id: 'test-service',
+        aggregation: [{ date: '2026-09-01', amount: 15 }],
+        groupedCosts: {
+          service: [
+            {
+              id: 'AmazonS3',
+              aggregation: [{ date: '2026-09-01', amount: 5 }],
+            },
+            {
+              id: 'AmazonEC2',
+              aggregation: [{ date: '2026-09-01', amount: 10 }],
+            },
+          ],
+        },
+      }),
+    });
 
-    renderCard(mockClient);
+    const services = await screen.findByRole('table', { name: 'By service' });
+    expect(
+      within(services)
+        .getAllByRole('row')
+        .map(row => row.textContent),
+    ).toEqual(['EC2$10.00', 'S3$5.00']);
+  });
 
-    fireEvent.click(
-      await screen.findByRole('tab', { name: 'Breakdown by service' }),
-    );
+  it('shows the total of an entity whose kind is not split by service', async () => {
+    renderCard({
+      getCatalogEntityDailyCost: jest.fn().mockResolvedValue({
+        id: 'test-service',
+        aggregation: [{ date: '2026-09-01', amount: 15 }],
+      }),
+    });
 
-    expect(screen.getByText('AmazonEC2')).toBeInTheDocument();
-    expect(screen.getByText('AmazonS3')).toBeInTheDocument();
+    expect((await screen.findAllByText('$15.00')).length).toBeGreaterThan(0);
   });
 
   it('renders the error state when the AWS query fails', async () => {
@@ -158,5 +157,22 @@ describe('CleanEntityCostCard', () => {
         screen.getByText(/Error fetching entity cost data: AWS Rate Limit/i),
       ).toBeInTheDocument(),
     );
+  });
+
+  it('names the missing permission when the backend refuses the cost', async () => {
+    renderCard({
+      getCatalogEntityDailyCost: jest.fn().mockRejectedValue(
+        await ResponseError.fromResponse({
+          status: 403,
+          statusText: 'Forbidden',
+          headers: new Headers(),
+          text: async () => '',
+        } as any),
+      ),
+    });
+
+    expect(
+      await screen.findByText(/You do not have permission to see AWS costs/),
+    ).toHaveTextContent('cost-insights-aws.cost.read');
   });
 });

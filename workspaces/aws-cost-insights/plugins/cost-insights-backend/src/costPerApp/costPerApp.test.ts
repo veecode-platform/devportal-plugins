@@ -221,11 +221,24 @@ describe('buildCostPerApp', () => {
     expect(rowFor(report, 'app-a').amounts.database).toEqual(UNAVAILABLE);
     expect(rowFor(report, 'app-a').database).toBeNull();
     expect(rowFor(report, 'app-a').databaseAndFiles).toBeNull();
-    expect(rowFor(report, 'app-a').total).toBeNull();
     expect(report.unassigned.amounts.database).toEqual(UNAVAILABLE);
     expect(report.unassigned.databaseAndFiles).toBeNull();
-    expect(report.unassigned.total).toBeNull();
     expect(report.databaseServer).toBeNull();
+  });
+
+  it('leaves an unmeasured database and files out of the app totals and their cost in not assigned', () => {
+    const base = fixtureInputs();
+    const report = buildCostPerApp(
+      fixtureInputs({
+        database: { ...base.database, server: null, sizeBytes: {} },
+        files: { ...base.files, available: false, weights: {} },
+      }),
+    );
+
+    expect(rowFor(report, 'app-a').total).toBe(usd(14));
+    expect(rowFor(report, 'app-b').total).toBe(usd(42));
+    expect(report.unassigned.total).toBe(usd(30));
+    expect(sumOfParts(report)).toBe(report.bill);
   });
 
   it('reports zero shares, not NaN, when the month has no instance cost', () => {

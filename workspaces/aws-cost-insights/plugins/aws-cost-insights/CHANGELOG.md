@@ -1,5 +1,76 @@
 # @veecode-platform/plugin-aws-cost-insights
 
+## 0.11.0
+
+### Minor Changes
+
+- The cost page with four tabs, the prices of the bill and the settings of 0.7.0 to 0.10.0 reach the 4.x line, on Backstage 1.54.9 and the new frontend system.
+
+  - A user without the `cost-insights-aws.cost.read` permission reads the name of that permission on every tab of the cost page, on the Costs tab and on the two cluster cost cards.
+  - Without `aws.costInsights.opencost.baseUrl`, the two cluster cost cards name that setting.
+  - Set `aws.costInsights.opencost.baseUrl` in the backend. The cards no longer read OpenCost through the Backstage proxy, so a proxy entry kept only for them can go.
+
+## 0.10.0
+
+### Minor Changes
+
+- d203c96: With `aws.costInsights.costExplorer.costMetric` set to `AmortizedCost` or `NetAmortizedCost`, the cluster lines of the cost per app follow what the bill charged for the EC2 machines, instead of OpenCost's list price. When those machines cost less than the whole cluster does in OpenCost, for example with Savings Plans or Spot, the cost page and the Costs tab change:
+
+  - The cluster and idle lines of each app, and the platform services line, go down in the same proportion.
+  - The unassigned cost goes up by the same amount.
+  - The bill total and the shares of the cluster's capacity stay as they are.
+
+  OpenCost's cost of the cluster also has volumes, load balancers and network, so the lines can go down at list price too. In the month in progress, only the days that are both on the bill and measured are compared.
+
+  The report is computed when it is asked for, so past months change too. The lines keep OpenCost's price with any other metric, `UnblendedCost` (the default) included, when the bill has no cost for EC2 machines, or when the machines on the bill cost more than the cluster does in OpenCost.
+
+  The in-cluster spend of yesterday and the 7-day cluster cost of an entity keep OpenCost's prices, and their cards now say so.
+
+- 1b77143: The cost per app needs both `aws.costInsights.opencost.baseUrl` and `aws.costInsights.thanos.baseUrl` for its cluster, database and files lines. When only one of them is set, the backend logs a warning at startup that names the other. The cost page names each address that has no value, and the lines that need it.
+
+  The database line also needs `aws.costInsights.usage.databaseVcpus`, the number of vCPUs of the database server. When it has no value, the cost page names it, and the backend logs one more warning at startup if either address is set.
+
+- 9d83caf: Settings say which catalog entity is an app and how its namespaces and databases are named:
+
+  - `aws.costInsights.appEntity.kind` and `aws.costInsights.appEntity.namespace`: the entity whose name is the app's name. The default is a `System` in the `default` namespace. The owner route, the Costs tab and the links of the cost page follow it.
+  - `aws.costInsights.usage.namespaceTemplate`: the default is `{app}-{environment}`.
+  - `aws.costInsights.usage.databaseTemplate`: the default is `{app}_{environment}`.
+
+  With these keys unset, the figures and the stored days stay as they are. A new `databaseTemplate` makes the backend read the last 28 days again; the days before them count as not measured while it is in place.
+
+## 0.9.0
+
+### Minor Changes
+
+- The cost page has four tabs instead of one long list and a "Diagnostics" section. Overview shows how the bill splits between the apps, the platform, the idle database and other costs, the apps that cost the most, the cluster and the database, the cost of each day and the last six months. Applications lists the apps beside the detail of the one chosen, and folds the smallest into one row. Cluster and database shows what each one costs, who used it, and how much of the money was idle, and ends with the cluster's spend and efficiency of yesterday. AWS bill shows any period by day and by service, for the current account, a group, a linked account or the whole organization. The tab, the month and the app are in the address.
+
+  Cards sit on one three-column grid with fixed heights, and on one column in a narrow window.
+
+- The Costs tab of an app shows the month and the last six months side by side. The technical section is gone: the AWS cost of the entity's tags shows under the month to holders of the cost read permission, by day and by service, or as one total for a kind that the backend does not split by service. Under it, the entity's cluster cost shows to the same holders when the entity has the label selector annotation.
+- An app of the list links to the Costs tab of its System. It linked to a Component of the same name, which an app does not have.
+- Amounts follow the language of the portal, a share under 0.1% no longer shows as 0%, and a custom period starts on the day chosen instead of the day before.
+- The two cluster cost cards keep their figures and states. The spend of yesterday is the last row of the Cluster and database tab, whatever month it shows. The cluster cost of an entity is on its Costs tab, after the AWS card. A missing figure shows a dash, never zero.
+- The daily chart, the AWS bill of the configured account, and the cost of the cluster, need version 0.17.0 of the backend. With an older one, the other scopes of the AWS bill and the rest of the page still work.
+
+## 0.8.0
+
+### Minor Changes
+
+- 6c1edbb: The cluster cost cards read their figures through this plugin's backend instead of the Backstage proxy, so a portal can close that proxy. The backend reads OpenCost itself, at `aws.costInsights.opencost.baseUrl`, and answers two new routes:
+
+  - `GET /v1/cluster-cost/yesterday` gives the cluster's spend and efficiency of yesterday. It needs the cost read permission.
+  - `GET /v1/cluster-cost/entity/:namespace/:kind/:name` gives the 7-day cost of one entity. The server reads the namespace or label from the entity, and the browser sends only the entity reference. It needs the cost read permission too.
+
+  Each read is reduced to the fields the cards show. With the response cache on, yesterday's read is kept for the cache's default TTL (a day unless configured) and the 7-day read for an hour, so an app published during the day shows within that hour. Concurrent reads of one figure share one OpenCost call, and a read is given up after 45 seconds. Without `opencost.baseUrl` the routes answer 503 with the code `opencost-not-configured`, and the cards say the cost is off. The frontend no longer calls the proxy path for OpenCost.
+
+  Upgrade the backend to 0.16.0 and set `opencost.baseUrl` before the frontend goes to 0.8.0 and before you close the proxy: an older backend does not have these routes.
+
+## 0.7.0
+
+### Minor Changes
+
+- A month with no database or files measurement shows each app's total for what was measured, with one note that names the lines left out, instead of a warning that counts every app. The history marks that month as incomplete, and two months are compared only when their totals leave out the same lines. The coverage note also says how many hours of database use were measured when some are missing.
+
 ## 0.6.1
 
 ### Patch Changes

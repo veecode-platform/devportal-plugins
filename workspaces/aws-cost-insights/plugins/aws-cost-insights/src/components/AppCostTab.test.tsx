@@ -1,7 +1,14 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TestApiProvider, mockApis } from '@backstage/test-utils';
 import {
+  configApiRef,
   discoveryApiRef,
   errorApiRef,
   fetchApiRef,
@@ -18,8 +25,7 @@ const COST_BASE = 'http://localhost:7007/api/cost-insights-aws';
 const LABEL_SELECTOR = 'backstage.io/kubernetes-label-selector';
 const LABEL = 'app.kubernetes.io/part-of=sample-app';
 const TAGS = 'aws.amazon.com/cost-insights-tags';
-const AWS_TITLE = 'AWS resources with your tags · Past 30 Days';
-const CLUSTER_TITLE = 'In-cluster spend · last 7 days';
+const AWS_TITLE = 'AWS resources of this entity';
 
 type Reply = { status: number; body: unknown };
 
@@ -58,7 +64,7 @@ afterEach(() => {
 const MEASURED_LINES = [
   {
     key: 'clusterDirect',
-    label: 'Cluster direto',
+    label: 'Cluster direct',
     source: 'opencost',
     split: 'direct',
     status: 'ok',
@@ -66,7 +72,7 @@ const MEASURED_LINES = [
   },
   {
     key: 'idle',
-    label: 'Ociosidade',
+    label: 'Cluster idle',
     source: 'opencost',
     split: 'weight',
     status: 'ok',
@@ -74,7 +80,7 @@ const MEASURED_LINES = [
   },
   {
     key: 'database',
-    label: 'Banco',
+    label: 'Database',
     source: 'aws-bill',
     split: 'usage',
     status: 'ok',
@@ -82,7 +88,7 @@ const MEASURED_LINES = [
   },
   {
     key: 'files',
-    label: 'Arquivos',
+    label: 'Files',
     source: 'aws-bill',
     split: 'usage',
     status: 'ok',
@@ -115,12 +121,15 @@ function incompleteCost(month: string) {
   };
 }
 
+// The backend's answer when the month has no database measurement: the total
+// holds the other lines.
+function withoutDatabase(month: string) {
+  return { ...incompleteCost(month), total: 14.5 };
+}
+
 // Answers by the month in the URL; any month not overridden is measured.
 function routeCosts(overrides: Record<string, Reply> = {}) {
   return (url: string): Reply => {
-    if (url.includes('allocation/compute')) {
-      return { status: 200, body: { data: [{}] } };
-    }
     const month = /month=(\d{4}-\d{2})/.exec(url)?.[1] ?? '';
     return overrides[month] ?? { status: 200, body: measuredCost(month) };
   };
@@ -138,6 +147,32 @@ const sampleAwsCost = {
     ],
   },
 };
+
+const CLUSTER_TITLE = 'In-cluster spend · last 7 days';
+const CLUSTER_ALLOCATION = {
+  name: 'sample-app',
+  cpuCost: 1.5,
+  ramCost: 2.25,
+  totalCost: 3.75,
+  efficiency: 0.5,
+};
+
+// The in-cluster route answers the allocation; the cost routes answer as routeCosts does.
+function routeWithCluster(
+  reply: Reply = {
+    status: 200,
+    body: { window: '7d', allocation: CLUSTER_ALLOCATION },
+  },
+) {
+  const costs = routeCosts();
+  return (url: string): Reply =>
+    url.includes('/v1/cluster-cost/') ? reply : costs(url);
+}
+
+const askedForCluster = (fetchApi: { fetch: jest.Mock }) =>
+  fetchApi.fetch.mock.calls.some(([url]) =>
+    String(url).includes('/v1/cluster-cost/'),
+  );
 
 // The app's System by default, as the platform registers a business app.
 function entityWith(
@@ -160,13 +195,18 @@ const mockDiscoveryApi = {
   getBaseUrl: jest.fn().mockResolvedValue(COST_BASE),
 } as unknown as DiscoveryApi;
 
+type RenderOptions = {
+  search?: string;
+  route?: (url: string) => Reply;
+  /** aws.costInsights.appEntity in the portal config. */
+  appEntity?: { kind?: string; namespace?: string };
+};
+
 function renderTab({
   search = '',
   route = routeCosts(),
-}: {
-  search?: string;
-  route?: (url: string) => Reply;
-}) {
+  appEntity,
+}: RenderOptions) {
   const fetchApi = {
     fetch: jest.fn(async (url: string) => {
       const reply = route(url);
@@ -187,6 +227,12 @@ function renderTab({
     <TestApiProvider
       apis={[
         [translationApiRef, mockApis.translation()],
+        [
+          configApiRef,
+          mockApis.config({
+            data: appEntity ? { aws: { costInsights: { appEntity } } } : {},
+          }),
+        ],
         [errorApiRef, mockErrorApi],
         [discoveryApiRef, mockDiscoveryApi],
         [fetchApiRef, fetchApi as unknown as FetchApi],
@@ -224,10 +270,7 @@ beforeEach(() => {
   mockCostRead = { loading: false, allowed: true };
 });
 
-function renderFor(
-  entity: Entity,
-  options: { search?: string; route?: (url: string) => Reply } = {},
-) {
+function renderFor(entity: Entity, options: RenderOptions = {}) {
   mockEntity = entity;
   return renderTab(options);
 }
@@ -239,11 +282,12 @@ describe('EntityAppCostContent', () => {
     expect(
       await screen.findByRole('heading', { name: 'Cost of sample-app' }),
     ).toBeInTheDocument();
-    expect(await screen.findByText('$21.50')).toBeInTheDocument();
+    expect((await screen.findAllByText('$21.50')).length).toBeGreaterThan(0);
     expect(screen.getByText('in November 2026')).toBeInTheDocument();
+    // Database 7 and files 0.5.
     expect(
       within(
-        screen.getByText(/Database \+ files/).parentElement as HTMLElement,
+        screen.getByText('Your data').closest('tr') as HTMLElement,
       ).getByText('$7.50'),
     ).toBeInTheDocument();
     expect(screen.getByText('Your app in the cluster')).toBeInTheDocument();
@@ -257,7 +301,7 @@ describe('EntityAppCostContent', () => {
   it('says the platform costs are in the admin view, and shows the owner no platform or shared line', async () => {
     renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }));
 
-    expect(await screen.findByText('$21.50')).toBeInTheDocument();
+    expect((await screen.findAllByText('$21.50')).length).toBeGreaterThan(0);
     expect(
       screen.getByText(
         'Platform costs (platform services and shared AWS) are kept in their own line in the admin view, not in your app’s cost.',
@@ -297,12 +341,50 @@ describe('EntityAppCostContent', () => {
     expect(screen.queryByText('$0.00')).toBeNull();
   });
 
+  it('shows the total without an unmeasured database, says so, and does not compare it with a full month', async () => {
+    renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }), {
+      route: routeCosts({
+        '2026-11': { status: 200, body: withoutDatabase('2026-11') },
+      }),
+    });
+
+    expect(
+      await screen.findByText(
+        'Not measured this month: Database. The total leaves that cost out.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('$14.50').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Incomplete:/)).toBeNull();
+    expect(
+      await screen.findByText('No comparable data for October 2026'),
+    ).toBeInTheDocument();
+  });
+
+  it('marks a history month whose total leaves a line out', async () => {
+    renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }), {
+      route: routeCosts({
+        '2026-09': { status: 200, body: withoutDatabase('2026-09') },
+      }),
+    });
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'September 2026: $14.50 · Incomplete',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '* The total leaves out a line that the month did not measure.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('says there is no cost when the month answers not found', async () => {
     renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }), {
       route: routeCosts({
         '2026-11': {
           status: 404,
-          body: { error: 'app sem custo registrado no mês' },
+          body: { error: 'no cost recorded for the app in the month' },
         },
       }),
     });
@@ -322,7 +404,7 @@ describe('EntityAppCostContent', () => {
         if (attempts === 1) {
           return {
             status: 502,
-            body: { error: 'fonte indisponível', source: 'aws-bill' },
+            body: { error: 'source unavailable', source: 'aws-bill' },
           };
         }
       }
@@ -337,7 +419,7 @@ describe('EntityAppCostContent', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByText('$21.50')).toBeInTheDocument();
+    expect((await screen.findAllByText('$21.50')).length).toBeGreaterThan(0);
     const november = fetchApi.fetch.mock.calls.filter(([url]) =>
       String(url).includes('month=2026-11'),
     );
@@ -365,125 +447,181 @@ describe('EntityAppCostContent', () => {
         'The link asks for "2025-01", which this page does not offer. Showing November 2026.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText('in November 2026')).toBeInTheDocument();
+    expect(await screen.findByText('in November 2026')).toBeInTheDocument();
   });
 
-  it('loads the six-month history only when it is opened', async () => {
-    const fetchApi = renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }));
+  it('shows the last six months, the open one included, and moves to the month chosen', async () => {
+    renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }));
 
-    expect(await screen.findByText('$21.50')).toBeInTheDocument();
-    const before = fetchApi.fetch.mock.calls.map(([url]) => String(url));
-    expect(before.some(url => url.includes('month=2026-06'))).toBe(false);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Last 6 months' }));
-
+    expect(await screen.findByText('in November 2026')).toBeInTheDocument();
     expect(
-      await screen.findByRole('button', { name: 'June 2026' }),
+      await screen.findByRole('button', { name: 'December 2026: $21.50' }),
     ).toBeInTheDocument();
-    expect(
-      fetchApi.fetch.mock.calls.some(([url]) =>
-        String(url).includes('month=2026-06'),
-      ),
-    ).toBe(true);
+    expect(screen.queryByRole('button', { name: /^June 2026/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'August 2026' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'August 2026: $21.50' }),
+    );
 
     expect(await screen.findByText('in August 2026')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'This month' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    expect(
+      screen.getByRole('button', { name: 'August 2026: $21.50' }),
+    ).toHaveAttribute('aria-current', 'true');
   });
 
-  it('marks a month with no cost, a failed month, and an incomplete month in the history', async () => {
+  it('tells a month with no cost, a failed month, and a month with no total apart', async () => {
     renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }), {
       route: routeCosts({
-        '2026-08': { status: 404, body: { error: 'sem custo' } },
-        '2026-07': { status: 500, body: { error: 'falha' } },
+        '2026-08': { status: 404, body: { error: 'no cost' } },
+        '2026-07': { status: 500, body: { error: 'failed' } },
         '2026-09': { status: 200, body: incompleteCost('2026-09') },
       }),
     });
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Last 6 months' }),
-    );
-
-    expect(await screen.findByText('No cost')).toBeInTheDocument();
-    expect(await screen.findByText('Could not load')).toBeInTheDocument();
-    expect(await screen.findByText('Incomplete')).toBeInTheDocument();
+    for (const name of [
+      'August 2026: No cost',
+      'July 2026: Could not load',
+      'September 2026: Not measured this month · Incomplete',
+    ]) {
+      expect(await screen.findByRole('button', { name })).toHaveTextContent(
+        '—',
+      );
+    }
   });
 
-  it('keeps technical details collapsed, then shows the cards its annotations allow', async () => {
+  it('shows the AWS card under the month to a holder of the cost read permission', async () => {
     renderFor(
       entityWith({ [LABEL_SELECTOR]: LABEL, [TAGS]: 'Name=sample-app' }),
     );
 
-    const details = screen.getByRole('button', { name: /Technical details/ });
-    expect(details).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText(AWS_TITLE)).toBeNull();
-
-    fireEvent.click(details);
-
     expect(await screen.findByText(AWS_TITLE)).toBeInTheDocument();
-    expect(await screen.findByText(CLUSTER_TITLE)).toBeInTheDocument();
+    expect(await screen.findByText('Cost of sample-app')).toBeInTheDocument();
   });
 
-  it('shows only the AWS card, and no month card, for an entity with tags and no label selector', async () => {
+  it('shows only the AWS card for an entity with tags and no label selector', async () => {
     renderFor(entityWith({ [TAGS]: 'Name=sample-app' }));
 
-    expect(screen.queryByText('Cost of sample-app')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Technical details/ }));
-
     expect(await screen.findByText(AWS_TITLE)).toBeInTheDocument();
-    expect(screen.queryByText(CLUSTER_TITLE)).toBeNull();
+    expect(screen.queryByText('Cost of sample-app')).toBeNull();
   });
 
   it('shows the not-configured notice once when neither annotation is present', async () => {
     renderFor(entityWith({}));
 
     expect(await screen.findByTestId('no-annotation-info')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Technical details/ }),
-    ).toBeNull();
     expect(screen.queryByText('Cost of sample-app')).toBeNull();
   });
 
   it.each([
     ['without the cost read permission', { loading: false, allowed: false }],
     ['while the permission is loading', { loading: true, allowed: false }],
-  ])('hides the technical details %s', async (_, permission) => {
+  ])('asks for no AWS cost %s', async (_, permission) => {
     mockCostRead = permission;
-    const fetchApi = renderFor(
+    renderFor(
       entityWith({ [LABEL_SELECTOR]: LABEL, [TAGS]: 'Name=sample-app' }),
     );
 
-    expect(await screen.findByText('$21.50')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Technical details/ }),
-    ).toBeNull();
+    expect(await screen.findByText('in November 2026')).toBeInTheDocument();
     expect(screen.queryByText(AWS_TITLE)).toBeNull();
-    expect(screen.queryByText(CLUSTER_TITLE)).toBeNull();
     expect(lastCostClient.getCatalogEntityDailyCost).not.toHaveBeenCalled();
-    expect(
-      fetchApi.fetch.mock.calls.some(([url]) =>
-        String(url).includes('allocation/compute'),
-      ),
-    ).toBe(false);
   });
 
-  it('shows no month card on a piece of the app, and asks no cost per app', async () => {
+  it('shows the month of an entity of the configured kind and namespace, and none on a System', async () => {
+    mockCostRead = { loading: false, allowed: false };
+    const appEntity = { kind: 'Component', namespace: 'shop' };
+    const component = entityWith({ [LABEL_SELECTOR]: LABEL }, 'Component');
+    component.metadata.namespace = 'shop';
+    const fetchApi = renderFor(component, { appEntity });
+
+    expect(await screen.findByText('in November 2026')).toBeInTheDocument();
+    expect(fetchApi.fetch).toHaveBeenCalledWith(
+      `${COST_BASE}/v1/cost-per-app/entity/shop/Component/sample-app?month=2026-11`,
+    );
+
+    cleanup();
+    renderFor(entityWith({ [LABEL_SELECTOR]: LABEL }), { appEntity });
+
+    expect(
+      await screen.findByText(/There is no cost to show for this entity/),
+    ).toBeInTheDocument();
+  });
+
+  it('says where the cost is on a piece of the app, and asks for none without the cost read permission', async () => {
+    mockCostRead = { loading: false, allowed: false };
     const fetchApi = renderFor(
       entityWith({ [LABEL_SELECTOR]: 'app=sample-app-back' }, 'Component'),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Technical details/ }));
-
-    expect(await screen.findByText(CLUSTER_TITLE)).toBeInTheDocument();
-    expect(screen.queryByText(/Cost of/)).toBeNull();
     expect(
-      fetchApi.fetch.mock.calls.some(([url]) =>
-        String(url).includes('cost-per-app'),
-      ),
-    ).toBe(false);
+      await screen.findByText(/There is no cost to show for this entity/),
+    ).toBeInTheDocument();
+    expect(fetchApi.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('the in-cluster card of the Costs tab', () => {
+  const section = (title: string) =>
+    screen.getByText(title).closest('section') as HTMLElement;
+  const follows = (before: HTMLElement, after: HTMLElement) =>
+    Boolean(
+      before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+  it('shows the in-cluster card after the month and the AWS card, to a holder of the cost read permission', async () => {
+    const fetchApi = renderFor(
+      entityWith({ [LABEL_SELECTOR]: LABEL, [TAGS]: 'Name=sample-app' }),
+      { route: routeWithCluster() },
+    );
+
+    const cluster = section(CLUSTER_TITLE);
+    expect(await within(cluster).findByText('$3.75')).toBeInTheDocument();
+    expect(within(cluster).getByText('50%')).toBeInTheDocument();
+    const month = screen.getByText('Cost of sample-app');
+    const aws = screen.getByText(AWS_TITLE);
+    expect(follows(month, aws)).toBe(true);
+    expect(follows(aws, screen.getByText(CLUSTER_TITLE))).toBe(true);
+    expect(fetchApi.fetch).toHaveBeenCalledWith(
+      `${COST_BASE}/v1/cluster-cost/entity/default/System/sample-app`,
+    );
+  });
+
+  it('shows the in-cluster card of a piece of the app, with no month, and no note that nothing is there', async () => {
+    const fetchApi = renderFor(
+      entityWith({ [LABEL_SELECTOR]: 'app=sample-app-back' }, 'Component'),
+      { route: routeWithCluster() },
+    );
+
+    expect(
+      await within(section(CLUSTER_TITLE)).findByText('$3.75'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Cost of sample-app')).toBeNull();
+    expect(
+      screen.queryByText(/There is no cost to show for this entity/),
+    ).toBeNull();
+    expect(fetchApi.fetch).toHaveBeenCalledWith(
+      `${COST_BASE}/v1/cluster-cost/entity/default/Component/sample-app`,
+    );
+  });
+
+  it('is not asked for an entity without the label selector', async () => {
+    const fetchApi = renderFor(entityWith({ [TAGS]: 'Name=sample-app' }), {
+      route: routeWithCluster(),
+    });
+
+    expect(await screen.findByText(AWS_TITLE)).toBeInTheDocument();
+    expect(screen.queryByText(CLUSTER_TITLE)).toBeNull();
+    expect(askedForCluster(fetchApi)).toBe(false);
+  });
+
+  it('is not shown, and not asked for, without the cost read permission', async () => {
+    mockCostRead = { loading: false, allowed: false };
+    const fetchApi = renderFor(
+      entityWith({ [LABEL_SELECTOR]: LABEL, [TAGS]: 'Name=sample-app' }),
+      { route: routeWithCluster() },
+    );
+
+    expect(await screen.findByText('in November 2026')).toBeInTheDocument();
+    expect(screen.queryByText(CLUSTER_TITLE)).toBeNull();
+    expect(askedForCluster(fetchApi)).toBe(false);
   });
 });

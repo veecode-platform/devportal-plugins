@@ -11,6 +11,7 @@
  * limitations under the License.
  */
 
+import { createHash } from 'crypto';
 import { costPerAppConfig } from './fixtures';
 import { databaseLoadQuery } from './databaseLoad';
 import { fetchDayUsage, usageSourceKey } from './dayFetch';
@@ -119,10 +120,15 @@ describe('fetchDayUsage', () => {
 
   it("asks Thanos for the day's database size and volume bytes at the day's end, with the server selector", async () => {
     const selector = 'job="postgres-exporter-example"';
+    const template = '{environment}_{app}';
     const { getter, calls } = dayGetter();
 
     await fetchDayUsage(
-      costPerAppConfig({ databaseMetricSelector: selector }),
+      costPerAppConfig({
+        environments: ['prod'],
+        databaseTemplate: template,
+        databaseMetricSelector: selector,
+      }),
       DAY,
       getter,
     );
@@ -130,12 +136,34 @@ describe('fetchDayUsage', () => {
     const [size, volume] = instantCalls(calls);
     expect(size.searchParams.get('time')).toBe(String(DAY_END));
     expect(size.searchParams.get('query')).toBe(
-      databaseSizeQuery(['dev'], selector, '86399s'),
+      databaseSizeQuery(['prod'], template, selector, '86399s'),
     );
     expect(volume.searchParams.get('time')).toBe(String(DAY_END));
     expect(volume.searchParams.get('query')).toBe(
       volumeBytesQuery('efs-apps', '86399s'),
     );
+  });
+
+  it('asks for no volumes without a storage class, and marks the files of the day as not measured', async () => {
+    const { getter, onThanos } = dayGetter({
+      volumes: [{ metric: { namespace: 'app-a-dev' }, value: [0, '4000'] }],
+    });
+
+    const usage = await fetchDayUsage(
+      costPerAppConfig({ volumeStorageClass: undefined }),
+      DAY,
+      getter,
+    );
+
+    expect(
+      onThanos().filter(url =>
+        url.searchParams.get('query')?.includes('kubelet_volume'),
+      ),
+    ).toEqual([]);
+    expect(usage).toMatchObject({
+      volumesMeasured: false,
+      volumeByteHours: {},
+    });
   });
 
   it('asks Thanos for one active-session point per hour, from an hour after the day starts up to its end', async () => {
@@ -290,6 +318,33 @@ describe('usageSourceKey', () => {
     expect(usageSourceKey(costPerAppConfig())).toBe(key);
   });
 
+  it('keeps the days that an install with no storage class already stored', () => {
+    const stored = createHash('sha256')
+      .update(
+        JSON.stringify([
+          'http://opencost.example',
+          'http://thanos.example',
+          'app.kubernetes.io/part-of',
+          ['dev'],
+          '',
+          'efs-apps',
+        ]),
+      )
+      .digest('hex');
+
+    expect(
+      usageSourceKey(costPerAppConfig({ volumeStorageClass: undefined })),
+    ).toBe(stored);
+  });
+
+  it('does not change with the namespace template, since a stored day keeps every namespace', () => {
+    expect(
+      usageSourceKey(
+        costPerAppConfig({ namespaceTemplate: '{environment}-{app}' }),
+      ),
+    ).toBe(usageSourceKey(costPerAppConfig()));
+  });
+
   it.each([
     ['the OpenCost address', { opencostBaseUrl: 'http://other-opencost' }],
     ['the Thanos address', { thanosBaseUrl: 'http://other-thanos' }],
@@ -297,6 +352,7 @@ describe('usageSourceKey', () => {
     ['the environments', { environments: ['prod'] }],
     ['the database metric selector', { databaseMetricSelector: 'job="pg"' }],
     ['the volume storage class', { volumeStorageClass: 'efs-other' }],
+    ['the database template', { databaseTemplate: '{environment}_{app}' }],
   ])('changes when %s changes', (_label, change) => {
     expect(usageSourceKey(costPerAppConfig(change))).not.toBe(
       usageSourceKey(costPerAppConfig()),

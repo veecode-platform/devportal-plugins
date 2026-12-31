@@ -1,12 +1,12 @@
 import { FC, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import Accordion from '@material-ui/core/Accordion';
-import AccordionDetails from '@material-ui/core/AccordionDetails';
-import AccordionSummary from '@material-ui/core/AccordionSummary';
 import Box from '@material-ui/core/Box';
-import Typography from '@material-ui/core/Typography';
-import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
-import { Entity, getCompoundEntityRef } from '@backstage/catalog-model';
+import Alert from '@material-ui/lab/Alert';
+import {
+  Entity,
+  getCompoundEntityRef,
+  stringifyEntityRef,
+} from '@backstage/catalog-model';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { usePermission } from '@backstage/plugin-permission-react';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
@@ -15,7 +15,8 @@ import { costInsightsTranslationRef } from '../translations';
 import { lastClosedMonth, recentMonths } from '../api/CostPerAppClient';
 import { CleanEntityCostCard } from './CleanEntityCostCard';
 import { EntityClusterCostCard } from './EntityClusterCostCard';
-import { AppCostMonthCard } from './appCost/AppCostMonthCard';
+import { AppEntity, CostGrid, useAppEntity } from './costShared';
+import { AppCostMonth } from './appCost/AppCostMonth';
 import { monthFromLink } from './appCost/months';
 
 const LABEL_SELECTOR = 'backstage.io/kubernetes-label-selector';
@@ -24,27 +25,26 @@ const TAG_ANNOTATIONS = [
   'aws.amazon.com/cost-insights-cost-categories',
 ];
 
-// A business app is the System in the default namespace that carries its
+// An app is the entity of the configured kind and namespace that carries its
 // name, and cost rows are keyed by that name. A piece of the app, such as the
 // <app>-back Component, has no row of its own.
-function isAppSystem(entity: Entity): boolean {
+function isAppEntity(entity: Entity, app: AppEntity): boolean {
   return (
-    entity.kind.toLocaleLowerCase('en-US') === 'system' &&
+    entity.kind.toLocaleLowerCase('en-US') === app.kind &&
     (entity.metadata.namespace ?? 'default').toLocaleLowerCase('en-US') ===
-      'default'
+      app.namespace
   );
 }
 
-// The whole Costs tab. The month card runs on the platform cluster, so it and
-// the in-cluster card need the label selector; the AWS card needs a tag.
-// The month card is for the app's owners, on the app's System; the technical
-// cards read routes behind the cost read permission, so only its holders see
-// them.
+// The whole Costs tab. The month is the app's own, for its owners, on its
+// entity. The AWS card needs a tag on the entity, and the in-cluster card needs
+// the label selector; both read routes behind the cost read permission, so only
+// its holders see them.
 export const EntityAppCostContent: FC = () => {
   const { entity } = useEntity();
   const { t } = useTranslationRef(costInsightsTranslationRef);
+  const appEntity = useAppEntity();
   const costRead = usePermission({ permission: costInsightsAwsReadPermission });
-  const showTechnical = !costRead.loading && costRead.allowed;
   const location = useLocation();
   const [today] = useState(() => new Date());
   const offered = useMemo(() => recentMonths(today, 7), [today]);
@@ -68,41 +68,44 @@ export const EntityAppCostContent: FC = () => {
     return <CleanEntityCostCard />;
   }
 
+  const showMonth = hasLabelSelector && isAppEntity(entity, appEntity);
+  const showAws = hasTags && !costRead.loading && costRead.allowed;
+  const showCluster = hasLabelSelector && !costRead.loading && costRead.allowed;
+  const showBelow = showAws || showCluster;
+
+  // Under the month, the AWS card, then the in-cluster card of the entity.
+  const belowMonth = (
+    <>
+      {showAws && <CleanEntityCostCard />}
+      {showCluster && (
+        <Box mt={showAws ? 2 : 0}>
+          <CostGrid>
+            <EntityClusterCostCard />
+          </CostGrid>
+        </Box>
+      )}
+    </>
+  );
+
   return (
     <>
-      {hasLabelSelector && isAppSystem(entity) && (
-        <AppCostMonthCard
+      {showMonth ? (
+        <AppCostMonth
+          key={stringifyEntityRef(entity)}
           entityRef={getCompoundEntityRef(entity)}
           app={entity.metadata.name}
           today={today}
           month={selection.month}
           notOffered={selection.notOffered}
           onMonthChange={month => setSelection({ month, notOffered: null })}
-        />
+        >
+          {showBelow && <Box mt={2}>{belowMonth}</Box>}
+        </AppCostMonth>
+      ) : (
+        belowMonth
       )}
-      {showTechnical && (
-        <Accordion TransitionProps={{ unmountOnExit: true }}>
-          <AccordionSummary
-            expandIcon={<ExpandMoreIcon />}
-            aria-controls="app-cost-technical-content"
-            id="app-cost-technical-header"
-          >
-            <Box>
-              <Typography variant="subtitle1" style={{ fontWeight: 600 }}>
-                {t('appCost.technicalTitle')}
-              </Typography>
-              <Typography variant="body2" color="textSecondary">
-                {t('appCost.technicalHint')}
-              </Typography>
-            </Box>
-          </AccordionSummary>
-          <AccordionDetails id="app-cost-technical-content">
-            <Box width="100%">
-              {hasTags && <CleanEntityCostCard />}
-              {hasLabelSelector && <EntityClusterCostCard />}
-            </Box>
-          </AccordionDetails>
-        </Accordion>
+      {!showMonth && !showBelow && !costRead.loading && (
+        <Alert severity="info">{t('appCost.nothingHere')}</Alert>
       )}
     </>
   );

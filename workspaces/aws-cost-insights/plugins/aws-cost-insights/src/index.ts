@@ -1,4 +1,4 @@
-// Formato raiz: o plugin do front-end novo é o default export de "."; o antigo segue com os mesmos nomes.
+// The plugin of the new frontend system is the default export; the old one keeps its names.
 export { default, costInsightsTranslationsModule } from './nfs';
 import MonetizationOnIcon from '@material-ui/icons/MonetizationOn';
 

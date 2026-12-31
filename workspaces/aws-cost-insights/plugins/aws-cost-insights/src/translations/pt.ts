@@ -13,6 +13,10 @@ const costInsightsPtMessages = createTranslationMessages({
     ...ownerPtMessages,
     ...sharedPtMessages,
     ...databasePtMessages,
+    'periodSelect.label': 'Período',
+    'periodSelect.otherPeriods': 'Outros períodos',
+    'periodSelect.invalidRange': 'O fim não pode vir antes do início.',
+    'periodSelect.tooLong': 'Escolha no máximo {{days}} dias.',
     'periodSelect.past30Days': 'Últimos 30 dias',
     'periodSelect.past60Days': 'Últimos 60 dias',
     'periodSelect.past90Days': 'Últimos 90 dias',
@@ -23,10 +27,6 @@ const costInsightsPtMessages = createTranslationMessages({
     'periodSelect.endDate': 'Data Final',
     'periodSelect.apply': 'Aplicar',
     'periodSelect.cancel': 'Cancelar',
-    'periodSelect.presetLabel': 'Pré-definidos',
-    'periodSelect.daysSuffix': 'd',
-    'periodSelect.invalidRangeAlert':
-      'A data final deve ser maior ou igual à data inicial.',
   },
 });
 
