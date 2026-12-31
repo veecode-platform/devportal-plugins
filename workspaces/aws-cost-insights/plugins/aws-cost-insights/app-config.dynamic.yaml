@@ -4,6 +4,7 @@ dynamicPlugins:
       dynamicRoutes:
         - path: /cost-insights
           importName: CostInsightsPage
+          module: Legacy
           menuItem:
             icon: monetizationOn
             text: Cost Insights

@@ -10,9 +10,11 @@ plugins:
             appIcons:
               - name: costInsightsIcon
                 importName: CostInsightsIcon
+                module: Legacy
             dynamicRoutes:
               - path: /cost-insights
                 importName: CostInsightsPage
+                module: Legacy
                 menuItem:
                   icon: costInsightsIcon
                   text: Cost Insights

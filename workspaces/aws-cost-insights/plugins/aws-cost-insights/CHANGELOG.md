@@ -1,5 +1,22 @@
 # @veecode-platform/plugin-aws-cost-insights
 
+## 0.12.0
+
+### Minor Changes
+
+- The exports of the old frontend system move from the package root to `./legacy`. The root keeps the plugin of the new frontend system as the default export, and what both systems use.
+
+  **Breaking.** An app on the old frontend system changes the import path:
+
+  ```diff
+  - import { CostInsightsIcon } from '@veecode-platform/plugin-aws-cost-insights';
+  + import { CostInsightsIcon } from '@veecode-platform/plugin-aws-cost-insights/legacy';
+  ```
+
+  In a dynamic plugin configuration of the old system, add `module: Legacy` next to the `importName` of each export listed below.
+
+  Moved: `CostInsightsIcon`, `CostInsightsLabelDataflowInstructionsPage`, `CostInsightsPage`, `CostInsightsProjectGrowthInstructionsPage`, `EntityAppCostContent`, `EntityClusterCostCard`, `EntityCostInsightsContent`, `GlobalClusterCostCard`, `awsCostInsightsPlugin`, `costInsightsAwsPlugin`. A portal on the new frontend system needs no change.
+
 ## 0.11.0
 
 ### Minor Changes
