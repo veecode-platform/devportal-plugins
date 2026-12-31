@@ -51,6 +51,11 @@ export const homepageMessages = {
   footer: {
     poweredBy: 'Powered by',
   },
+  notifications: {
+    title: 'Notifications',
+    // The literal type is what lets `t` take `total`.
+    showUnread: 'Show {{total}} unread notifications' as const,
+  },
 };
 
 /**

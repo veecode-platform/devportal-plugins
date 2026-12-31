@@ -37,6 +37,8 @@ const homepageTranslationEs = createTranslationMessages({
     'recentlyVisited.title': 'Visitados recientemente',
     'starredEntities.title': 'Tus entidades favoritas',
     'footer.poweredBy': 'Desarrollado con',
+    'notifications.title': 'Notificaciones',
+    'notifications.showUnread': 'Mostrar {{total}} notificaciones no leídas',
   },
 });
 

@@ -16,27 +16,31 @@ import { generateColorVariants } from '../../utils/generateColor';
 import { useTranslation } from '../../hooks/useTranslation';
 
 export default function Summary() {
-  const { resources, apis, components } = useCatalog();
+  const { resources, apis, components, loading, error } = useCatalog();
   const { t } = useTranslation();
   const theme = useTheme();
   const isDarkMode = theme.palette.mode === 'dark';
   const configApi = useApi(configApiRef);
 
+  // Zero is a real count, so a catalog that has not answered shows a dash.
+  const count = (entities: unknown[]) =>
+    loading || error ? '-' : entities.length.toString();
+
   const data = [
     {
       icon: AutoAwesomeMotionIcon,
       title: t('summary.resources'),
-      value: resources.length.toString(),
+      value: count(resources),
     },
     {
       icon: FolderCopyIcon,
       title: t('summary.components'),
-      value: components.length.toString(),
+      value: count(components),
     },
     {
       icon: ExtensionIcon,
       title: t('summary.apis'),
-      value: apis.length.toString(),
+      value: count(apis),
     },
   ];
 

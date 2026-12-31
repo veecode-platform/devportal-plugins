@@ -16,10 +16,12 @@ import {
 import { useSignal } from '@backstage/plugin-signals-react';
 import throttle from 'lodash/throttle';
 import { IconButtonComponent } from '../iconButtonComponent/IconButtonComponent';
+import { useTranslation } from '../../../hooks/useTranslation';
 
 const ThrottleDelayMs = 2000;
 
 export const Notifications = () => {
+  const { t } = useTranslation();
   const [unreadOnly] = useState<boolean | undefined>(true);
   const [saved] = useState<boolean | undefined>(undefined);
   const [severity] = useState<NotificationSeverity>('low');
@@ -70,8 +72,8 @@ export const Notifications = () => {
 
   return (
     <IconButtonComponent
-      title="Notifications"
-      label={`Mostrar ${totalCount} notificações não lidas`}
+      title={t('notifications.title')}
+      label={t('notifications.showUnread', { total: totalCount.toString() })}
       color="inherit"
       link="/notifications"
     >

@@ -15,6 +15,30 @@
  */
 
 export interface Config {
+  veecodeHomepage?: {
+    /**
+     * Links of the toolkit card, in the order they are shown. Without this key
+     * the card shows the default links; an empty list hides the card.
+     * @visibility frontend
+     */
+    toolkit?: Array<{
+      /**
+       * Text of the link, shown as written in every language
+       * @visibility frontend
+       */
+      label: string;
+      /**
+       * Address of the link, absolute or a path inside the portal
+       * @visibility frontend
+       */
+      url: string;
+      /**
+       * Icon of the link. Default: website
+       * @visibility frontend
+       */
+      icon?: 'docs' | 'community' | 'website' | 'support';
+    }>;
+  };
   app?: {
     branding?: {
       /**
