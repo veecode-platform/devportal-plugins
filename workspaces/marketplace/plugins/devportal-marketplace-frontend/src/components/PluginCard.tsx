@@ -28,6 +28,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import Chip from '@mui/material/Chip';
 import Button from '@mui/material/Button';
+import Alert from '@mui/material/Alert';
 
 import { ExtensionsPlugin } from '@red-hat-developer-hub/backstage-plugin-extensions-common';
 
@@ -43,8 +44,6 @@ import { BadgeTriange } from './Badges';
 import { CategoryLinkButton } from './CategoryLinkButton';
 import { PluginIcon } from './PluginIcon';
 import { useTranslation } from '../hooks/useTranslation';
-import { InstallationErrorAlert } from './SharedAlerts';
-import { getSourceCodeUrl } from '../utils/missingEnvironmentVariables';
 
 export interface PluginCardSkeletonProps {
   animation?: 'pulse' | 'wave' | false;
@@ -52,17 +51,20 @@ export interface PluginCardSkeletonProps {
 
 export const PluginCardGrid = ItemCardGrid;
 
-const statusConfig: Record<MarketplaceStatus, {
-  label: string;
-  color: 'success' | 'warning' | 'error' | 'default' | 'info';
-}> = {
-  'available': { label: '', color: 'default' },
+const statusConfig: Record<
+  MarketplaceStatus,
+  {
+    label: string;
+    color: 'success' | 'warning' | 'error' | 'default' | 'info';
+  }
+> = {
+  available: { label: '', color: 'default' },
   'built-in': { label: 'Built-in', color: 'default' },
-  'installed': { label: 'Installed', color: 'success' },
-  'disabled': { label: 'Disabled', color: 'error' },
+  installed: { label: 'Installed', color: 'success' },
+  disabled: { label: 'Disabled', color: 'error' },
   'pending-install': { label: 'Pending install', color: 'warning' },
   'pending-removal': { label: 'Pending removal', color: 'warning' },
-  'failed': { label: 'Failed to load', color: 'error' },
+  failed: { label: 'Failed to load', color: 'error' },
 };
 
 const PluginStatusBadge = ({ status }: { status: MarketplaceStatus }) => {
@@ -143,8 +145,7 @@ export const PluginCard = ({ plugin }: { plugin: ExtensionsPlugin }) => {
   const canWrite = permissions.data?.write === Permission.ALLOW;
   const queryClient = useQueryClient();
   const enableMutation = useEnablePlugin(false);
-  // An install or enable the backend refused, such as one whose configuration
-  // reads variables the portal pod does not have.
+  // The message of an install, enable or disable that the backend refused.
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
@@ -152,70 +153,82 @@ export const PluginCard = ({ plugin }: { plugin: ExtensionsPlugin }) => {
     onConfirm: () => void;
   } | null>(null);
 
-  const invalidateQueries = useCallback((res?: unknown) => {
-    const message = (res as any)?.error?.message;
-    setActionError(typeof message === 'string' ? message : null);
-    queryClient.invalidateQueries({ queryKey: ['pending-changes'] });
-    queryClient.invalidateQueries({ queryKey: ['plugins'] });
-  }, [queryClient]);
+  const invalidateQueries = useCallback(
+    (res?: unknown) => {
+      const message = (res as any)?.error?.message;
+      setActionError(typeof message === 'string' ? message : null);
+      queryClient.invalidateQueries({ queryKey: ['pending-changes'] });
+      queryClient.invalidateQueries({ queryKey: ['plugins'] });
+    },
+    [queryClient],
+  );
 
-  const handleInstall = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    setConfirmAction({
-      title: 'Install plugin',
-      confirmLabel: 'Install',
-      onConfirm: () => {
-        enableMutation.mutate(
-          {
-            namespace: plugin.metadata.namespace!,
-            name: plugin.metadata.name,
-            disabled: false,
-          },
-          { onSuccess: invalidateQueries },
-        );
-        setConfirmAction(null);
-      },
-    });
-  }, [plugin, enableMutation, invalidateQueries]);
+  const handleInstall = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setConfirmAction({
+        title: 'Install plugin',
+        confirmLabel: 'Install',
+        onConfirm: () => {
+          enableMutation.mutate(
+            {
+              namespace: plugin.metadata.namespace!,
+              name: plugin.metadata.name,
+              disabled: false,
+            },
+            { onSuccess: invalidateQueries },
+          );
+          setConfirmAction(null);
+        },
+      });
+    },
+    [plugin, enableMutation, invalidateQueries],
+  );
 
-  const handleUninstall = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    setConfirmAction({
-      title: 'Uninstall plugin',
-      confirmLabel: 'Uninstall',
-      onConfirm: () => {
-        enableMutation.mutate(
-          {
-            namespace: plugin.metadata.namespace!,
-            name: plugin.metadata.name,
-            disabled: true,
-          },
-          { onSuccess: invalidateQueries },
-        );
-        setConfirmAction(null);
-      },
-    });
-  }, [plugin, enableMutation, invalidateQueries]);
+  const handleUninstall = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setConfirmAction({
+        title: 'Uninstall plugin',
+        confirmLabel: 'Uninstall',
+        onConfirm: () => {
+          enableMutation.mutate(
+            {
+              namespace: plugin.metadata.namespace!,
+              name: plugin.metadata.name,
+              disabled: true,
+            },
+            { onSuccess: invalidateQueries },
+          );
+          setConfirmAction(null);
+        },
+      });
+    },
+    [plugin, enableMutation, invalidateQueries],
+  );
 
-  const handleToggle = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    const enabling = status === 'disabled';
-    setConfirmAction({
-      title: enabling ? 'Enable plugin' : 'Disable plugin',
-      confirmLabel: enabling ? 'Enable' : 'Disable',
-      onConfirm: () => {
-        enableMutation.mutate(
-          {
-            namespace: plugin.metadata.namespace!,
-            name: plugin.metadata.name,
-            disabled: !enabling,
-          },
-          { onSuccess: invalidateQueries },
-        );
-        setConfirmAction(null);
-      },
-    });
-  }, [plugin, status, enableMutation, invalidateQueries]);
+  const handleToggle = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const enabling = status === 'disabled';
+      setConfirmAction({
+        title: enabling ? 'Enable plugin' : 'Disable plugin',
+        confirmLabel: enabling ? 'Enable' : 'Disable',
+        onConfirm: () => {
+          enableMutation.mutate(
+            {
+              namespace: plugin.metadata.namespace!,
+              name: plugin.metadata.name,
+              disabled: !enabling,
+            },
+            { onSuccess: invalidateQueries },
+          );
+          setConfirmAction(null);
+        },
+      });
+    },
+    [plugin, status, enableMutation, invalidateQueries],
+  );
 
   return (
     <Card
@@ -325,10 +338,7 @@ export const PluginCard = ({ plugin }: { plugin: ExtensionsPlugin }) => {
       </CardActions>
       {actionError && (
         <CardContent sx={{ pt: 0 }} onClick={e => e.stopPropagation()}>
-          <InstallationErrorAlert
-            message={actionError}
-            sourceCodeUrl={getSourceCodeUrl(plugin)}
-          />
+          <Alert severity="error">{actionError}</Alert>
         </CardContent>
       )}
       <ConfirmActionDialog

@@ -56,8 +56,6 @@ import { useInstallationContext } from './InstallationContext';
 import { useTranslation } from '../hooks/useTranslation';
 import { ExtensionsStatus, getPluginActionTooltipMessage } from '../utils';
 import { InstallationWarning } from './InstallationWarning';
-import { InstallationErrorAlert } from './SharedAlerts';
-import { getSourceCodeUrl } from '../utils/missingEnvironmentVariables';
 
 interface TabItem {
   label: string;
@@ -105,7 +103,9 @@ export const ExtensionsPackageEditContent = ({
     }
     if (pkgConfig.isSuccess && !existing) {
       const path = pkg.spec?.dynamicArtifact ?? './dynamic-plugins/dist/....';
-      const yamlContent = `plugins:\n  - package: ${JSON.stringify(path)}\n    disabled: false\n`;
+      const yamlContent = `plugins:\n  - package: ${JSON.stringify(
+        path,
+      )}\n    disabled: false\n`;
       codeEditor.setValue(yamlContent);
     }
   }, [
@@ -136,7 +136,9 @@ export const ExtensionsPackageEditContent = ({
       const current = codeEditor.getValue();
       if (!current || current.trim() === '') {
         const path = pkg.spec?.dynamicArtifact ?? './dynamic-plugins/dist/....';
-        const yamlContent = `plugins:\n  - package: ${JSON.stringify(path)}\n    disabled: false\n`;
+        const yamlContent = `plugins:\n  - package: ${JSON.stringify(
+          path,
+        )}\n    disabled: false\n`;
         codeEditor.setValue(yamlContent);
       }
       return;
@@ -285,10 +287,9 @@ export const ExtensionsPackageEditContent = ({
       {/* Content above the two sided "editor area" */}
       {showEditWarning && <InstallationWarning configData={pkgConfig.data} />}
       {saveError && (
-        <InstallationErrorAlert
-          message={saveError}
-          sourceCodeUrl={getSourceCodeUrl(pkg)}
-        />
+        <Alert severity="error" sx={{ mb: '1rem' }}>
+          {saveError}
+        </Alert>
       )}
       {!pkg.spec?.dynamicArtifact && (
         <Alert severity="error" sx={{ mb: '1rem' }}>

@@ -64,11 +64,6 @@ const generateFilePathLineNumbers = () => {
   return Array.from(Array(line).keys(), i => i + line);
 };
 
-export const generateExtensionsEnableLineNumbers = () => {
-  const line = getExtensionsConfigLine(`extensions:`);
-  return Array.from(Array(line + 3).keys(), i => i + (line + 1));
-};
-
 export const getExampleAsMarkdown = (content: string | JsonObject) => {
   if (!content) {
     return '';

@@ -71,8 +71,7 @@ export const extensionsMessages = {
     mustEnableBackend: 'Must enable the Extensions backend plugin',
     noPluginsDescription:
       'There was an error with loading plugins. Check your configuration or review plugin documentation to resolve. You can also explore other available plugins.',
-    configureBackend:
-      "Configure the '@red-hat-developer-hub/backstage-plugin-extensions-backend' plugin.",
+    configureBackend: "Configure the 'devportal-marketplace-backend' plugin.",
   },
 
   // Alerts and warnings
@@ -325,16 +324,14 @@ export const extensionsMessages = {
       failedToSave: 'Failed to save',
       invalidYaml:
         'Invalid YAML at line {{line}}, column {{column}}: {{reason}}',
-      missingEnvironmentVariables: {
-        title: 'Missing environment variables in the portal pod',
-        names:
-          'This configuration reads variables the portal does not have: {{names}}.',
-        restart:
-          'Create them as environment variables of the portal pod. A variable added to the pod is only read after the portal restarts: install after the restart.',
-        secrets:
-          'Passwords, tokens and client secrets also go in pod variables, never typed in the editor: what the editor saves is stored in the database as plain text.',
-        sourceCode: 'See the plugin source code for what each value means',
-      },
+    },
+    warnings: {
+      missingEnvironmentVariables:
+        '{{name}} reads environment variables that the portal does not have: {{names}}.',
+      environmentVariablesAdvice:
+        'Create them as environment variables of the portal pod before you restart the portal. Passwords, tokens and client secrets also go in pod variables, never typed in the editor: what the editor saves is stored in the database as plain text.',
+      missingInstallationFile:
+        '{{key}} is not set. The change is stored in the database, and no installation file is written.',
     },
   },
 

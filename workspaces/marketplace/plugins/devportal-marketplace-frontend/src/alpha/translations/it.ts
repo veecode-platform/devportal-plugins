@@ -58,7 +58,7 @@ const extensionsTranslationIt = createTranslationMessages({
     'emptyState.noPluginsDescription':
       'Si è verificato un errore durante il caricamento dei plugin. Per risolvere il problema, controllare la configurazione o consultare la documentazione del plugin. È anche possibile verificare gli altri plugin disponibili.',
     'emptyState.configureBackend':
-      "Configura il plugin '@red-hat-developer-hub/backstage-plugin-extensions-backend'.",
+      "Configura il plugin 'devportal-marketplace-backend'.",
 
     // Alerts and warnings
     'alert.productionDisabled':
@@ -260,16 +260,12 @@ const extensionsTranslationIt = createTranslationMessages({
     'install.errors.failedToSave': 'Impossibile salvare',
     'install.errors.invalidYaml':
       'YAML non valido alla riga {{line}}, colonna {{column}}: {{reason}}',
-    'install.errors.missingEnvironmentVariables.title':
-      "Variabili d'ambiente mancanti nel pod del portale",
-    'install.errors.missingEnvironmentVariables.names':
-      'Questa configurazione legge variabili che il portale non ha: {{names}}.',
-    'install.errors.missingEnvironmentVariables.restart':
-      "Createle come variabili d'ambiente del pod del portale. Una variabile aggiunta al pod viene letta solo dopo il riavvio del portale: installate dopo il riavvio.",
-    'install.errors.missingEnvironmentVariables.secrets':
-      "Password, token e client secret vanno anch'essi in variabili del pod, mai digitati nell'editor: ciò che l'editor salva è memorizzato nel database in chiaro.",
-    'install.errors.missingEnvironmentVariables.sourceCode':
-      'Consultate il codice sorgente del plugin per il significato di ogni valore',
+    'install.warnings.missingEnvironmentVariables':
+      "{{name}} legge variabili d'ambiente che il portale non ha: {{names}}.",
+    'install.warnings.environmentVariablesAdvice':
+      "Createle come variabili d'ambiente del pod del portale prima di riavviare il portale. Password, token e client secret vanno anch'essi in variabili del pod, mai digitati nell'editor: ciò che l'editor salva è memorizzato nel database in chiaro.",
+    'install.warnings.missingInstallationFile':
+      '{{key}} non è impostato. La modifica viene salvata nel database e non viene scritto alcun file di installazione.',
     loading: 'Caricamento...',
     error: 'Si è verificato un errore',
     retry: 'Riprovare',

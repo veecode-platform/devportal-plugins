@@ -15,9 +15,19 @@
  */
 
 import { BrowserRouter } from 'react-router-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { mockApis, TestApiProvider } from '@backstage/test-utils';
-import { discoveryApiRef, fetchApiRef } from '@backstage/core-plugin-api';
+import {
+  alertApiRef,
+  discoveryApiRef,
+  fetchApiRef,
+} from '@backstage/core-plugin-api';
 import { QueryClientProvider } from '@tanstack/react-query';
 
 import {
@@ -115,6 +125,7 @@ const renderPluginCard = (
       dynamicPluginsInfoApiRef,
       { listLoadedPlugins: jest.fn().mockResolvedValue(loadedPlugins) },
     ],
+    [alertApiRef, { post: jest.fn(), alert$: jest.fn() }],
     [discoveryApiRef, mockApis.discovery()],
     [
       fetchApiRef,
@@ -573,6 +584,7 @@ describe('PluginCard', () => {
           dynamicPluginsInfoApiRef,
           { listLoadedPlugins: jest.fn().mockResolvedValue([]) },
         ],
+        [alertApiRef, { post: jest.fn(), alert$: jest.fn() }],
         [discoveryApiRef, mockApis.discovery()],
         [fetchApiRef, { fetch: fetchMock }],
         [
@@ -643,6 +655,29 @@ describe('PluginCard', () => {
 
       await waitFor(() => expect(disablePluginMock).toHaveBeenCalled());
       expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('shows on the card why the backend refused the change', async () => {
+      renderCardWithPendingSequence(
+        [{ ...noPendingChanges }],
+        jest.fn().mockResolvedValue({
+          error: {
+            name: 'NotAllowedError',
+            message:
+              "Plugin installation is disabled: 'extensions.installation.enabled' is false",
+          },
+        }),
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Uninstall' }),
+      );
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        "'extensions.installation.enabled' is false",
+      );
     });
   });
 });

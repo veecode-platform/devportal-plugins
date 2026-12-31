@@ -2,7 +2,7 @@ import fs from 'fs';
 
 import { Document, isMap, parseDocument, YAMLMap, YAMLSeq } from 'yaml';
 import {
-  validateConfigurationFormat,
+  parseInstallationFile,
   validatePackageFormat,
   validatePluginFormat,
 } from '../validation/configValidation';
@@ -142,9 +142,7 @@ export class FileInstallationStorage implements InstallationStorage {
       );
     }
     const rawContent = fs.readFileSync(this.configFile, 'utf-8');
-    const parsedContent = parseDocument(rawContent);
-    validateConfigurationFormat(parsedContent);
-    this.config = parsedContent;
+    this.config = parseInstallationFile(rawContent, this.configFile);
   }
 
   getConfigYaml(): string {

@@ -57,7 +57,7 @@ const extensionsTranslationEs = createTranslationMessages({
     'emptyState.noPluginsDescription':
       'Se produjo un error al cargar los complementos. Verifique su configuración o revise la documentación del complemento para resolverlo. También puede explorar otros complementos disponibles.',
     'emptyState.configureBackend':
-      "Configure el complemento '@red-hat-developer-hub/backstage-plugin-extensions-backend'.",
+      "Configure el complemento 'devportal-marketplace-backend'.",
     'alert.productionDisabled':
       'La instalación del complemento está deshabilitada en el entorno de producción.',
     'alert.installationDisabled':
@@ -259,16 +259,12 @@ const extensionsTranslationEs = createTranslationMessages({
     'install.errors.failedToSave': 'No se pudo guardar',
     'install.errors.invalidYaml':
       'YAML no válido en la línea {{line}}, columna {{column}}: {{reason}}',
-    'install.errors.missingEnvironmentVariables.title':
-      'Faltan variables de entorno en el pod del portal',
-    'install.errors.missingEnvironmentVariables.names':
-      'Esta configuración lee variables que el portal no tiene: {{names}}.',
-    'install.errors.missingEnvironmentVariables.restart':
-      'Créelas como variables de entorno del pod del portal. Una variable añadida al pod solo se lee después de reiniciar el portal: instale después del reinicio.',
-    'install.errors.missingEnvironmentVariables.secrets':
-      'Las contraseñas, los tokens y los client secrets también van en variables del pod, nunca escritos en el editor: lo que guarda el editor se almacena en la base de datos como texto plano.',
-    'install.errors.missingEnvironmentVariables.sourceCode':
-      'Consulte el código fuente del plugin para saber qué significa cada valor',
+    'install.warnings.missingEnvironmentVariables':
+      '{{name}} lee variables de entorno que el portal no tiene: {{names}}.',
+    'install.warnings.environmentVariablesAdvice':
+      'Créelas como variables de entorno del pod del portal antes de reiniciar el portal. Las contraseñas, los tokens y los client secrets también van en variables del pod, nunca escritos en el editor: lo que guarda el editor se almacena en la base de datos como texto plano.',
+    'install.warnings.missingInstallationFile':
+      '{{key}} no está definido. El cambio se guarda en la base de datos y no se escribe ningún archivo de instalación.',
     loading: 'Cargando...',
     error: 'Ocurrió un error',
     retry: 'Reintentar',

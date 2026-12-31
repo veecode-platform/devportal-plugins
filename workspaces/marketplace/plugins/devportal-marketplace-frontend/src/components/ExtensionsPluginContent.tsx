@@ -82,8 +82,6 @@ import {
   useInstallationContext,
 } from './InstallationContext';
 import { useTranslation } from '../hooks/useTranslation';
-import { getSourceCodeUrl } from '../utils/missingEnvironmentVariables';
-import { InstallationErrorAlert } from './SharedAlerts';
 
 const PluginMetadataSection = ({
   value,
@@ -568,10 +566,9 @@ export const ExtensionsPluginContent = ({
   return (
     <Content>
       {toggleError && (
-        <InstallationErrorAlert
-          message={toggleError}
-          sourceCodeUrl={getSourceCodeUrl(plugin, ...(packages.data ?? []))}
-        />
+        <Alert severity="error" sx={{ mb: '1rem' }}>
+          {toggleError}
+        </Alert>
       )}
       <Stack direction="column" gap={4}>
         <Stack direction="row" spacing={2} alignItems="center">

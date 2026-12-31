@@ -86,11 +86,12 @@ const ExtensionsPage = () => {
   const { t } = useTranslation();
 
   const installedPackages = useInstalledPackagesCount();
-  const installedPluginsTitle = installedPackages?.isLoading
-    ? t('header.installedPackages')
-    : (t as any)('header.installedPackagesWithCount', {
-        count: (installedPackages?.data ?? 0).toString(),
-      });
+  const installedPluginsTitle =
+    installedPackages.data === undefined
+      ? t('header.installedPackages')
+      : (t as any)('header.installedPackagesWithCount', {
+          count: installedPackages.data.toString(),
+        });
 
   return (
     <>

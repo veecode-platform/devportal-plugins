@@ -14,63 +14,11 @@
  * limitations under the License.
  */
 
-import { CodeSnippet, WarningPanel } from '@backstage/core-components';
 import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
-import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Link from '@mui/material/Link';
-import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import { MARKETPLACE_DOCS_URL } from '../consts';
-import {
-  EXTENSIONS_CONFIG_YAML,
-  generateExtensionsEnableLineNumbers,
-} from '../utils';
 import { useTranslation } from '../hooks/useTranslation';
-import { parseMissingEnvironmentVariables } from '../utils/missingEnvironmentVariables';
-
-export const ProductionEnvironmentAlert = () => {
-  const { t } = useTranslation();
-
-  return (
-    <Alert severity="info" sx={{ mb: '1rem' }}>
-      <AlertTitle>
-        {t('alert.productionDisabled')}
-        <Button color="primary" target="_blank" href={MARKETPLACE_DOCS_URL}>
-          {t('button.viewDocumentation')} &nbsp; <OpenInNewIcon />
-        </Button>
-      </AlertTitle>
-    </Alert>
-  );
-};
-
-export const ExtensionsConfigurationAlert = () => {
-  const { t } = useTranslation();
-
-  return (
-    <>
-      <WarningPanel
-        title={t('alert.installationDisabled')}
-        severity="info"
-        message={
-          <>
-            {t('alert.extensionsExample')}
-            <CodeSnippet
-              language="yaml"
-              showLineNumbers
-              highlightedNumbers={generateExtensionsEnableLineNumbers()}
-              text={EXTENSIONS_CONFIG_YAML}
-            />
-            <Button color="primary" target="_blank" href={MARKETPLACE_DOCS_URL}>
-              {t('button.viewDocumentation')} &nbsp; <OpenInNewIcon />
-            </Button>
-          </>
-        }
-      />
-      <br />
-    </>
-  );
-};
 
 type BackendRestartAlertProps = {
   count: number;
@@ -99,69 +47,6 @@ export const BackendRestartAlert = ({
         <Typography component="div" sx={{ pt: '8px' }}>
           <Link component="button" underline="none" onClick={onViewItems}>
             {viewItemsLabel}
-          </Link>
-        </Typography>
-      )}
-    </Alert>
-  );
-};
-
-type InstallationErrorAlertProps = {
-  message: string;
-  sourceCodeUrl?: string;
-};
-
-/**
- * The error that blocks Install or Save. When the backend refused the
- * configuration because the portal pod lacks variables it reads, the alert
- * names them and says how to provide them; any other error shows as sent.
- */
-export const InstallationErrorAlert = ({
-  message,
-  sourceCodeUrl,
-}: InstallationErrorAlertProps) => {
-  const { t } = useTranslation();
-  const missing = parseMissingEnvironmentVariables(message);
-
-  if (!missing) {
-    return (
-      <Alert severity="error" sx={{ mb: '1rem' }}>
-        {message}
-      </Alert>
-    );
-  }
-
-  return (
-    <Alert
-      severity="error"
-      sx={{ mb: '1rem' }}
-      data-testid="missing-environment-variables"
-    >
-      <AlertTitle>
-        {t('install.errors.missingEnvironmentVariables.title')}
-      </AlertTitle>
-      <Typography variant="body2" sx={{ mb: 1 }}>
-        {(t as any)('install.errors.missingEnvironmentVariables.names', {
-          names: missing.join(', '),
-        })}
-      </Typography>
-      <Typography variant="body2" sx={{ mb: 1 }}>
-        {t('install.errors.missingEnvironmentVariables.restart')}
-      </Typography>
-      <Typography variant="body2" sx={{ mb: sourceCodeUrl ? 1 : 0 }}>
-        {t('install.errors.missingEnvironmentVariables.secrets')}
-      </Typography>
-      {sourceCodeUrl && (
-        <Typography variant="body2">
-          <Link
-            href={sourceCodeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={e => e.stopPropagation()}
-          >
-            {t('install.errors.missingEnvironmentVariables.sourceCode')}
-            &nbsp;
-            <OpenInNewIcon fontSize="inherit" />
           </Link>
         </Typography>
       )}

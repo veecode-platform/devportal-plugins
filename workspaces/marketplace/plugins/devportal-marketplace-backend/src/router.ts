@@ -21,6 +21,7 @@ import {
   extensionsPluginWritePermission,
   extensionsPluginReadPermission,
   ExtensionsApi,
+  ExtensionsPackage,
   ExtensionsPlugin,
   RESOURCE_TYPE_EXTENSIONS_PLUGIN,
   extensionsPermissions,
@@ -30,16 +31,21 @@ import { createSearchParams } from './utils/createSearchParams';
 import { removeVerboseSpecContent } from './utils/removeVerboseSpecContent';
 import { rules as extensionRules } from './permissions/rules';
 import { matches } from './utils/permissionUtils';
-import { InstallationDataService } from './installation/InstallationDataService';
+import {
+  INSTALLATION_FILE_CONFIG_KEY,
+  InstallationDataService,
+} from './installation/InstallationDataService';
+import { samePlugin } from './installation/pluginKey';
 import { ConfigFormatError } from './errors/ConfigFormatError';
 import { findYamlSyntaxError } from './validation/configValidation';
-import {
-  findMissingEnvironmentVariables,
-  missingEnvironmentVariablesMessage,
-} from './validation/environmentVariables';
+import { findMissingEnvironmentVariables } from './validation/environmentVariables';
 import { Document, isMap, isSeq, parseDocument } from 'yaml';
 import { toBlockStyle } from './utils/yamlFormat';
-import { DEFAULT_NAMESPACE } from '@backstage/catalog-model';
+import {
+  DEFAULT_NAMESPACE,
+  RELATION_HAS_PART,
+  stringifyEntityRef,
+} from '@backstage/catalog-model';
 
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import {
@@ -55,6 +61,12 @@ export type ExtensionsRouterOptions = {
   pluginProvider: DynamicPluginProvider;
   logger: LoggerService;
   config: Config;
+};
+
+/** What a change that was stored still lacks to work after the restart. */
+type InstallationWarnings = {
+  missingEnvironmentVariables?: string[];
+  missingConfigurationKey?: string;
 };
 
 export async function createRouter(
@@ -78,6 +90,21 @@ export async function createRouter(
     const error = installationDataService.getInitializationError();
     if (error) {
       throw error;
+    }
+    next();
+  };
+
+  const requireInstallationEnabled = (
+    _req: Request,
+    _res: Response,
+    next: NextFunction,
+  ) => {
+    if (
+      config.getOptionalBoolean('extensions.installation.enabled') === false
+    ) {
+      throw new NotAllowedError(
+        "Plugin installation is disabled: 'extensions.installation.enabled' is false",
+      );
     }
     next();
   };
@@ -181,6 +208,62 @@ export async function createRouter(
     );
   };
 
+  /**
+   * The catalog packages whose installation state the caller may read, or
+   * undefined for all of them. A conditional decision gives the packages of
+   * the plugins that match it.
+   */
+  const getReadablePackages = async (
+    request: Request,
+  ): Promise<ExtensionsPackage[] | undefined> => {
+    const decision = await authorizeConditional(
+      request,
+      extensionsPluginReadPermission,
+    );
+    if (decision.result === AuthorizeResult.DENY) {
+      throw new NotAllowedError(
+        `Not allowed to read which plugins are installed: missing permission '${extensionsPluginReadPermission.name}'`,
+      );
+    }
+    if (decision.result !== AuthorizeResult.CONDITIONAL) {
+      return undefined;
+    }
+
+    // Open pages poll this, so the catalog sends only what is read: the plugin
+    // fields of permissions/rules.ts, and the package fields that name a row.
+    const [plugins, packages] = await Promise.all([
+      extensionsApi.getPlugins({
+        fields: [
+          'metadata.name',
+          'metadata.title',
+          'metadata.annotations',
+          'relations',
+        ],
+        limit: 500,
+      }),
+      extensionsApi.getPackages({
+        fields: [
+          'kind',
+          'metadata.name',
+          'metadata.namespace',
+          'spec.packageName',
+          'spec.dynamicArtifact',
+        ],
+        limit: 500,
+      }),
+    ]);
+    const readableRefs = new Set(
+      plugins.items
+        .filter(plugin => matches(plugin, decision.conditions))
+        .flatMap(plugin => plugin.relations ?? [])
+        .filter(relation => relation.type === RELATION_HAS_PART)
+        .map(relation => relation.targetRef),
+    );
+    return packages.items.filter(pkg =>
+      readableRefs.has(stringifyEntityRef(pkg)),
+    );
+  };
+
   // ─── Collection routes ──────────────────────────────────────────────
 
   router.get('/collections', async (req, res) => {
@@ -257,6 +340,7 @@ export async function createRouter(
 
   router.post(
     '/package/:namespace/:name/configuration',
+    requireInstallationEnabled,
     requireInitializedInstallationDataService,
     async (req, res) => {
       const extensionsPackage = await getAuthorizedPackage(
@@ -279,9 +363,11 @@ export async function createRouter(
       }
 
       const artifact = extensionsPackage.spec.dynamicArtifact;
-      const storedConfig = storedPluginConfig(
-        await installationDataService.getPackageConfig(artifact),
-      );
+      const storedConfig = parseDocument(newConfig).has('pluginConfig')
+        ? undefined
+        : parseStoredEntry(
+            await installationDataService.getPackageConfig(artifact),
+          ).pluginConfig;
       const configToStore = withExamplePluginConfig(newConfig, [
         storedConfig
           ? {
@@ -292,7 +378,6 @@ export async function createRouter(
             }
           : extensionsPackage,
       ]);
-      assertEnvironmentVariablesSet(configToStore);
       try {
         await installationDataService.updatePackageConfig(
           artifact,
@@ -305,12 +390,16 @@ export async function createRouter(
         }
         throw e;
       }
-      res.status(200).json({ status: 'OK' });
+      res.status(200).json({
+        status: 'OK',
+        warnings: await getInstallationWarnings([extensionsPackage]),
+      });
     },
   );
 
   router.patch(
     '/package/:namespace/:name/configuration/disable',
+    requireInstallationEnabled,
     requireInitializedInstallationDataService,
     async (req, res) => {
       const extensionsPackage = await getAuthorizedPackage(
@@ -330,7 +419,6 @@ export async function createRouter(
       }
 
       if (!disabled) {
-        await assertAutoConfigVariablesSet([extensionsPackage]);
         // Install: apply auto-config from appConfigExamples
         try {
           const existingConfig = await installationDataService.getPackageConfig(
@@ -364,7 +452,10 @@ export async function createRouter(
         );
       }
       changedThisSession.add(extensionsPackage.spec.dynamicArtifact);
-      res.status(200).json({ status: 'OK' });
+      res.status(200).json({
+        status: 'OK',
+        warnings: await getInstallationWarnings([extensionsPackage]),
+      });
     },
   );
 
@@ -459,6 +550,7 @@ export async function createRouter(
 
   router.post(
     '/plugin/:namespace/:name/configuration',
+    requireInstallationEnabled,
     requireInitializedInstallationDataService,
     async (req, res) => {
       const plugin = await getAuthorizedPlugin(
@@ -482,7 +574,6 @@ export async function createRouter(
         plugin.metadata.name,
       );
       const configToStore = withExamplePluginConfig(newConfig, packages);
-      assertEnvironmentVariablesSet(configToStore);
       try {
         await installationDataService.updatePluginConfig(plugin, configToStore);
       } catch (e) {
@@ -496,12 +587,16 @@ export async function createRouter(
           changedThisSession.add(pkg.spec.dynamicArtifact);
         }
       }
-      res.status(200).json({ status: 'OK' });
+      res.status(200).json({
+        status: 'OK',
+        warnings: await getInstallationWarnings(packages),
+      });
     },
   );
 
   router.patch(
     '/plugin/:namespace/:name/configuration/disable',
+    requireInstallationEnabled,
     requireInitializedInstallationDataService,
     async (req, res) => {
       const plugin = await getAuthorizedPlugin(
@@ -513,13 +608,12 @@ export async function createRouter(
         throw new InputError("'disabled' must be present boolean");
       }
 
+      const packages = await extensionsApi.getPluginPackages(
+        plugin.metadata.namespace ?? DEFAULT_NAMESPACE,
+        plugin.metadata.name,
+      );
       if (!disabled) {
         // Install: apply auto-config for each package in this plugin
-        const packages = await extensionsApi.getPluginPackages(
-          plugin.metadata.namespace ?? DEFAULT_NAMESPACE,
-          plugin.metadata.name,
-        );
-        await assertAutoConfigVariablesSet(packages);
         for (const pkg of packages) {
           const artifact = pkg.spec?.dynamicArtifact;
           if (!artifact) continue;
@@ -533,29 +627,34 @@ export async function createRouter(
               pkg,
               existingConfig,
             );
-            await installationDataService.updatePackageConfig(artifact, yamlStr);
+            await installationDataService.updatePackageConfig(
+              artifact,
+              yamlStr,
+            );
           } catch (e) {
             logger.warn(
               `Auto-config failed for ${artifact}, falling back to simple install: ${e}`,
             );
-            await installationDataService.setPackageDisabled(artifact, disabled);
+            await installationDataService.setPackageDisabled(
+              artifact,
+              disabled,
+            );
           }
           changedThisSession.add(artifact);
         }
       } else {
         // Disable: no auto-config needed, but track for pending-changes
-        const disablePackages = await extensionsApi.getPluginPackages(
-          plugin.metadata.namespace ?? DEFAULT_NAMESPACE,
-          plugin.metadata.name,
-        );
         await installationDataService.setPluginDisabled(plugin, disabled);
-        for (const pkg of disablePackages) {
+        for (const pkg of packages) {
           if (pkg.spec?.dynamicArtifact) {
             changedThisSession.add(pkg.spec.dynamicArtifact);
           }
         }
       }
-      res.status(200).json({ status: 'OK' });
+      res.status(200).json({
+        status: 'OK',
+        warnings: await getInstallationWarnings(packages),
+      });
     },
   );
 
@@ -587,7 +686,17 @@ export async function createRouter(
 
   router.get('/loaded-plugins', async (req, response) => {
     await httpAuth.credentials(req, { allow: ['user', 'service'] });
-    response.send(dynamicPlugins);
+    const readablePackages = await getReadablePackages(req);
+    if (!readablePackages) {
+      response.send(dynamicPlugins);
+      return;
+    }
+    const readableKeys = new Set(
+      readablePackages.map(pkg => pluginKey(pkg.spec?.packageName ?? '')),
+    );
+    response.send(
+      dynamicPlugins.filter(plugin => readableKeys.has(pluginKey(plugin.name))),
+    );
   });
 
   // ─── Pending changes (diff install file vs loaded) ─────────────────
@@ -685,25 +794,24 @@ export async function createRouter(
   const changedThisSession = new Set<string>();
 
   /**
-   * The pluginConfig of what getPackageConfig returns, a YAML sequence with one
-   * map: "- package: ...\n  pluginConfig: ...".
+   * The entry that getPackageConfig returns as a YAML sequence with one map:
+   * "- package: ...\n  pluginConfig: ...". Empty when nothing is stored.
    */
-  const storedPluginConfig = (existingConfig: string | undefined): unknown => {
-    if (!existingConfig) return undefined;
+  const parseStoredEntry = (
+    existingConfig: string | undefined,
+  ): Record<string, unknown> => {
+    if (!existingConfig) return {};
     try {
-      const firstItem = (parseDocument(existingConfig).contents as any)
-        ?.items?.[0];
-      return firstItem?.has?.('pluginConfig')
-        ? firstItem.toJSON?.().pluginConfig
-        : undefined;
+      return parseDocument(existingConfig).toJS()?.[0] ?? {};
     } catch {
-      return undefined;
+      return {};
     }
   };
 
   /**
-   * Builds a YAML string for a single package entry, optionally including
-   * pluginConfig from the Package entity's appConfigExamples[0].content.
+   * Builds a YAML string for a single package entry with the fields already
+   * stored for it, optionally including pluginConfig from the Package entity's
+   * appConfigExamples[0].content.
    *
    * Always returns a YAML map (not sequence), because
    * updatePackageConfig → validatePackageFormat expects isMap(contents).
@@ -713,13 +821,19 @@ export async function createRouter(
   const buildPackageYaml = (
     dynamicArtifact: string,
     disabled: boolean,
-    extensionsPackage: { spec?: { appConfigExamples?: Array<{ title?: string; content?: unknown }> } },
+    extensionsPackage: {
+      spec?: {
+        appConfigExamples?: Array<{ title?: string; content?: unknown }>;
+      };
+    },
     existingConfig: string | undefined,
   ): string => {
-    const existingPluginConfig = storedPluginConfig(existingConfig);
+    const { pluginConfig: existingPluginConfig, ...storedFields } =
+      parseStoredEntry(existingConfig);
 
     // Always build a fresh document (single map, not sequence)
     const entry: Record<string, unknown> = {
+      ...storedFields,
       package: dynamicArtifact,
       disabled,
     };
@@ -752,43 +866,45 @@ export async function createRouter(
   };
 
   /**
-   * Refuses a configuration that reads `${NAME}` variables the portal process
-   * does not have: once stored, it would keep the portal from starting after
-   * the next restart. Only the names go back, never values.
+   * Names the environment variables that the stored configuration of the
+   * packages reads and the portal process does not have, in the answer and in
+   * the log. The change stays stored: the variable can belong to an optional
+   * setting, or be added together with the restart. The answer also names the
+   * setting of the installation file when no file is written.
    */
-  const assertEnvironmentVariablesSet = (...configYamls: string[]) => {
-    const missing = [
-      ...new Set(configYamls.flatMap(yaml => findMissingEnvironmentVariables(yaml))),
-    ];
-    if (missing.length > 0) {
-      throw new InputError(missingEnvironmentVariablesMessage(missing));
+  const getInstallationWarnings = async (
+    packages: ExtensionsPackage[],
+  ): Promise<InstallationWarnings | undefined> => {
+    const missing = new Set<string>();
+    try {
+      for (const pkg of packages) {
+        const artifact = pkg.spec?.dynamicArtifact;
+        if (!artifact) continue;
+        const names = findMissingEnvironmentVariables(
+          (await installationDataService.getPackageConfig(artifact)) ?? '',
+        );
+        if (names.length === 0) continue;
+        logger.warn(
+          `The configuration of ${artifact} reads environment variables that the portal process does not have: ${names.join(
+            ', ',
+          )}`,
+        );
+        names.forEach(name => missing.add(name));
+      }
+    } catch (e) {
+      // The change is already stored, so the answer stays a success.
+      logger.warn(
+        `The change is stored, but its configuration could not be checked for missing environment variables: ${e}`,
+      );
     }
-  };
-
-  /**
-   * The same check for an install without the editor (the Install button of
-   * the card and the enable toggle): the configuration it would store is the
-   * one already stored or the Package's appConfigExamples[0]. Runs before
-   * anything is written, so a refused install leaves no row behind.
-   */
-  const assertAutoConfigVariablesSet = async (
-    packages: Array<{
-      spec?: {
-        dynamicArtifact?: string;
-        appConfigExamples?: Array<{ title?: string; content?: unknown }>;
-      };
-    }>,
-  ) => {
-    const configYamls: string[] = [];
-    for (const pkg of packages) {
-      const artifact = pkg.spec?.dynamicArtifact;
-      if (!artifact) continue;
-      const existingConfig = await installationDataService
-        .getPackageConfig(artifact)
-        .catch(() => undefined);
-      configYamls.push(buildPackageYaml(artifact, false, pkg, existingConfig));
+    const warnings: InstallationWarnings = {};
+    if (missing.size > 0) {
+      warnings.missingEnvironmentVariables = [...missing];
     }
-    assertEnvironmentVariablesSet(...configYamls);
+    if (!config.getOptionalString(INSTALLATION_FILE_CONFIG_KEY)) {
+      warnings.missingConfigurationKey = INSTALLATION_FILE_CONFIG_KEY;
+    }
+    return Object.keys(warnings).length > 0 ? warnings : undefined;
   };
 
   /**
@@ -836,9 +952,19 @@ export async function createRouter(
   router.get(
     '/pending-changes',
     requireInitializedInstallationDataService,
-    async (_req, response) => {
-      const installedPackages =
-        await installationDataService.getAllInstalledPackages();
+    async (req, response) => {
+      const readablePackages = await getReadablePackages(req);
+      const installedPackages = (
+        await installationDataService.getAllInstalledPackages()
+      ).filter(
+        entry =>
+          !readablePackages ||
+          readablePackages.some(
+            pkg =>
+              pkg.spec?.dynamicArtifact &&
+              samePlugin(pkg.spec.dynamicArtifact, entry.package),
+          ),
+      );
 
       // Only a row that can land in a list needs its plugin looked up: an
       // enabled one, or a disabled one changed in this session.

@@ -18,7 +18,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { mockApis, MockErrorApi, TestApiProvider } from '@backstage/test-utils';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { errorApiRef } from '@backstage/core-plugin-api';
+import { alertApiRef, errorApiRef } from '@backstage/core-plugin-api';
 import { translationApiRef } from '@backstage/core-plugin-api/alpha';
 
 import { queryClient } from '../../queryclient';
@@ -38,6 +38,7 @@ describe('InstalledPackagesTable', () => {
       <TestApiProvider
         apis={[
           ...apis,
+          [alertApiRef, { post: jest.fn(), alert$: jest.fn() }],
           [errorApiRef, new MockErrorApi()],
           [translationApiRef, mockApis.translation()],
         ]}
@@ -200,6 +201,36 @@ describe('InstalledPackagesTable', () => {
     expect(screen.queryByText('beta')).not.toBeInTheDocument();
   });
 
+  it('shows the message of the backend, not an empty list, when the loaded plugins cannot be read', async () => {
+    renderWithProviders([
+      [
+        dynamicPluginsInfoApiRef,
+        {
+          listLoadedPlugins: jest
+            .fn()
+            .mockRejectedValue(
+              new Error(
+                "missing permission 'extensions.plugin.configuration.read'",
+              ),
+            ),
+        },
+      ],
+      [
+        extensionsApiRef,
+        {
+          getPackages: jest
+            .fn()
+            .mockResolvedValue({ items: [], totalItems: 0, pageInfo: {} }),
+        },
+      ],
+    ]);
+
+    expect(
+      await screen.findAllByText(/extensions\.plugin\.configuration\.read/),
+    ).not.toHaveLength(0);
+    expect(screen.queryByText('No records to display')).not.toBeInTheDocument();
+  });
+
   describe('when the backend refuses to enable a package', () => {
     const renderDisabledPackage = async (message: string) => {
       renderWithProviders([
@@ -228,7 +259,6 @@ describe('InstalledPackagesTable', () => {
                     namespace: 'rhdh',
                     name: 'pkg-a',
                     title: 'Package A',
-                    links: [{ title: 'Source Code', url: 'https://src/pkg-a' }],
                   },
                   spec: {
                     packageName: 'pkg-a',
@@ -254,27 +284,11 @@ describe('InstalledPackagesTable', () => {
       fireEvent.click(screen.getByRole('checkbox'));
     };
 
-    it('shows the installation warning for missing variables', async () => {
-      await renderDisabledPackage(
-        'Missing environment variables in the portal pod: GITLAB_HOST. Create them as environment variables of the portal pod.',
-      );
-      const warning = await screen.findByTestId(
-        'missing-environment-variables',
-      );
-      expect(warning).toHaveTextContent('GITLAB_HOST');
-      expect(warning.querySelector('a')).toHaveAttribute(
-        'href',
-        'https://src/pkg-a',
-      );
-      expect(screen.queryByText(/Failed to enable package/)).toBeNull();
-    });
-
-    it('names the package for any other error', async () => {
+    it('names the package and the reason', async () => {
       await renderDisabledPackage('Not allowed');
       expect(
         await screen.findByText('Failed to enable package pkg-a: Not allowed'),
       ).toBeInTheDocument();
-      expect(screen.queryByTestId('missing-environment-variables')).toBeNull();
     });
   });
 });

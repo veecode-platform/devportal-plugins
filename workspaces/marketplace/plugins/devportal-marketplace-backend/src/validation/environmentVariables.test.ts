@@ -1,8 +1,4 @@
-import {
-  findMissingEnvironmentVariables,
-  MISSING_ENVIRONMENT_VARIABLES_PREFIX,
-  missingEnvironmentVariablesMessage,
-} from './environmentVariables';
+import { findMissingEnvironmentVariables } from './environmentVariables';
 
 const PKG = 'oci://quay.io/example/gitlab:1.0.0!example-gitlab';
 
@@ -120,24 +116,16 @@ describe('findMissingEnvironmentVariables', () => {
   });
 
   it('reads process.env by default', () => {
-    process.env.W3_TEST_SET = 'yes';
-    delete process.env.W3_TEST_UNSET;
+    process.env.MARKETPLACE_TEST_SET = 'yes';
+    delete process.env.MARKETPLACE_TEST_UNSET;
     expect(
       findMissingEnvironmentVariables(
-        pluginYaml('a: ${W3_TEST_SET}', 'b: ${W3_TEST_UNSET}'),
+        pluginYaml(
+          'a: ${MARKETPLACE_TEST_SET}',
+          'b: ${MARKETPLACE_TEST_UNSET}',
+        ),
       ),
-    ).toEqual(['W3_TEST_UNSET']);
-    delete process.env.W3_TEST_SET;
-  });
-});
-
-describe('missingEnvironmentVariablesMessage', () => {
-  it('names the variables after the fixed prefix and never a value', () => {
-    const message = missingEnvironmentVariablesMessage(['A', 'B']);
-    expect(
-      message.startsWith(`${MISSING_ENVIRONMENT_VARIABLES_PREFIX}: A, B.`),
-    ).toBe(true);
-    expect(message).toMatch(/restart/);
-    expect(message).toMatch(/plain text/);
+    ).toEqual(['MARKETPLACE_TEST_UNSET']);
+    delete process.env.MARKETPLACE_TEST_SET;
   });
 });

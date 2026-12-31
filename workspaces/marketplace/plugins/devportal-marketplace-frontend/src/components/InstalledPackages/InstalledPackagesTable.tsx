@@ -50,17 +50,12 @@ import {
 } from './RowActions';
 import { useInstallationContext } from '../InstallationContext';
 import { InstalledPluginsDialog } from '../InstalledPluginsDialog';
-import { BackendRestartAlert, InstallationErrorAlert } from '../SharedAlerts';
-import { getSourceCodeUrl } from '../../utils/missingEnvironmentVariables';
+import { BackendRestartAlert } from '../SharedAlerts';
 
 export const InstalledPackagesTable = () => {
   const { t } = useTranslation();
   const [rowActionError, setRowActionError] = useState<string | null>(null);
   const [snackbarOpen, setSnackbarOpen] = useState(false);
-  const [missingVariables, setMissingVariables] = useState<{
-    message: string;
-    sourceCodeUrl?: string;
-  } | null>(null);
   const { installedPackages } = useInstallationContext();
   const [error, setError] = useState<Error | undefined>(undefined);
   const [openInstalledPackagesDialog, setOpenInstalledPackagesDialog] =
@@ -192,13 +187,6 @@ export const InstalledPackagesTable = () => {
                 setRowActionError(err);
                 setSnackbarOpen(true);
               }}
-              onMissingVariables={message =>
-                setMissingVariables(
-                  message
-                    ? { message, sourceCodeUrl: row.sourceCodeUrl }
-                    : null,
-                )
-              }
             />
           </Box>
         );
@@ -265,7 +253,6 @@ export const InstalledPackagesTable = () => {
             missingDynamicArtifact: !entity?.spec?.dynamicArtifact,
             namespace: entity?.metadata?.namespace ?? 'default',
             name: entity?.metadata?.name,
-            sourceCodeUrl: getSourceCodeUrl(entity),
           } as InstalledPackageRow;
         },
       );
@@ -306,8 +293,9 @@ export const InstalledPackagesTable = () => {
       return { data: [], totalCount: 0, page: 0 };
     }
   };
-  if (error) {
-    return <ResponseErrorPanel error={error} />;
+  const loadError = error ?? installedQuery.error;
+  if (loadError) {
+    return <ResponseErrorPanel error={loadError} />;
   }
 
   // Conditional empty message based on search state
@@ -323,7 +311,6 @@ export const InstalledPackagesTable = () => {
         viewItemsLabel={t('alert.viewPackages')}
         onViewItems={() => setOpenInstalledPackagesDialog(true)}
       />
-      {missingVariables && <InstallationErrorAlert {...missingVariables} />}
 
       <div
         style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}

@@ -75,8 +75,6 @@ import { useTranslation } from '../hooks/useTranslation';
 import { CodeEditorCard } from './CodeEditorCard';
 import { TabPanel } from './TabPanel';
 import { InstallationWarning } from './InstallationWarning';
-import { InstallationErrorAlert } from './SharedAlerts';
-import { getSourceCodeUrl } from '../utils/missingEnvironmentVariables';
 
 interface TabItem {
   label: string;
@@ -306,12 +304,7 @@ export const ExtensionsPluginInstallContent = ({
       {showInstallationWarning && (
         <InstallationWarning configData={pluginConfig.data} />
       )}
-      {installationError && (
-        <InstallationErrorAlert
-          message={installationError}
-          sourceCodeUrl={getSourceCodeUrl(plugin, ...packages)}
-        />
-      )}
+      {installationError && <Alert severity="error">{installationError}</Alert>}
       {yamlSyntaxError && <Alert severity="error">{yamlSyntaxError}</Alert>}
       {missingDynamicArtifact && (
         <Alert severity="error">
@@ -393,7 +386,6 @@ export const ExtensionsPluginInstallContent = ({
           }}
         />
 
-
         {/* Button bar */}
         <Flex gap="4">
           <Tooltip
@@ -421,7 +413,9 @@ export const ExtensionsPluginInstallContent = ({
                 disabled={isInstallDisabled}
                 data-testid={getInstallButtonDatatestid()}
                 startIcon={
-                  isSubmitting && <CircularProgress size="20px" color="inherit" />
+                  isSubmitting && (
+                    <CircularProgress size="20px" color="inherit" />
+                  )
                 }
               >
                 {mapExtensionsPluginInstallStatusToInstallPageButton(

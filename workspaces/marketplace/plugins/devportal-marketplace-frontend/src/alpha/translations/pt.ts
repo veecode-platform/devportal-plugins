@@ -18,23 +18,19 @@ import { createTranslationMessages } from '@backstage/core-plugin-api/alpha';
 import { extensionsTranslationRef } from './ref';
 
 /**
- * pt translation for plugin.extensions. Only the missing-variable warning is
+ * pt translation for plugin.extensions. Only the warnings of a stored change are
  * translated; every other key falls back to English.
  * @alpha
  */
 const extensionsTranslationPt = createTranslationMessages({
   ref: extensionsTranslationRef,
   messages: {
-    'install.errors.missingEnvironmentVariables.title':
-      'Faltam variáveis de ambiente no pod do portal',
-    'install.errors.missingEnvironmentVariables.names':
-      'Esta configuração lê variáveis que o portal não tem: {{names}}.',
-    'install.errors.missingEnvironmentVariables.restart':
-      'Crie-as como variáveis de ambiente do pod do portal. Uma variável acrescentada ao pod só é lida depois que o portal reinicia: instale depois do reinício.',
-    'install.errors.missingEnvironmentVariables.secrets':
-      'Senhas, tokens e client secrets também vão em variáveis do pod, nunca digitados no editor: o que o editor grava fica no banco de dados em texto aberto.',
-    'install.errors.missingEnvironmentVariables.sourceCode':
-      'Veja no código-fonte do plugin o que significa cada valor',
+    'install.warnings.missingEnvironmentVariables':
+      '{{name}} lê variáveis de ambiente que o portal não tem: {{names}}.',
+    'install.warnings.environmentVariablesAdvice':
+      'Crie-as como variáveis de ambiente do pod do portal antes de reiniciar o portal. Senhas, tokens e client secrets também vão em variáveis do pod, nunca digitados no editor: o que o editor grava fica no banco de dados em texto aberto.',
+    'install.warnings.missingInstallationFile':
+      '{{key}} não está definida. A mudança foi gravada no banco de dados, e nenhum arquivo de instalação é escrito.',
   },
 });
 

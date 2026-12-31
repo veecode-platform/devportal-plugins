@@ -37,7 +37,6 @@ import { downloadPackageYAML } from '../../utils/downloadPackageYaml';
 import { usePluginConfigurationPermissions } from '../../hooks/usePluginConfigurationPermissions';
 import { useEnablePlugin } from '../../hooks/useEnablePlugin';
 import { useInstallationContext } from '../InstallationContext';
-import { parseMissingEnvironmentVariables } from '../../utils/missingEnvironmentVariables';
 
 export type InstalledPackageRow = {
   displayName: string;
@@ -50,7 +49,6 @@ export type InstalledPackageRow = {
   missingDynamicArtifact: boolean;
   namespace?: string;
   name?: string;
-  sourceCodeUrl?: string;
 };
 
 export const DownloadPackageYaml = ({
@@ -224,12 +222,9 @@ export const EditPackage = ({ pkg }: { pkg: InstalledPackageRow }) => {
 export const TogglePackage = ({
   pkg,
   onError,
-  onMissingVariables,
 }: {
   pkg: InstalledPackageRow;
   onError?: (error: string) => void;
-  /** The refusal to show as the installation warning; null clears it. */
-  onMissingVariables?: (message: string | null) => void;
 }) => {
   const { t } = useTranslation();
   const { installedPackages, setInstalledPackages } = useInstallationContext();
@@ -276,21 +271,8 @@ export const TogglePackage = ({
     );
   }
 
-  const reportError = (errorMessage: string) => {
-    if (onMissingVariables && parseMissingEnvironmentVariables(errorMessage)) {
-      onMissingVariables(errorMessage);
-      return;
-    }
-    onError?.(
-      `Failed to ${isPackageEnabled ? 'disable' : 'enable'} package ${
-        pkg.name
-      }: ${errorMessage}`,
-    );
-  };
-
   const handleToggle = async () => {
     const newValue = !isPackageEnabled;
-    onMissingVariables?.(null);
 
     try {
       const res = await enablePlugin({
@@ -309,16 +291,20 @@ export const TogglePackage = ({
         };
         setInstalledPackages(updated);
       } else {
-        reportError(
-          (res as any)?.error?.message ?? res?.toString() ?? 'Unknown error',
+        const errorMessage =
+          (res as any)?.error?.message ?? res?.toString() ?? 'Unknown error';
+        onError?.(
+          `Failed to ${isPackageEnabled ? 'disable' : 'enable'} package ${pkg.name}: ${errorMessage}`,
         );
       }
     } catch (err: any) {
-      reportError(
+      const errorMessage =
         err?.error?.message ??
-          err?.message ??
-          err?.toString() ??
-          'Unknown error',
+        err?.message ??
+        err?.toString() ??
+        'Unknown error';
+      onError?.(
+        `Failed to ${isPackageEnabled ? 'disable' : 'enable'} package ${pkg.name}: ${errorMessage}`,
       );
     }
   };

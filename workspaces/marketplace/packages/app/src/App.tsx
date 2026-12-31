@@ -7,7 +7,9 @@ import globalHeaderPlugin, {
 import marketplacePlugin, {
   extensionsTranslationsModule,
 } from 'devportal-marketplace-frontend/alpha';
-import pendingChangesPlugin from 'devportal-pending-changes';
+import pendingChangesPlugin, {
+  pendingChangesTranslationsModule,
+} from 'devportal-pending-changes';
 import { guestSignInModule } from './signIn';
 import '@backstage/ui/css/styles.css';
 
@@ -23,6 +25,7 @@ const app = createApp({
     marketplacePlugin,
     extensionsTranslationsModule,
     pendingChangesPlugin,
+    pendingChangesTranslationsModule,
     guestSignInModule,
   ],
 });

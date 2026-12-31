@@ -1,14 +1,49 @@
 # devportal-marketplace-backend
 
+## 0.5.0
+
+### Minor Changes
+
+- The Marketplace runs on Backstage 1.54.9 with the checks and the warnings of the 3.x line.
+
+  - A change whose configuration reads an environment variable that the portal does not have is stored, and no longer refused. The screen and the backend log name the variables, and the screen says to set them before the restart and not to type passwords in the editor.
+  - The list of loaded plugins, the status on the plugin cards and the pending-changes button check `extensions.plugin.configuration.read`. The catalog stays open.
+  - `extensions.installation.enabled: false` turns off installation in the backend too.
+  - An installation file that cannot be read turns installation off and is left untouched. The portal still starts.
+  - The texts of the pending-changes button follow the language of the portal.
+
+  What to configure when you come from 0.4.x:
+
+  - With `permission.enabled: true`, grant `extensions.plugin.configuration.read` (action `read`) to the roles that see installed plugins and the pending-changes button.
+  - Before you restart the portal after an install, set the variables that the warning names, or disable the plugin.
+  - Optional: `extensions.documentationUrl` sets the address of the buttons that appear when the Marketplace has no plugins to list.
+
+  Install the packages of this version together.
+
 ## 0.4.1
 
 ### Patch Changes
+
+- The backend leaves the file of `extensions.installation.saveToSingleFile.file` untouched when it cannot read all of it into an empty database: YAML with a syntax error, a file without a `plugins` list, an entry that is not a map or has an invalid field, or a package listed twice. The portal starts with plugin installation turned off, and the backend log and the answer of the installation routes name the file and the problem. Correct the file and restart the portal to turn installation on. A missing or empty file is a normal first start, and YAML aliases in the file are stored with their values.
+- Enabling a package keeps every field stored for it, such as `integrity`. Only `package` and `disabled` change, and the first `appConfigExamples` entry is still added when there is no `pluginConfig`.
 
 - Refuse a package saved from its own page when its default configuration reads environment variables the portal pod does not have. `POST /package/:namespace/:name/configuration` checked only the text it received, and the package page sends none of the configuration for a package that is not installed yet, so the package was stored and kept the portal from starting at the next restart. An entry without `pluginConfig` now keeps the one already stored for the plugin or gets the package's first `appConfigExamples` entry before the check, as `POST /plugin/:namespace/:name/configuration` does. The route also answers 400 with the line and column to YAML with a syntax error, which used to skip the check. (#120)
 
 ## 0.4.0
 
 ### Minor Changes
+
+- 43aaeaf: `GET /api/extensions/loaded-plugins` and `GET /api/extensions/pending-changes` check the permission `extensions.plugin.configuration.read`, which the Marketplace already uses for the stored configuration. A conditional decision returns only the packages of the plugins that match it.
+
+  In a portal with the permission framework turned on, a user without this permission no longer sees the loaded plugins, the pending and failed states on the plugin cards, or the pending-changes button in the header. The catalog stays open. To bring them back, give `extensions.plugin.configuration.read` (action `read`) to the role. A portal without the permission framework works as before.
+
+  After a refusal, the button does not ask the backend again until the page is loaded again.
+
+  The "Installed packages" tab shows no count when it cannot read the list, and the table shows the reason.
+
+- 8027d99: `extensions.installation.enabled: false` now turns off plugin installation. The backend answers 403 and names the key when someone installs, enables, disables or configures a plugin or a package. The catalog and the stored configuration stay readable. A portal that does not set the key, or sets it to `true`, works as before.
+- 686b6ad: A portal without `extensions.installation.saveToSingleFile.file` now says so. The change is still stored in the database. The backend logs a warning when it starts, each change shows on the screen that no installation file is written, and the answer of the four write routes has the key in `warnings.missingConfigurationKey`. A portal that sets the key sees no difference.
+- 85fba22: Installing, enabling or configuring a plugin now warns when its configuration reads an environment variable that the portal process does not have. The change is stored as before. The screen and the backend log name the variables, and the answer of the four write routes has them in `warnings.missingEnvironmentVariables`. `${NAME:-fallback}` with a fallback and the escaped `$${NAME}` give no warning. When the stored configuration cannot be read for this check, the change still counts as done, and the backend log says so.
 
 - Refuse a plugin or package configuration that reads environment variables the portal pod does not have. Saving it (`POST /plugin/:namespace/:name/configuration`, `POST /package/:namespace/:name/configuration`) and installing it from the card or the enable toggle (`PATCH .../configuration/disable` with `disabled: false`, which stores the package's first `appConfigExamples` entry) look for every `${NAME}` in the values of the enabled entries; when any variable is missing from the process the route answers 400 `InputError` with the names only, never values, and stores nothing. Before, such a configuration was stored and kept the portal from starting at the next restart. `${NAME:-fallback}` passes when the fallback is not empty and `$${NAME}` is a literal, as in `@backstage/config-loader`; values typed in the editor without `${...}` pass.
 

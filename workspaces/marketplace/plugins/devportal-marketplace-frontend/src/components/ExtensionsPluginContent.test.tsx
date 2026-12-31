@@ -26,7 +26,7 @@ import { usePluginConfigurationPermissions } from '../hooks/usePluginConfigurati
 import { usePlugin } from '../hooks/usePlugin';
 import { usePluginPackages } from '../hooks/usePluginPackages';
 import { ExtensionsPluginInstallStatus } from '@red-hat-developer-hub/backstage-plugin-extensions-common';
-import { errorApiRef } from '@backstage/core-plugin-api';
+import { alertApiRef, errorApiRef } from '@backstage/core-plugin-api';
 import { translationApiRef } from '@backstage/core-plugin-api/alpha';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../queryclient';
@@ -91,6 +91,7 @@ const renderWithProviders = (ui: ReactNode) =>
     <TestApiProvider
       apis={[
         [extensionsApiRef, mockExtensionsApi],
+        [alertApiRef, { post: jest.fn(), alert$: jest.fn() }],
         [errorApiRef, new MockErrorApi()],
         [translationApiRef, mockApis.translation()],
       ]}
@@ -277,12 +278,13 @@ describe('ExtensionsPluginContent', () => {
     expect(getByTestId('disable-plugin')).toBeInTheDocument();
   });
 
-  it('should show the installation warning when enabling is refused', async () => {
+  it('should show why the backend refused to enable the plugin', async () => {
     usePluginPackagesMock.mockReturnValue({ isLoading: false, data: packages });
     mockExtensionsApi.disablePlugin.mockResolvedValue({
       error: {
+        name: 'NotAllowedError',
         message:
-          'Missing environment variables in the portal pod: GITLAB_HOST. Create them as environment variables of the portal pod.',
+          "Plugin installation is disabled: 'extensions.installation.enabled' is false",
       },
     });
     const disabledPlugin = {
@@ -293,18 +295,14 @@ describe('ExtensionsPluginContent', () => {
       },
     };
 
-    const { getByTestId, findByTestId, queryByTestId } = renderWithProviders(
+    const { getByTestId, findByRole, queryByTestId } = renderWithProviders(
       <ExtensionsPluginContent plugin={disabledPlugin} />,
     );
     fireEvent.click(getByTestId('plugin-actions'));
     fireEvent.click(getByTestId('enable-plugin'));
 
-    const warning = await findByTestId('missing-environment-variables');
-    expect(warning).toHaveTextContent('GITLAB_HOST');
-    expect(mockExtensionsApi.disablePlugin).toHaveBeenCalledWith(
-      'extensions-plugin-demo',
-      '3scale',
-      false,
+    expect(await findByRole('alert')).toHaveTextContent(
+      "'extensions.installation.enabled' is false",
     );
     // The plugin was not enabled, so the menu still offers to enable it.
     await waitFor(() => expect(queryByTestId('enable-plugin')).toBeNull());

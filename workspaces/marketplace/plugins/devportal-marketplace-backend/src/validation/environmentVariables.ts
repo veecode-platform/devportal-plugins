@@ -1,13 +1,5 @@
 import { isMap, isSeq, parseDocument, visit } from 'yaml';
 
-/**
- * Start of the message the backend sends when a configuration refers to
- * environment variables the portal process does not have. The frontend reads
- * the names after it, so the wording before the colon must stay as is.
- */
-export const MISSING_ENVIRONMENT_VARIABLES_PREFIX =
-  'Missing environment variables in the portal pod';
-
 type Environment = Record<string, string | undefined>;
 
 // Same split as the substitution of @backstage/config-loader: `$${...}` is an
@@ -64,15 +56,4 @@ export function findMissingEnvironmentVariables(
     });
   }
   return [...missing];
-}
-
-/** The message of the InputError the configuration routes answer with. */
-export function missingEnvironmentVariablesMessage(names: string[]): string {
-  return (
-    `${MISSING_ENVIRONMENT_VARIABLES_PREFIX}: ${names.join(', ')}. ` +
-    'Create them as environment variables of the portal pod and restart it before installing: ' +
-    'a variable added to the pod is only read after the restart. ' +
-    'Passwords, tokens and client secrets must also be pod variables, not values typed in the editor, ' +
-    'because the editor content is stored in the database as plain text.'
-  );
 }

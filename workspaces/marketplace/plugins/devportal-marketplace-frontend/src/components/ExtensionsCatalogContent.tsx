@@ -20,6 +20,7 @@ import {
   LinkButton,
   MarkdownContent,
 } from '@backstage/core-components';
+import { configApiRef, useApi } from '@backstage/core-plugin-api';
 import { CatalogFilterLayout } from '@backstage/plugin-catalog-react';
 
 import Card from '@mui/material/Card';
@@ -44,6 +45,9 @@ import { PLUGIN_LIST_URL, PLUGINS_DOCS_URL } from '../consts';
 
 const EmptyState = ({ isError }: { isError?: boolean }) => {
   const { t } = useTranslation();
+  const documentationUrl = useApi(configApiRef).getOptionalString(
+    'extensions.documentationUrl',
+  );
 
   return (
     <Content>
@@ -70,7 +74,7 @@ const EmptyState = ({ isError }: { isError?: boolean }) => {
                   <LinkButton
                     variant="contained"
                     color="primary"
-                    to={PLUGIN_LIST_URL}
+                    to={documentationUrl ?? PLUGIN_LIST_URL}
                     endIcon={<Launch />}
                   >
                     {t('button.viewAll')}
@@ -81,7 +85,7 @@ const EmptyState = ({ isError }: { isError?: boolean }) => {
                 <LinkButton
                   variant="outlined"
                   color="primary"
-                  to={PLUGINS_DOCS_URL}
+                  to={documentationUrl ?? PLUGINS_DOCS_URL}
                   endIcon={<Launch />}
                 >
                   {t('button.viewDocumentation')}
