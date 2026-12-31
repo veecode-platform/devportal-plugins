@@ -14,9 +14,11 @@ plugins:
             appIcons:
               - name: aboutIcon
                 importName: AboutIcon
+                module: Legacy
             dynamicRoutes:
               - path: /about
                 importName: AboutPage
+                module: Legacy
                 menuItem:
                   icon: aboutIcon
                   text: About
