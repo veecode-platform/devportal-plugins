@@ -1,6 +1,6 @@
 {
   "name": "@veecode-platform/backstage-plugin-platform-value",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "Apache-2.0",
   "private": true,
   "main": "src/index.ts",
@@ -13,12 +13,16 @@
   "exports": {
     ".": "./src/index.ts",
     "./translations": "./src/translationsModule.ts",
+    "./legacy": "./src/legacy.ts",
     "./package.json": "./package.json"
   },
   "typesVersions": {
     "*": {
       "translations": [
         "src/translationsModule.ts"
+      ],
+      "legacy": [
+        "src/legacy.ts"
       ],
       "package.json": [
         "package.json"
@@ -85,7 +89,8 @@
   "scalprum": {
     "name": "veecode-platform.backstage-plugin-platform-value",
     "exposedModules": {
-      "PluginRoot": "./src/index.ts"
+      "PluginRoot": "./src/index.ts",
+      "Legacy": "./src/legacy.ts"
     }
   }
 }

@@ -46,6 +46,7 @@ plugins:
             dynamicRoutes:
               - path: /adoption-insights
                 importName: PlatformValuePage
+                module: Legacy
                 menuItem:
                   icon: adoptionInsightsIcon
                   text: Adoption Insights
