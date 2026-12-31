@@ -75,7 +75,7 @@ Replace Backstage's default sign-in page with the LDAP login page in your app.
 **`packages/app/src/App.tsx`**
 
 ```typescript
-import { LdapAuthFrontendPage } from '@veecode-platform/backstage-plugin-ldap-auth';
+import { LdapAuthFrontendPage } from '@veecode-platform/backstage-plugin-ldap-auth/legacy';
 import { createApp } from '@backstage/app-defaults';
 
 const app = createApp({
@@ -188,7 +188,7 @@ If you're migrating from `@immobiliarelabs/backstage-plugin-ldap-auth`:
 
    ```diff
    - import { LdapAuthFrontendPage } from '@immobiliarelabs/backstage-plugin-ldap-auth';
-   + import { LdapAuthFrontendPage } from '@veecode-platform/backstage-plugin-ldap-auth';
+   + import { LdapAuthFrontendPage } from '@veecode-platform/backstage-plugin-ldap-auth/legacy';
    ```
 
 3. **Material-UI v5**: This fork uses MUI v5, which is already the standard in latest Backstage releases
