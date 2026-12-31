@@ -1,6 +1,6 @@
 # Context — VeeCode DevPortal plugins program
 
-Glossary for the plugin monorepo and the people and agents who work in it. Pure vocabulary: how things work lives in `CONTRIBUTING.md`, each workspace's `AGENTS.md`, and `docs/adr/`. Platform-level terms (image, chart, cutover) live in `devportal-planning/CONTEXT.md` (sibling repository); the two glossaries reference each other and never restate.
+Glossary for the plugin monorepo and the people and agents who work in it. Pure vocabulary: how things work lives in `CONTRIBUTING.md`, each workspace's `AGENTS.md`, and `docs/adr/`. Platform-level terms (image, chart, cutover) live in the glossary of the platform program, outside this repository; the two never restate each other.
 
 ## Language
 
@@ -77,7 +77,7 @@ The way a consumer moves its pin forward: a workflow or bot that opens a pull re
 A workspace pinning a Backstage version newer than the host's. Never allowed; lagging is allowed.
 
 **Edge**:
-The moving alias of the 3.x image line (`veecode/devportal:edge`), the next portal. Opt-in for testing ahead; never the default. See `devportal-planning/CONTEXT.md` for the image line.
+The moving alias of the 3.x image line (`veecode/devportal:edge`), the next portal. Opt-in for testing ahead; never the default.
 
 **Latest (frozen)**:
 `veecode/devportal:latest`: frozen on the 2.x line, never a 3.x target, to be retired when 2.x leaves support. Any reference to it in this repo is a defect.

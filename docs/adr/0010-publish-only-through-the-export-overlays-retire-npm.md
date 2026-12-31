@@ -5,7 +5,7 @@
 - **Deciders**: Giovani Corrêa (decision), André Fernandes (ratification)
 - **Supersedes**: —
 - **Superseded by**: —
-- **Moved**: from `devportal-plugins-parent` `docs/adr/` to this repository on 2026-09-22, under [parent ADR-0007](https://github.com/veecode-platform/devportal-plugins-parent/blob/main/docs/adr/0007-rules-live-with-the-code-parent-keeps-business-decisions.md) §1 (a rule lives in the repository whose code it governs). Number kept, so `plugins ADR-NNNN` citations stay valid; history before the move is in [the parent](https://github.com/veecode-platform/devportal-plugins-parent/blob/47ab25b/docs/adr).
+- **Moved**: from the program's planning repository to this one on 2026-09-22, because a rule lives in the repository whose code it governs. Number kept, so `plugins ADR-NNNN` citations stay valid.
 
 ## Context
 
@@ -15,7 +15,7 @@ is dead in practice (registry and Docker Hub read on 2026-09-17):
 
 | Package | npm (last publish) | Delivered via OCI |
 |---|---|---|
-| `backstage-plugin-kong-service-manager` | 1.1.0, 2026-03-20 | 1.5.2 in production |
+| `backstage-plugin-kong-service-manager` | 1.1.0, 2026-03-20 | 1.5.2 |
 | `backstage-plugin-about` | 1.1.0, 2026-03-20 | via the catalog index |
 | `backstage-plugin-gitlab-pipelines` | 0.7.0, 2025-06-27 | via the catalog index |
 | `plugin-aws-cost-insights` | never published | shipped through OCI only |

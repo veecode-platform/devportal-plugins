@@ -8,7 +8,7 @@
 - **Deciders**: Giovani Corrêa (decision), André Fernandes (ratification)
 - **Supersedes**: [0003](0003-dummy-workspace-is-the-reference-implementation.md) §2, §4 and §5 only (the generator direction: `dummy-template` is the source for new workspaces; `dummy` remains a preserved reference fixture). §1, §3 (as amended by ADR-0009 §5), §6–9 of ADR-0003 stand.
 - **Superseded by**: —
-- **Moved**: from `devportal-plugins-parent` `docs/adr/` to this repository on 2026-09-22, under [parent ADR-0007](https://github.com/veecode-platform/devportal-plugins-parent/blob/main/docs/adr/0007-rules-live-with-the-code-parent-keeps-business-decisions.md) §1 (a rule lives in the repository whose code it governs). Number kept, so `plugins ADR-NNNN` citations stay valid; history before the move is in [the parent](https://github.com/veecode-platform/devportal-plugins-parent/blob/47ab25b/docs/adr).
+- **Moved**: from the program's planning repository to this one on 2026-09-22, because a rule lives in the repository whose code it governs. Number kept, so `plugins ADR-NNNN` citations stay valid.
 
 ## Context
 
