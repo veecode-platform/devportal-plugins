@@ -10,7 +10,9 @@ plugins:
                 title: VeeCode Light
                 variant: light
                 importName: VeecodeLightThemeProvider
+                module: Legacy
               - id: dark
                 title: VeeCode Dark
                 variant: dark
                 importName: VeecodeDarkThemeProvider
+                module: Legacy

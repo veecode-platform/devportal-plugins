@@ -20,7 +20,7 @@ Per ADR-011 phase 1 it will later be extracted into a versioned
 - `dynamic-plugins.default.yaml` carries the exported artifact
   (`veecode-platform-plugin-veecode-theme-dynamic`) `disabled: true` with a
   `dynamicPlugins.frontend.veecode-platform.plugin-veecode-theme.themes:` block
-  declaring `{ id: light | dark, importName: Veecode{Light,Dark}ThemeProvider }`.
+  declaring `{ id: light | dark, module: Legacy, importName: Veecode{Light,Dark}ThemeProvider }`.
   The `DynamicRoot` shell discovers those providers and — because they reuse the
   `light`/`dark` ids — drops the like-id static themes and uses these instead.
 - `presets/veecode-theme.yaml` flips it `disabled: false` (and sets
