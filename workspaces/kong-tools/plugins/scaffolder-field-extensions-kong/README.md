@@ -29,7 +29,7 @@ plugin to be configured, as it fetches instances from its `/instances` endpoint.
 Register the field extension in your `App.tsx`:
 
 ```tsx
-import { KongInstancePickerExtension } from '@veecode-platform/backstage-plugin-scaffolder-field-extensions-kong';
+import { KongInstancePickerExtension } from '@veecode-platform/backstage-plugin-scaffolder-field-extensions-kong/legacy';
 import { ScaffolderPage } from '@backstage/plugin-scaffolder';
 
 // Inside your App routes:
@@ -52,6 +52,7 @@ plugins:
           veecode-platform.backstage-plugin-scaffolder-field-extensions-kong:
             scaffolderFieldExtensions:
               - importName: KongInstancePickerExtension
+                module: Legacy
 ```
 
 ## Using in a template

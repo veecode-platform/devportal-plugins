@@ -34,6 +34,7 @@ plugins:
             mountPoints:
               - mountPoint: entity.page.kong/cards
                 importName: KongServiceManagerContent
+                module: Legacy
                 config:
                   layout:
                     gridColumn: "1 / -1"
@@ -45,3 +46,4 @@ plugins:
           veecode-platform.backstage-plugin-scaffolder-field-extensions-kong:
             scaffolderFieldExtensions:
               - importName: KongInstancePickerExtension
+                module: Legacy

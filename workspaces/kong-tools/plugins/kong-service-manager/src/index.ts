@@ -1,10 +1,8 @@
-// Formato raiz: o plugin do front-end novo é o default export de "."; o antigo segue com os mesmos nomes.
+// The plugin of the new frontend system is the default export. The old one is in ./legacy.
 export { default, kongServiceManagerTranslationsModule } from './nfs';
 export {
-  kongServiceManagerPlugin,
-  KongServiceManagerContent,
   kongServiceManagerTranslationRef,
   kongServiceManagerTranslations,
-} from './plugin';
+} from './translations';
 export { kongServiceManagerApiRef, KongServiceManagerClient } from './api';
 export { useEntityAnnotations } from './hooks';

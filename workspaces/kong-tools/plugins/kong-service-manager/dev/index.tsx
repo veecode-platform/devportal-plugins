@@ -13,11 +13,11 @@ import type {
   PromotionRecord,
   PromotionPreview,
 } from '@veecode-platform/backstage-plugin-kong-service-manager-common';
+import { kongServiceManagerApiRef } from '../src';
 import {
   kongServiceManagerPlugin,
   KongServiceManagerContent,
-  kongServiceManagerApiRef,
-} from '../src';
+} from '../src/legacy';
 
 // ---------------------------------------------------------------------------
 // Mock data (based on Kong 3.9.1 Admin API shapes)

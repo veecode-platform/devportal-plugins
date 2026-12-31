@@ -59,7 +59,7 @@ for the distribution flow. The backend plugin is also required; see the
 Add the plugin to your Entity page in `packages/app/src/components/catalog/EntityPage.tsx`:
 
 ```tsx
-import { KongServiceManagerContent } from '@veecode-platform/backstage-plugin-kong-service-manager';
+import { KongServiceManagerContent } from '@veecode-platform/backstage-plugin-kong-service-manager/legacy';
 import { isKongServiceManagerAvailable } from '@veecode-platform/backstage-plugin-kong-service-manager-common';
 
 // Inside your EntityLayout:
@@ -163,6 +163,7 @@ plugins:
             mountPoints:
               - mountPoint: entity.page.kong/cards
                 importName: KongServiceManagerContent
+                module: Legacy
                 config:
                   layout:
                     gridColumn: "1 / -1"

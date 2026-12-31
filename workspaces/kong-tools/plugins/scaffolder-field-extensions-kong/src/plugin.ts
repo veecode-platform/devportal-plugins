@@ -1,10 +1,7 @@
 import { scaffolderPlugin } from '@backstage/plugin-scaffolder';
 import { createScaffolderFieldExtension } from '@backstage/plugin-scaffolder-react';
 import KongInstancePicker from './components/KongInstancePicker/KongInstancePicker';
-
-export const KongInstancePickerSchema = {
-  returnValue: { type: 'string' as const },
-};
+import { KongInstancePickerSchema } from './components/KongInstancePicker/schema';
 
 export const KongInstancePickerExtension = scaffolderPlugin.provide(
   createScaffolderFieldExtension({
