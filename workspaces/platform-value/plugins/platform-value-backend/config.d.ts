@@ -34,12 +34,16 @@ export interface Config {
     backfillDays?: number;
 
     /**
-     * The people whose work never counts. The members of the groups are read
-     * from the catalog once per collection, for template runs and for every
-     * measure query that writes `$excludedOwners`.
+     * The people whose work never counts. The direct members of the groups are
+     * read from the catalog once per collection, for template runs and for
+     * every measure query that writes `$excludedOwners`.
      */
     timeSaved?: {
-      /** Runs started by members of these groups (entity refs) never count. */
+      /**
+       * Runs started by direct members of these groups (entity refs) never
+       * count. Members of their sub-groups count, unless the sub-group is
+       * listed too. A listed group needs at least one direct member.
+       */
       excludedGroups?: string[];
       /** Runs started by these users (entity refs) never count. */
       excludedUsers?: string[];
@@ -48,7 +52,10 @@ export interface Config {
     /** Prometheus-compatible and Loki query endpoints for query measures. */
     sources?: {
       prometheus?: {
-        /** Base URL of a Prometheus-compatible HTTP API, such as Thanos Query. */
+        /**
+         * Base URL of a Prometheus-compatible HTTP API, such as Thanos Query.
+         * Credentials go in `headers`, not here.
+         */
         baseUrl: string;
         /**
          * Extra request headers. Every value is secret.
@@ -57,7 +64,7 @@ export interface Config {
         headers?: { [name: string]: string };
       };
       loki?: {
-        /** Base URL of the Loki HTTP API. */
+        /** Base URL of the Loki HTTP API. Credentials go in `headers`, not here. */
         baseUrl: string;
         /**
          * Extra request headers, such as X-Scope-OrgID. Every value is secret.
@@ -81,7 +88,23 @@ export interface Config {
       title: string;
       description?: string;
       category: 'time-saved' | 'queue-avoided' | 'loss-avoided' | 'adoption';
-      unit: 'hours' | 'minutes' | 'count' | 'people' | 'percent' | 'usd';
+      /**
+       * What the number is. `usd` is an amount in US dollars, shown as `US$`.
+       * `currency` is an amount in the currency of the `currency` key.
+       */
+      unit:
+        | 'hours'
+        | 'minutes'
+        | 'count'
+        | 'people'
+        | 'percent'
+        | 'usd'
+        | 'currency';
+      /**
+       * The ISO 4217 code of the amounts the query returns, such as `EUR`.
+       * Required when `unit` is `currency`, and not read with another unit.
+       */
+      currency?: string;
       source: 'prometheus' | 'loki';
       query: string;
       /**

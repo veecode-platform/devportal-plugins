@@ -51,17 +51,16 @@ export const platformValueMessages = {
     },
     queueAvoided: {
       title: 'Queue avoided',
-      definition:
-        'Requests that became self-service: created in the portal, without a ticket to the platform team.',
+      definition: 'Completed template runs that count in the period.',
     },
     lossAvoided: {
       title: 'Loss avoided',
-      definition:
-        'Spend and risk the platform prevented, as the connected sources measure them.',
+      definition: 'What the connected sources measure as loss avoided.',
     },
     adoption: {
       title: 'Adoption',
-      definition: 'Teams and people that used the platform in the period.',
+      definition:
+        'Use of the platform in the period, as the measures count it.',
     },
   },
   measures: {
@@ -72,7 +71,7 @@ export const platformValueMessages = {
         "Completed runs by people outside the excluded groups, times each template's estimate.",
     },
     templateRuns: {
-      label: 'runs without a ticket',
+      label: 'completed runs',
       title: 'Runs',
       description:
         'Completed template runs by people outside the excluded groups.',
@@ -181,17 +180,15 @@ export const platformValueMessages = {
       excludesNoGroups:
         'Failed or cancelled runs. A template without an estimate shows as No estimate, never as zero hours.',
       source:
-        "The portal's scaffolder. The estimate is the template's veecode.io/time-saved annotation, as it was when the run started.",
+        "The portal's scaffolder. The estimate is the template's veecode.io/time-saved annotation, as it was when the run started. A run without one takes the template's current estimate.",
     },
     templateRuns: {
-      counts:
-        'Completed template runs. Each one is an environment or service created without a ticket.',
+      counts: 'Completed template runs.',
       includes:
         'Every template, run by people outside the excluded groups, on days a collection covered.',
       excludes: 'Failed or cancelled runs, and runs by {{groups}}.',
       excludesNoGroups: 'Failed or cancelled runs.',
-      source:
-        "The portal's scaffolder. Comparing with the wait of a ticket needs the ticket system, which is not connected.",
+      source: "The portal's scaffolder.",
     },
     configuredSource: '{{source}}, combined per period by {{aggregation}}.',
     aggregation: {
@@ -223,6 +220,8 @@ export const platformValueMessages = {
       source: 'Source',
     },
     estimateNotRecorded: 'Not recorded',
+    estimateFilledLater:
+      "(filled in later, from the template's current estimate)",
     total: 'Total',
     noTemplates: 'No template run counts in this period.',
   },

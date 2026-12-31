@@ -704,6 +704,25 @@ describe('PlatformValueService', () => {
     });
   });
 
+  it('records a failed collection of runs without the user and password of an address in its error', async () => {
+    const service = serviceWith(await createStore(), {
+      runCollector: {
+        collect: async () => {
+          throw new Error(
+            'no answer from http://reader:s3cret@example.com/api',
+          );
+        },
+      },
+      now: () => FIRST_DAY,
+    });
+
+    await service.collect();
+
+    expect(await sourceOf(service, 'scaffolder')).toMatchObject({
+      lastError: 'no answer from http://example.com/api',
+    });
+  });
+
   it('reads the whole backfill window for template runs on every collection', async () => {
     const store = await createStore();
     const periods: Period[] = [];
@@ -1536,7 +1555,7 @@ describe('PlatformValueService excluded users', () => {
     ...PROMETHEUS_REQUESTS,
     id: 'business-apps-cost',
     query:
-      'sum(cost * on(namespace) group_left kube_namespace_labels{label_platform_vtgdev_net_owner!~"$excludedOwners"})',
+      'sum(cost * on(namespace) group_left kube_namespace_labels{label_example_com_owner!~"$excludedOwners"})',
   };
 
   function withOwnersMeasure() {
@@ -1556,7 +1575,7 @@ describe('PlatformValueService excluded users', () => {
       excludedUsers: {
         resolve: async () => {
           resolutions += 1;
-          return new Set(['user:default/f_heber', 'user:default/aiello']);
+          return new Set(['user:default/bob', 'user:default/alice']);
         },
       },
       readDays: async (measure, days) => {
@@ -1569,10 +1588,10 @@ describe('PlatformValueService excluded users', () => {
 
     expect(resolutions).toBe(1);
     expect(excludedSeen.map(users => [...users].sort())).toEqual([
-      ['user:default/aiello', 'user:default/f_heber'],
+      ['user:default/alice', 'user:default/bob'],
     ]);
     expect(queries).toEqual([
-      'sum(cost * on(namespace) group_left kube_namespace_labels{label_platform_vtgdev_net_owner!~"(?i)aiello|f_heber"})',
+      'sum(cost * on(namespace) group_left kube_namespace_labels{label_example_com_owner!~"(?i)alice|bob"})',
       PROMETHEUS_REQUESTS.query,
     ]);
   });

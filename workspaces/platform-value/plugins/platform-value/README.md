@@ -6,11 +6,9 @@ pillar has one headline number:
 
 - **Time saved**: hours of manual work the templates replaced, by each template's
   estimate.
-- **Queue avoided**: requests that became self-service, created in the portal
-  without a ticket to the platform team.
-- **Loss avoided**: spend and risk the platform prevented, as the connected
-  sources measure them.
-- **Adoption**: teams and people that used the platform in the period.
+- **Queue avoided**: completed template runs that count in the period.
+- **Loss avoided**: what the connected sources measure as loss avoided.
+- **Adoption**: use of the platform in the period, as the measures count it.
 
 A value that cannot be read never shows as zero. The page shows the reason
 instead, such as **Not collected** or **Source not connected**. See
@@ -42,7 +40,10 @@ page says that permission is required.
 The cards appear in this order: time saved, queue avoided, loss avoided, and
 adoption. Each card shows:
 
-- The pillar name and its definition.
+- The pillar name and its definition. When the headline of **Time saved** or
+  **Queue avoided** is not its default measure (`time-saved` or `template-runs`),
+  the description of that measure takes the place of the definition. A measure
+  without a description shows none.
 - The headline value, with a chip that reads **Measured** or **Estimated**.
 - A change line, such as "↑ 37% vs previous period". The line compares the period
   with the same number of days just before it. Today is left out, because it is
@@ -98,7 +99,9 @@ template is named by its title, or by its ref when it has no title.
   The time saved table shows the estimate per run, where the estimate comes from,
   the runs, the runs with an estimate, and the hours. The hours add up to the total
   row. A template with no estimate shows **No estimate**. A template whose estimate
-  has no recorded source shows **Not recorded**.
+  has no recorded source shows **Not recorded**. A source that ends with "(filled in
+  later, from the template's current estimate)" belongs to a run that took its
+  estimate after it had started.
 - The queue table shows the runs and the **Median time to ready** of each template.
   The total row shows the runs and, when the pillar has it, the median of all runs.
   The total does not add up the template medians, because a sum of medians is not
@@ -213,7 +216,7 @@ configuration. Its schema is in
 
 The package root has a default export with the plugin `platform-value`: the page
 (`page:platform-value`, at `/adoption-insights`) and its API client. The named export
-`platformValueTranslationsModule` carries the translations.
+`platformValueTranslationsModule`, also the default export of `./translations`, carries the translations.
 
 The new frontend system has no Scalprum, so the page cannot load Red Hat's page by
 module name. Attach that page to the Adoption tab in `app-config` instead:

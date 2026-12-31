@@ -15,9 +15,13 @@ import { ValueTab } from '../ValueTab';
 const VALUE_PATH = 'value';
 
 const useStyles = makeStyles({
-  // The host lays pages out in a flex column and gives every <main> a fixed
-  // viewport-based height. Flex sizing with a zero basis ignores that height,
-  // so the page and each tab's Page fit under the global header and the tabs.
+  // The root is a <main> because the theme frames only a <main> that is a
+  // direct child of the page layout (margin and rounded corners, which differ
+  // between themes); each tab's Page sits one level down and would run edge to
+  // edge. The host lays pages out in a flex column and gives every <main> a
+  // fixed viewport-based height. Flex sizing with a zero basis ignores that
+  // height, so the page and each tab's Page fit under the global header and
+  // the tabs.
   root: {
     display: 'flex',
     flexDirection: 'column',
@@ -51,7 +55,7 @@ export const PlatformValuePage = ({
   const t = useValueTranslation();
 
   return (
-    <div className={classes.root}>
+    <main className={classes.root}>
       <HeaderTabs
         selectedIndex={selectedIndex}
         onChange={index => navigate(index === 1 ? valuePath : basePath)}
@@ -66,6 +70,6 @@ export const PlatformValuePage = ({
           <Route path={`${VALUE_PATH}/*`} element={<ValueTab />} />
         </Routes>
       </div>
-    </div>
+    </main>
   );
 };

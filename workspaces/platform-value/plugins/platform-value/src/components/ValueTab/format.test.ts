@@ -47,12 +47,12 @@ const formatIn: Record<Language, ValueFormat> = {
 describe('ValueFormat.quantity', () => {
   it.each<[number, MeasureUnit, string, string]>([
     [270, 'hours', '270 h', '270 h'],
-    [1.7, 'minutes', '1.7 min', '1,7 min'],
-    [19, 'count', '19', '19'],
-    [5, 'people', '5 people', '5 pessoas'],
+    [2.4, 'minutes', '2.4 min', '2,4 min'],
+    [24, 'count', '24', '24'],
+    [8, 'people', '8 people', '8 pessoas'],
     [1, 'people', '1 person', '1 pessoa'],
-    [99.8, 'percent', '99.8%', '99,8%'],
-    [141.61, 'usd', 'US$ 141.61', 'US$ 141,61'],
+    [98.5, 'percent', '98.5%', '98,5%'],
+    [120.25, 'usd', 'US$ 120.25', 'US$ 120,25'],
     [1234.5, 'usd', 'US$ 1,234.50', 'US$ 1.234,50'],
     [1234.56, 'hours', '1,234.6 h', '1.234,6 h'],
   ])('formats %p in %s', (value, unit, englishText, portugueseText) => {
@@ -114,4 +114,18 @@ describe('ValueFormat.dateTime', () => {
     expect(formatIn.en.dateTime(instant)).toBe('15 Dec 2026, 09:05');
     expect(formatIn.pt.dateTime(instant)).toBe('15 de dez. de 2026, 09:05');
   });
+});
+
+describe('ValueFormat.quantity for an amount in a configured currency', () => {
+  it.each<[number, string, string, string]>([
+    [1234.5, 'BRL', 'R$1,234.50', 'R$\u00a01.234,50'],
+    [1234.5, 'EUR', '\u20ac1,234.50', '\u20ac\u00a01.234,50'],
+    [1234, 'JPY', '\u00a51,234', 'JP\u00a5\u00a01.234'],
+  ])(
+    'writes %p %s with the symbol and the decimals of the currency',
+    (value, currency, englishText, portugueseText) => {
+      expect(formatIn.en.quantity(value, { currency })).toBe(englishText);
+      expect(formatIn.pt.quantity(value, { currency })).toBe(portugueseText);
+    },
+  );
 });

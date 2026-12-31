@@ -47,6 +47,12 @@ export function createValueFormat(t: ValueTranslate): ValueFormat {
   });
 
   const quantity = (value: number, unit: MeasureUnit): string => {
+    if (typeof unit === 'object') {
+      return new Intl.NumberFormat(numberLocale, {
+        style: 'currency',
+        currency: unit.currency,
+      }).format(value);
+    }
     switch (unit) {
       case 'hours':
         return t('values.hours', { value: number.format(value) });

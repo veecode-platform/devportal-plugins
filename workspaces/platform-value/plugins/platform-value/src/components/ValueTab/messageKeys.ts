@@ -1,9 +1,10 @@
-import type {
-  BuiltinMeasureId,
-  MeasureCategory,
-  MeasureDefinition,
-  PillarView,
-  SourceId,
+import {
+  FILLED_LATER_MARKER,
+  type BuiltinMeasureId,
+  type MeasureCategory,
+  type MeasureDefinition,
+  type PillarView,
+  type SourceId,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
 import type { ValueTranslate } from '../../translations';
 
@@ -92,6 +93,51 @@ export function measureDescription(
     return t(BUILTIN_MEASURE_KEYS[measure.id].description);
   }
   return measure.description;
+}
+
+/** The measure that the fixed text of a pillar defines. The other two texts fit any measure. */
+const DEFINED_MEASURE: Partial<Record<MeasureCategory, BuiltinMeasureId>> = {
+  'time-saved': 'time-saved',
+  'queue-avoided': 'template-runs',
+};
+
+/**
+ * The definition a pillar card shows. When the text of the pillar defines one
+ * measure and the headline is another, the headline's own description takes its
+ * place, when it has one.
+ */
+export function pillarDefinition(
+  pillar: PillarView,
+  t: ValueTranslate,
+): string | undefined {
+  const defined = DEFINED_MEASURE[pillar.pillar];
+  if (
+    defined !== undefined &&
+    pillar.state === 'connected' &&
+    pillar.headline.measure.id !== defined
+  ) {
+    return measureDescription(pillar.headline.measure, t);
+  }
+  return t(PILLAR_KEYS[pillar.pillar].definition);
+}
+
+/** The markers a stored source can end with. Older rows have the Portuguese one. */
+const FILLED_LATER_MARKERS = [
+  FILLED_LATER_MARKER,
+  '(preenchida depois, pela estimativa atual do template)',
+];
+
+export function estimateSourceText(
+  source: string | undefined,
+  t: ValueTranslate,
+): string {
+  if (source === undefined) {
+    return t('detail.estimateNotRecorded');
+  }
+  const marker = FILLED_LATER_MARKERS.find(text => source.endsWith(text));
+  return marker === undefined
+    ? source
+    : source.slice(0, -marker.length) + t('detail.estimateFilledLater');
 }
 
 export type NotConnectedPillar = Extract<

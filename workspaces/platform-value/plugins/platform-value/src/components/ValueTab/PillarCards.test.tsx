@@ -62,6 +62,16 @@ const TEMPLATE_RUNS: BuiltinMeasureDefinition = {
   aggregation: 'sum',
 };
 
+const RUN_DURATION: BuiltinMeasureDefinition = {
+  origin: 'builtin',
+  id: 'run-duration',
+  source: 'scaffolder',
+  category: 'queue-avoided',
+  kind: 'measured',
+  unit: 'minutes',
+  aggregation: 'median',
+};
+
 const TEMPLATE_USERS: BuiltinMeasureDefinition = {
   origin: 'builtin',
   id: 'template-users',
@@ -80,6 +90,30 @@ const SPEND_AVOIDED: ConfiguredMeasureDefinition = {
   category: 'loss-avoided',
   kind: 'measured',
   unit: 'usd',
+  aggregation: 'sum',
+};
+
+const PIPELINE_HOURS: ConfiguredMeasureDefinition = {
+  origin: 'configured',
+  id: 'pipeline-hours',
+  title: 'Pipeline hours',
+  description: 'Hours of manual release steps the pipelines ran.',
+  source: 'prometheus',
+  category: 'time-saved',
+  kind: 'measured',
+  unit: 'hours',
+  aggregation: 'sum',
+};
+
+const REQUESTS_SERVED: ConfiguredMeasureDefinition = {
+  origin: 'configured',
+  id: 'requests-served',
+  title: 'Requests served',
+  description: 'Requests that the self-service API answered.',
+  source: 'prometheus',
+  category: 'queue-avoided',
+  kind: 'measured',
+  unit: 'count',
   aggregation: 'sum',
 };
 
@@ -247,6 +281,126 @@ describe('PillarCards', () => {
     expect(within(cards[1]).getByText('Measured')).toBeInTheDocument();
     expect(within(cards[3]).getByText('18 people')).toBeInTheDocument();
     expect(within(cards[3]).getByText('Measured')).toBeInTheDocument();
+  });
+
+  it('defines each pillar by what its measures count', async () => {
+    await renderCards();
+
+    const [, queue, loss, adoption] = screen.getAllByRole('button');
+    expect(
+      within(queue).getByText(
+        'Completed template runs that count in the period.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(queue).getByText('completed runs')).toBeInTheDocument();
+    expect(
+      within(loss).getByText(
+        'What the connected sources measure as loss avoided.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(adoption).getByText(
+        'Use of the platform in the period, as the measures count it.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  describe.each<{
+    title: string;
+    measure: ConfiguredMeasureDefinition;
+    definition: RegExp;
+  }>([
+    {
+      title: 'Time saved',
+      measure: PIPELINE_HOURS,
+      definition: /the templates replaced/,
+    },
+    {
+      title: 'Queue avoided',
+      measure: REQUESTS_SERVED,
+      definition: /Completed template runs/,
+    },
+  ])('$title with a configured headline', ({ title, measure, definition }) => {
+    const renderHeadline = async (headline: ConfiguredMeasureDefinition) => {
+      await renderCards({
+        pillars: [
+          connected(
+            measure.category,
+            headlineOf(headline, ok(310), UP_BY_RATIO),
+          ),
+        ],
+      });
+      return within(screen.getByRole('button'));
+    };
+
+    it('shows the description of the measure as the definition', async () => {
+      const card = await renderHeadline(measure);
+
+      expect(card.getByText(title)).toBeInTheDocument();
+      expect(card.getByText(measure.description!)).toBeInTheDocument();
+      expect(card.queryByText(definition)).not.toBeInTheDocument();
+    });
+
+    it('shows no definition when the measure has no description', async () => {
+      const card = await renderHeadline({
+        ...measure,
+        description: undefined,
+      });
+
+      expect(card.getByText(measure.title)).toBeInTheDocument();
+      expect(card.queryByText(definition)).not.toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    {
+      category: 'queue-avoided' as const,
+      measure: RUN_DURATION,
+      description:
+        'Median minutes from starting a run to its completion, over the runs that count.',
+      definition: /Completed template runs that count/,
+    },
+    {
+      category: 'time-saved' as const,
+      measure: RUNS_WITHOUT_ESTIMATE,
+      description:
+        'Runs that count whose template had no time estimate, out of all runs that count.',
+      definition: /the templates replaced/,
+    },
+  ])(
+    'defines $category by its headline when that is $measure.id',
+    async ({ category, measure, description, definition }) => {
+      await renderCards({
+        pillars: [
+          connected(category, headlineOf(measure, ok(12), UP_BY_RATIO)),
+        ],
+      });
+
+      const card = within(screen.getByRole('button'));
+      expect(card.getByText(description)).toBeInTheDocument();
+      expect(card.queryByText(definition)).not.toBeInTheDocument();
+    },
+  );
+
+  it('keeps the definition of Loss avoided over a configured headline', async () => {
+    await renderCards({
+      pillars: [
+        connected(
+          'loss-avoided',
+          headlineOf(
+            { ...SPEND_AVOIDED, description: 'Spend on idle capacity.' },
+            ok(310),
+            UP_BY_RATIO,
+          ),
+        ),
+      ],
+    });
+
+    expect(
+      within(screen.getByRole('button')).getByText(
+        'What the connected sources measure as loss avoided.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows a pillar with no source as not connected, with no value, change line or badge', async () => {

@@ -23,6 +23,7 @@ import { KindChip } from './KindChip';
 import {
   PILLAR_KEYS,
   SOURCE_NAME_KEYS,
+  estimateSourceText,
   measureTitle,
   notConnectedText,
   type NotConnectedPillar,
@@ -179,7 +180,7 @@ const TimeSavedTable = ({
                   : fmt.quantity(row.estimateHours, ROW_UNITS['time-saved'])}
               </TableCell>
               <TableCell className={classes.estimateSource}>
-                {row.estimateSource ?? t('detail.estimateNotRecorded')}
+                {estimateSourceText(row.estimateSource, t)}
               </TableCell>
               <TableCell align="right" className={classes.numeric}>
                 {fmt.reading(

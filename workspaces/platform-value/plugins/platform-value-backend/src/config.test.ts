@@ -123,6 +123,11 @@ describe('readPlatformValueConfig', () => {
       { sources: { loki: { baseUrl: 'logs.internal' } } },
       /platformValue\.sources\.loki\.baseUrl must be an absolute URL/,
     ],
+    [
+      'source base URL with a user and a password but no scheme',
+      { sources: { loki: { baseUrl: 'reader_1:s3cret@logs.example.com' } } },
+      /^platformValue\.sources\.loki\.baseUrl must be an absolute URL, such as https:\/\/loki\.example\.com$/,
+    ],
   ])(
     'rejects an invalid %s, naming the key',
     (_label, platformValue, message) => {
@@ -232,6 +237,49 @@ describe('readPlatformValueConfig', () => {
     'rejects a measure with %s, naming the key',
     (_label, definition, message) => {
       expect(() => read({ measures: [definition] })).toThrow(message);
+    },
+  );
+
+  it.each([
+    ['a currency code', { unit: 'currency', currency: 'EUR' }, 'EUR'],
+    [
+      'a currency code in lower case',
+      { unit: 'currency', currency: 'brl' },
+      'BRL',
+    ],
+  ])(
+    'reads a measure in the currency unit with %s',
+    (_label, overrides, currency) => {
+      const config = read({ measures: [measure('cost', overrides)] });
+
+      expect(config.measures[0].unit).toEqual({ currency });
+    },
+  );
+
+  it('keeps usd as a unit of its own, whatever currency is written next to it', () => {
+    const config = read({
+      measures: [
+        measure('cost', { unit: 'usd' }),
+        measure('other-cost', { unit: 'usd', currency: 'EUR' }),
+      ],
+    });
+
+    expect(config.measures.map(({ unit }) => unit)).toEqual(['usd', 'usd']);
+  });
+
+  it.each([
+    ['no currency', { unit: 'currency' }, 'got none'],
+    [
+      'a currency that is not a code',
+      { unit: 'currency', currency: 'euro' },
+      "got 'euro'",
+    ],
+  ])(
+    'rejects a measure in the currency unit with %s, naming the key',
+    (_label, overrides, got) => {
+      expect(() => read({ measures: [measure('cost', overrides)] })).toThrow(
+        `platformValue.measures[0].currency must be a three-letter ISO 4217 code such as 'EUR' when the unit is currency, ${got}`,
+      );
     },
   );
 

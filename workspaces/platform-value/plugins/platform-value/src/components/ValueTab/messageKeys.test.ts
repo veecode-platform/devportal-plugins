@@ -4,8 +4,16 @@ import type {
   MeasureDefinition,
   MeasureResult,
 } from '@veecode-platform/backstage-plugin-platform-value-common';
-import { platformValueTranslationRef } from '../../translations';
-import { notConnectedText, type NotConnectedPillar } from './messageKeys';
+import {
+  platformValueTranslationRef,
+  type ValueTranslate,
+} from '../../translations';
+import { ptMessages } from '../../translations/pt';
+import {
+  estimateSourceText,
+  notConnectedText,
+  type NotConnectedPillar,
+} from './messageKeys';
 
 const snapshot = mockApis
   .translation()
@@ -99,5 +107,47 @@ describe('notConnectedText', () => {
     ],
   ])('%s', (_title, pillar, expected) => {
     expect(notConnectedText(pillar, t)).toBe(expected);
+  });
+});
+
+describe('estimateSourceText', () => {
+  // The app's translation API is not exported to plugins, so the Portuguese
+  // messages are read directly.
+  const messages: Record<string, string> = ptMessages;
+  const inPortuguese = ((key: string) =>
+    messages[key]) as unknown as ValueTranslate;
+
+  const ENGLISH = "(filled in later, from the template's current estimate)";
+  const PORTUGUESE = '(preenchida depois, pela estimativa atual do template)';
+
+  it.each<[string, string | undefined, string, string]>([
+    [
+      'the marker after the source of the template',
+      `Platform team ${ENGLISH}`,
+      `Platform team ${ENGLISH}`,
+      `Platform team ${PORTUGUESE}`,
+    ],
+    ['the marker alone', ENGLISH, ENGLISH, PORTUGUESE],
+    [
+      'the marker of a run stored in Portuguese',
+      `Platform team ${PORTUGUESE}`,
+      `Platform team ${ENGLISH}`,
+      `Platform team ${PORTUGUESE}`,
+    ],
+    [
+      'a source without a marker as written',
+      'Platform team',
+      'Platform team',
+      'Platform team',
+    ],
+    [
+      'a run without a source as not recorded',
+      undefined,
+      'Not recorded',
+      'Não registrado',
+    ],
+  ])('shows %s', (_label, source, english, portuguese) => {
+    expect(estimateSourceText(source, t)).toBe(english);
+    expect(estimateSourceText(source, inPortuguese)).toBe(portuguese);
   });
 });

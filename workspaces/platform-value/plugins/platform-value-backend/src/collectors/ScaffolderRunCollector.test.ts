@@ -16,7 +16,7 @@ const PERIOD: Period = { from: '2026-12-14', to: '2026-12-14' };
 const SHIP = 'template:default/ship-service';
 const SIGNAL = new AbortController().signal;
 const NOBODY: ReadonlySet<string> = new Set();
-const FILLED_LATER = '(preenchida depois, pela estimativa atual do template)';
+const FILLED_LATER = "(filled in later, from the template's current estimate)";
 
 type Reply = { status?: number; body: unknown };
 
