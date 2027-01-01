@@ -17,6 +17,10 @@ const kongServiceManagerTranslationPtBR = createTranslationMessages({
       'Plugins de serviço se aplicam a todas as rotas que este serviço expõe. Para anexar um plugin a uma única rota, use a aba Rotas.',
     'homepage.routesScope':
       'Cada rota pode ter os seus próprios plugins. Um plugin de rota se aplica só àquela rota e tem precedência sobre um plugin de serviço do mesmo tipo.',
+    'homepage.serviceReadDenied':
+      'Você não pode ver o serviço do Kong: falta a permissão {{permission}}. Peça-a a um administrador do portal.',
+    'homepage.routesReadDenied':
+      'Você não pode ver as rotas do Kong: falta a permissão {{permission}}. Peça-a a um administrador do portal.',
     'homepage.pluginsReadDenied':
       'Você não pode ver os plugins do Kong: falta a permissão {{permission}}. Peça-a a um administrador do portal.',
     'homepage.pluginDisabled': 'Plugin "{{name}}" desativado',

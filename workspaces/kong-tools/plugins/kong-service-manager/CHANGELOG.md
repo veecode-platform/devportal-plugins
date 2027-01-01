@@ -1,5 +1,11 @@
 # @veecode-platform/backstage-plugin-kong-service-manager
 
+## 2.0.1
+
+### Patch Changes
+
+- Show one message with the name of the missing permission on each tab, and send no request that the person is not allowed to make.
+
 ## 2.0.0
 
 ### Major Changes

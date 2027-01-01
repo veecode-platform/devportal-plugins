@@ -18,6 +18,10 @@ export const kongServiceManagerMessages = {
       'Service plugins apply to every route this service exposes. To attach a plugin to a single route, use the Routes tab.',
     routesScope:
       'Each route can carry its own plugins. A route plugin applies only to that route and takes precedence over a service plugin of the same type.',
+    serviceReadDenied:
+      'You cannot see the Kong service: the permission {{permission}} is missing. Ask an administrator of the portal for it.',
+    routesReadDenied:
+      'You cannot see the Kong routes: the permission {{permission}} is missing. Ask an administrator of the portal for it.',
     pluginsReadDenied:
       'You cannot see the Kong plugins: the permission {{permission}} is missing. Ask an administrator of the portal for it.',
     pluginDisabled: 'Plugin "{{name}}" disabled',

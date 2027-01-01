@@ -20,7 +20,7 @@ import { stringifyEntityRef } from '@backstage/catalog-model';
 import { useKongServiceManager } from '../../context/KongServiceManagerContext';
 import { useTranslation } from '../../hooks/useTranslation';
 import { PluginCard } from '../PluginsList/PluginCard';
-import { PluginsReadDenied } from '../PluginsList/PluginsReadDenied';
+import { ReadDenied } from '../ReadDenied/ReadDenied';
 import { PluginConfigDrawer } from '../PluginConfigDrawer/PluginConfigDrawer';
 import { derivePromotionBadge } from './promotionBadge';
 import { PromotionReviewDialog } from './PromotionReviewDialog';
@@ -573,7 +573,7 @@ export function RoutePluginsDrawer({
             </Box>
           </>
         ) : (
-          <PluginsReadDenied />
+          <ReadDenied content="plugins" />
         )}
       </Box>
 

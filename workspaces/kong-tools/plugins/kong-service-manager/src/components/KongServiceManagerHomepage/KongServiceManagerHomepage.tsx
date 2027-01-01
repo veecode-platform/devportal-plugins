@@ -13,7 +13,7 @@ import { useKongServiceManager } from '../../context/KongServiceManagerContext';
 import { SelectInstance } from '../SelectInstance/SelectInstance';
 import { ServicePage } from '../ServicePage/ServicePage';
 import { PluginsList } from '../PluginsList/PluginsList';
-import { PluginsReadDenied } from '../PluginsList/PluginsReadDenied';
+import { ReadDenied } from '../ReadDenied/ReadDenied';
 import { PluginConfigDrawer } from '../PluginConfigDrawer/PluginConfigDrawer';
 import { RoutesList } from '../RoutesList/RoutesList';
 import { RouteForm } from '../RouteForm/RouteForm';
@@ -136,10 +136,14 @@ export function KongServiceManagerHomepage() {
         </Tabs>
       </Box>
 
-      {tabIndex === 0 && <ServicePage />}
+      {tabIndex === 0 && !permissions.loading && !permissions.canReadService && (
+        <ReadDenied content="service" />
+      )}
+
+      {tabIndex === 0 && permissions.canReadService && <ServicePage />}
 
       {tabIndex === 1 && !permissions.loading && !permissions.canReadPlugins && (
-        <PluginsReadDenied />
+        <ReadDenied content="plugins" />
       )}
 
       {tabIndex === 1 && permissions.canReadPlugins && (
@@ -162,7 +166,11 @@ export function KongServiceManagerHomepage() {
         </Box>
       )}
 
-      {tabIndex === 2 && (
+      {tabIndex === 2 && !permissions.loading && !permissions.canReadRoutes && (
+        <ReadDenied content="routes" />
+      )}
+
+      {tabIndex === 2 && permissions.canReadRoutes && (
         <Box>
           <Alert severity="info" sx={{ mb: 2 }}>
             {t('homepage.routesScope')}

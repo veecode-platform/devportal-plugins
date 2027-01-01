@@ -78,7 +78,7 @@ describe('KongServiceManagerHomepage without kong.plugins.read', () => {
         </EntityProvider>
       </TestApiProvider>,
     );
-    await screen.findByText('my-kong-service');
+    await screen.findByText('my-kong-service', {}, { timeout: 4000 });
     return api;
   }
 

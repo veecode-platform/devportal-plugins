@@ -1,5 +1,7 @@
 import { usePermission } from '@backstage/plugin-permission-react';
 import {
+  kongServiceReadPermission,
+  kongRoutesReadPermission,
   kongPluginsReadPermission,
   kongApplyPluginServicePermission,
   kongUpdateServicePluginPermission,
@@ -14,6 +16,8 @@ import {
 } from '@veecode-platform/backstage-plugin-kong-service-manager-common';
 
 export function useKongPermissions() {
+  const readService = usePermission({ permission: kongServiceReadPermission });
+  const readRoutes = usePermission({ permission: kongRoutesReadPermission });
   const readPlugins = usePermission({ permission: kongPluginsReadPermission });
   const addServicePlugin = usePermission({ permission: kongApplyPluginServicePermission });
   const updateServicePlugin = usePermission({ permission: kongUpdateServicePluginPermission });
@@ -27,6 +31,8 @@ export function useKongPermissions() {
   const promotePlugin = usePermission({ permission: kongPluginPromotePermission });
 
   const loading =
+    readService.loading ||
+    readRoutes.loading ||
     readPlugins.loading ||
     addServicePlugin.loading ||
     updateServicePlugin.loading ||
@@ -41,6 +47,8 @@ export function useKongPermissions() {
 
   return {
     loading,
+    canReadService: readService.allowed,
+    canReadRoutes: readRoutes.allowed,
     canReadPlugins: readPlugins.allowed,
     canAddServicePlugin: addServicePlugin.allowed,
     canUpdateServicePlugin: updateServicePlugin.allowed,
