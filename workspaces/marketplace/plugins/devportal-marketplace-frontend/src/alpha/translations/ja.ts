@@ -264,6 +264,12 @@ const extensionsTranslationJa = createTranslationMessages({
       'ポータルを再起動する前に、ポータルのポッドの環境変数として作成してください。パスワード、トークン、クライアントシークレットもポッドの変数に設定し、エディターには入力しないでください。エディターで保存した内容はデータベースに平文で保存されます。',
     'install.warnings.missingInstallationFile':
       '{{key}} が設定されていません。変更はデータベースに保存され、インストールファイルは書き込まれません。',
+    'install.warnings.missingBackendPackage':
+      '{{name}} にはバックエンドパッケージが必要ですが、インストールされていません: {{backend}}。ポータルを再起動する前に、インストールして設定してください。',
+    'install.warnings.missingPackages':
+      '{{name}} の次のパッケージはインストールされませんでした: {{packages}}。',
+    'install.warnings.packagesAdded':
+      'プラグインの次のパッケージは保存済みの設定になかったため、エディターに追加されました: {{packages}}。保存するとインストールされます。',
     loading: '読み込み中...',
     error: 'エラーが発生しました',
     retry: '再試行',

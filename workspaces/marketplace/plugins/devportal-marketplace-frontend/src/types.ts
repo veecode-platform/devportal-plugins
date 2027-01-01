@@ -27,4 +27,6 @@ export type PluginPermissions = {
 export type InstallationWarnings = {
   missingEnvironmentVariables?: string[];
   missingConfigurationKey?: string;
+  missingPackages?: string[];
+  missingBackendPackage?: string;
 };

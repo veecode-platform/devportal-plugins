@@ -114,6 +114,16 @@ const loadedShapes: Array<[string, string, string, string]> = [
 
 let catalogFails = false;
 
+// One plugin made of a screen, its backend and a module.
+const SPLIT_FRONT = 'oci://quay.io/example/split:1.0.0';
+const SPLIT_BACKEND = 'oci://quay.io/example/split-backend:1.0.0';
+const SPLIT_MODULE = 'oci://quay.io/example/split-module:1.0.0';
+const splitPackages = [
+  catalogPackage(SPLIT_FRONT, '@example/split'),
+  catalogPackage(SPLIT_BACKEND, '@example/split-backend'),
+  catalogPackage(SPLIT_MODULE, '@example/split-module'),
+];
+
 const editorPackage: ExtensionsPackage = {
   apiVersion: 'extensions.backstage.io/v1alpha1',
   kind: 'Package',
@@ -140,7 +150,7 @@ const extensionsApi: Pick<
   | 'getPlugins'
 > = {
   getPackageByName: async (_namespace, name) => {
-    const found = [...catalogPackages, editorPackage].find(
+    const found = [...catalogPackages, editorPackage, ...splitPackages].find(
       pkg => pkg.metadata.name === name,
     );
     if (!found) {
@@ -150,7 +160,11 @@ const extensionsApi: Pick<
   },
   getPackagePlugins: async () => [],
   getPluginByName: async (namespace, name) => {
-    if (!['example-editor', 'example-fresh-plugin'].includes(name)) {
+    if (
+      !['example-editor', 'example-fresh-plugin', 'example-split'].includes(
+        name,
+      )
+    ) {
       throw new Error(`no plugin ${name} in the test catalog`);
     }
     const plugin: ExtensionsPlugin = {
@@ -164,6 +178,7 @@ const extensionsApi: Pick<
     ({
       'example-editor': [editorPackage],
       'example-fresh-plugin': [freshPackage],
+      'example-split': splitPackages,
     }[name] ?? []),
   getPackages: async request => {
     if (catalogFails) {
@@ -172,6 +187,12 @@ const extensionsApi: Pick<
     const filter = request.filter as
       | Record<string, string | string[]>
       | undefined;
+    if (filter?.['spec.packageName']) {
+      const named = [...catalogPackages, ...splitPackages].filter(
+        pkg => pkg.spec?.packageName === filter['spec.packageName'],
+      );
+      return { items: named, totalItems: named.length, pageInfo: {} };
+    }
     const wanted = filter && [filter['spec.dynamicArtifact']].flat();
     const items = catalogPackages.filter(
       pkg => !wanted || wanted.includes(pkg.spec?.dynamicArtifact as string),
@@ -571,6 +592,203 @@ describe('POST /plugin/:namespace/:name/configuration', () => {
       expect(stored.body.configYaml ?? '').not.toContain('sonarqube');
     },
   );
+});
+
+describe('a plugin with only part of its packages recorded', () => {
+  const url = '/plugin/default/example-split/configuration';
+  const entry = (ref: string, disabled = false) =>
+    `- package: ${ref}\n  disabled: ${disabled}\n`;
+
+  it('names the packages that have no record when the configuration is read', async () => {
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [{ package: SPLIT_FRONT, disabled: false }],
+    });
+
+    const answer = await request(app).get(url).expect(200);
+
+    expect(answer.body.configYaml).toContain(SPLIT_FRONT);
+    expect(answer.body.missingPackages).toEqual([SPLIT_BACKEND, SPLIT_MODULE]);
+  });
+
+  it('names the packages that the stored change leaves out', async () => {
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+
+    const answer = await request(app)
+      .post(url)
+      .send({ configYaml: entry(SPLIT_FRONT) })
+      .expect(200);
+
+    expect(answer.body).toEqual({
+      status: 'OK',
+      warnings: {
+        missingPackages: ['@example/split-backend', '@example/split-module'],
+      },
+    });
+  });
+
+  it('names none when every package is recorded, a disabled one and an older version included, or already runs', async () => {
+    const app = await bootPortal({
+      loaded: ['example-split-module-dynamic'],
+      storedBeforeBoot: [
+        { package: SPLIT_BACKEND.replace('1.0.0', '0.9.0'), disabled: true },
+      ],
+    });
+
+    const answer = await request(app)
+      .post(url)
+      .send({ configYaml: entry(SPLIT_FRONT) })
+      .expect(200);
+
+    expect(answer.body).toEqual({ status: 'OK' });
+    const read = await request(app).get(url).expect(200);
+    expect(read.body.missingPackages).toEqual([]);
+  });
+});
+
+describe('the example of a package whose keys are already set', () => {
+  const url = '/package/default/example-editor/configuration';
+  const other = (baseUrl: string) => ({
+    [LOADED]: `package: ${LOADED}\npluginConfig:\n  sonarqube:\n    baseUrl: ${baseUrl}\n`,
+  });
+  const requests: Array<[string, (app: express.Express) => request.Test]> = [
+    [
+      'POST',
+      app =>
+        request(app)
+          .post(url)
+          .send({ configYaml: `package: ${EDITOR}\ndisabled: false` }),
+    ],
+    [
+      'PATCH',
+      app => request(app).patch(`${url}/disable`).send({ disabled: false }),
+    ],
+  ];
+
+  it.each(requests)(
+    'is left out by %s when another enabled package sets them to another value',
+    async (_method, send) => {
+      const app = await bootPortal({
+        loaded: [],
+        storedBeforeBoot: [],
+        configsBeforeBoot: other('https://typed.example.com'),
+      });
+
+      await send(app).expect(200);
+
+      const stored = await request(app).get(url).expect(200);
+      expect(stored.body.configYaml).toContain(EDITOR);
+      expect(stored.body.configYaml).not.toContain('sonarqube');
+    },
+  );
+
+  it('is left out when the running portal sets them', async () => {
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [],
+      config: {
+        ...withInstallationFile(),
+        sonarqube: { baseUrl: 'https://deployed.example.com' },
+      },
+    });
+
+    await requests[0][1](app).expect(200);
+
+    const stored = await request(app).get(url).expect(200);
+    expect(stored.body.configYaml).not.toContain('sonarqube');
+  });
+
+  it('is stored when the other package sets the same value', async () => {
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [],
+      configsBeforeBoot: other('${SONARQUBE_URL}'),
+    });
+
+    await requests[0][1](app).expect(200);
+
+    const stored = await request(app).get(url).expect(200);
+    expect(stored.body.configYaml).toContain('baseUrl: ${SONARQUBE_URL}');
+  });
+});
+
+describe('a screen package whose backend package is not installed', () => {
+  beforeEach(() => {
+    catalogFails = false;
+  });
+
+  const url = '/package/default/example-split/configuration';
+  const install: Array<[string, (app: express.Express) => request.Test]> = [
+    [
+      'POST',
+      app =>
+        request(app)
+          .post(url)
+          .send({ configYaml: `package: ${SPLIT_FRONT}\ndisabled: false` }),
+    ],
+    [
+      'PATCH',
+      app => request(app).patch(`${url}/disable`).send({ disabled: false }),
+    ],
+  ];
+
+  it.each(install)(
+    'is stored by %s, and the answer names the backend',
+    async (_method, send) => {
+      const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+
+      const answer = await send(app);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body).toEqual({
+        status: 'OK',
+        warnings: { missingBackendPackage: '@example/split-backend' },
+      });
+      const stored = await request(app).get(url).expect(200);
+      expect(stored.body.configYaml).toContain(SPLIT_FRONT);
+    },
+  );
+
+  it.each([
+    ['is enabled in the record', [], false],
+    ['already runs', ['example-split-backend-dynamic'], undefined],
+  ])(
+    'gives no warning when the backend %s',
+    async (_case, loaded, disabled) => {
+      const app = await bootPortal({
+        loaded,
+        storedBeforeBoot:
+          disabled === undefined ? [] : [{ package: SPLIT_BACKEND, disabled }],
+      });
+
+      const answer = await install[0][1](app);
+
+      expect(answer.body).toEqual({ status: 'OK' });
+    },
+  );
+
+  it('warns when the record of the backend is disabled', async () => {
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [{ package: SPLIT_BACKEND, disabled: true }],
+    });
+
+    const answer = await install[0][1](app);
+
+    expect(answer.body.warnings).toEqual({
+      missingBackendPackage: '@example/split-backend',
+    });
+  });
+
+  it('gives no warning when the screen is disabled', async () => {
+    const app = await bootPortal({ loaded: [], storedBeforeBoot: [] });
+
+    const answer = await request(app)
+      .patch(`${url}/disable`)
+      .send({ disabled: true });
+
+    expect(answer.body).toEqual({ status: 'OK' });
+  });
 });
 
 describe('an installation file that cannot be read', () => {

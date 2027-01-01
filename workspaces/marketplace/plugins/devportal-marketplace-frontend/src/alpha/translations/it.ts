@@ -266,6 +266,12 @@ const extensionsTranslationIt = createTranslationMessages({
       "Createle come variabili d'ambiente del pod del portale prima di riavviare il portale. Password, token e client secret vanno anch'essi in variabili del pod, mai digitati nell'editor: ciò che l'editor salva è memorizzato nel database in chiaro.",
     'install.warnings.missingInstallationFile':
       '{{key}} non è impostato. La modifica viene salvata nel database e non viene scritto alcun file di installazione.',
+    'install.warnings.missingBackendPackage':
+      '{{name}} richiede il suo pacchetto backend, che non è installato: {{backend}}. Installarlo e configurarlo prima di riavviare il portale.',
+    'install.warnings.missingPackages':
+      "Questi pacchetti di {{name}} sono rimasti fuori dall'installazione: {{packages}}.",
+    'install.warnings.packagesAdded':
+      "Questi pacchetti del plugin non erano nella configurazione salvata e sono stati aggiunti all'editor: {{packages}}. Vengono installati al salvataggio.",
     loading: 'Caricamento...',
     error: 'Si è verificato un errore',
     retry: 'Riprovare',

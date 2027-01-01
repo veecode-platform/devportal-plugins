@@ -1,5 +1,11 @@
 # devportal-marketplace-frontend
 
+## 0.6.0
+
+### Minor Changes
+
+- Show the packages that an installation left out, add them to the configuration to save, and warn when a backend package is missing.
+
 ## 0.5.0
 
 ### Minor Changes

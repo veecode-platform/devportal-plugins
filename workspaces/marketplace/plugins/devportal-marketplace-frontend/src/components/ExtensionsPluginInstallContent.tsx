@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 
 import {
   ErrorPage,
@@ -83,6 +83,19 @@ interface TabItem {
   others?: { [key: string]: any };
 }
 
+interface PluginConfigAnswer {
+  configYaml?: string;
+  missingPackages?: string[];
+}
+
+const toPackageEntry = ({
+  spec,
+}: ExtensionsPackage): ExtensionsPackageSpec => ({
+  package: spec?.dynamicArtifact ?? './dynamic-plugins/dist/....',
+  disabled: false,
+  ...(spec?.integrity && { integrity: spec.integrity }),
+});
+
 export const ExtensionsPluginInstallContent = ({
   plugin,
   packages,
@@ -119,6 +132,14 @@ export const ExtensionsPluginInstallContent = ({
     name: params.name,
   });
 
+  const packagesToAdd = useMemo(() => {
+    const config = pluginConfig.data as PluginConfigAnswer | undefined;
+    if (!config?.configYaml) return [];
+    return packages.filter(({ spec }) =>
+      config.missingPackages?.includes(spec?.dynamicArtifact ?? ''),
+    );
+  }, [packages, pluginConfig.data]);
+
   const onLoaded = useCallback(() => {
     setInstallationError(null);
     setYamlSyntaxError(null);
@@ -127,6 +148,9 @@ export const ExtensionsPluginInstallContent = ({
 
     if (pluginConfig.data?.configYaml) {
       const configArray = yaml.parseDocument(pluginConfig.data.configYaml);
+      for (const pkg of packagesToAdd) {
+        configArray.add(configArray.createNode(toPackageEntry(pkg)));
+      }
 
       const configObject = {
         plugins: configArray,
@@ -136,20 +160,17 @@ export const ExtensionsPluginInstallContent = ({
       codeEditor.setValue(configYaml);
     } else {
       const dynamicPluginYaml = {
-        plugins: (packages ?? []).map(pkg => {
-          const pkgEntry: ExtensionsPackageSpec = {
-            package: pkg.spec?.dynamicArtifact ?? './dynamic-plugins/dist/....',
-            disabled: false,
-          };
-          if (pkg.spec?.integrity) {
-            pkgEntry.integrity = pkg.spec.integrity;
-          }
-          return pkgEntry;
-        }),
+        plugins: (packages ?? []).map(toPackageEntry),
       };
       codeEditor.setValue(yaml.stringify(dynamicPluginYaml));
     }
-  }, [codeEditor, packages, pluginConfig.data, pluginConfig.isLoading]);
+  }, [
+    codeEditor,
+    packages,
+    packagesToAdd,
+    pluginConfig.data,
+    pluginConfig.isLoading,
+  ]);
 
   const onReset = useCallback(() => {
     pluginConfig.refetch();
@@ -306,6 +327,15 @@ export const ExtensionsPluginInstallContent = ({
       )}
       {installationError && <Alert severity="error">{installationError}</Alert>}
       {yamlSyntaxError && <Alert severity="error">{yamlSyntaxError}</Alert>}
+      {packagesToAdd.length > 0 && (
+        <Alert severity="info">
+          {(t as any)('install.warnings.packagesAdded', {
+            packages: packagesToAdd
+              .map(pkg => pkg.spec?.packageName ?? pkg.metadata.name)
+              .join(', '),
+          })}
+        </Alert>
+      )}
       {missingDynamicArtifact && (
         <Alert severity="error">
           <AlertTitle>

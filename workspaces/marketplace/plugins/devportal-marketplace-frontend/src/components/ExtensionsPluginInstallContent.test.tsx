@@ -20,6 +20,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { TestApiProvider } from '@backstage/test-utils';
 
 import { fireEvent, render, waitFor } from '@testing-library/react';
+import { parse } from 'yaml';
 import { usePluginConfig } from '../hooks/usePluginConfig';
 import { ExtensionsPluginInstallContent } from './ExtensionsPluginInstallContent';
 import { extensionsApiRef } from '../api';
@@ -201,6 +202,63 @@ describe('ExtensionsPluginInstallContent', () => {
       'package: ./dynamic-plugins/dist/red-hat-developer-hub-backstage-plugin-extensions',
     );
     expect(getByTestId('install')).toBeInTheDocument();
+  });
+
+  it('adds the packages that the stored configuration lacks to the editor and names them', async () => {
+    const backend = {
+      ...packages[0],
+      metadata: { ...packages[0].metadata, name: 'example-backend' },
+      spec: {
+        packageName: '@example/plugin-backend',
+        dynamicArtifact: 'oci://quay.io/example/plugin-backend:1.0.0',
+        integrity: 'sha512-example',
+      },
+    };
+    usePluginConfigMock.mockReturnValue({
+      isLoading: false,
+      data: {
+        configYaml:
+          '- package: ./dynamic-plugins/dist/backstage-community-plugin-3scale-backend-dynamic\n  disabled: true\n  pluginConfig:\n    threeScale:\n      baseUrl: https://typed.example.com\n',
+        missingPackages: [backend.spec.dynamicArtifact],
+      },
+    });
+
+    const { getByText } = render(
+      <TestApiProvider
+        apis={[
+          [extensionsApiRef, mockExtensionsApi],
+          [alertApiRef, mockAlertApiRef],
+        ]}
+      >
+        <BrowserRouter>
+          <ExtensionsPluginInstallContent
+            packages={[packages[0], backend]}
+            plugin={plugin}
+          />
+        </BrowserRouter>
+      </TestApiProvider>,
+    );
+
+    await waitFor(() => expect(mockCodeEditorSetValue).toHaveBeenCalled());
+    expect(parse(mockCodeEditorSetValue.mock.calls[0][0])).toEqual({
+      plugins: [
+        {
+          package: packages[0].spec.dynamicArtifact,
+          disabled: true,
+          pluginConfig: {
+            threeScale: { baseUrl: 'https://typed.example.com' },
+          },
+        },
+        {
+          package: backend.spec.dynamicArtifact,
+          disabled: false,
+          integrity: 'sha512-example',
+        },
+      ],
+    });
+    expect(getByText(/added to the editor/)).toHaveTextContent(
+      '@example/plugin-backend',
+    );
   });
 
   it('should have the `Install` button disabled for limited permissions', async () => {

@@ -31,6 +31,12 @@ const extensionsTranslationPt = createTranslationMessages({
       'Crie-as como variáveis de ambiente do pod do portal antes de reiniciar o portal. Senhas, tokens e client secrets também vão em variáveis do pod, nunca digitados no editor: o que o editor grava fica no banco de dados em texto aberto.',
     'install.warnings.missingInstallationFile':
       '{{key}} não está definida. A mudança foi gravada no banco de dados, e nenhum arquivo de instalação é escrito.',
+    'install.warnings.missingBackendPackage':
+      '{{name}} precisa do pacote de backend dele, que não está instalado: {{backend}}. Instale-o e configure-o antes de reiniciar o portal.',
+    'install.warnings.missingPackages':
+      'Estes pacotes de {{name}} ficaram fora da instalação: {{packages}}.',
+    'install.warnings.packagesAdded':
+      'Estes pacotes do plugin não estavam na configuração gravada e foram acrescentados ao editor: {{packages}}. Eles são instalados quando você salvar.',
   },
 });
 

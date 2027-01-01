@@ -1,5 +1,11 @@
 # devportal-marketplace-backend
 
+## 0.6.0
+
+### Minor Changes
+
+- Warn when the backend package of a front-end plugin is not enabled, name the packages of a plugin that the installation left out, and keep an example from repeating a configuration key that is already set to another value.
+
 ## 0.5.0
 
 ### Minor Changes

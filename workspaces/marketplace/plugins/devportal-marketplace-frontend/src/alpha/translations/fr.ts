@@ -263,6 +263,12 @@ const extensionsTranslationFr = createTranslationMessages({
       "Créez-les comme variables d'environnement du pod du portail avant de redémarrer le portail. Les mots de passe, jetons et client secrets vont aussi dans des variables du pod, jamais saisis dans l'éditeur : ce que l'éditeur enregistre est stocké en clair dans la base de données.",
     'install.warnings.missingInstallationFile':
       "{{key}} n'est pas défini. La modification est enregistrée dans la base de données et aucun fichier d'installation n'est écrit.",
+    'install.warnings.missingBackendPackage':
+      "{{name}} a besoin de son paquet backend, qui n'est pas installé : {{backend}}. Installez-le et configurez-le avant de redémarrer le portail.",
+    'install.warnings.missingPackages':
+      "Ces paquets de {{name}} ont été laissés hors de l'installation : {{packages}}.",
+    'install.warnings.packagesAdded':
+      "Ces paquets du plugin n'étaient pas dans la configuration enregistrée et ont été ajoutés à l'éditeur : {{packages}}. Ils sont installés lorsque vous enregistrez.",
     loading: 'Chargement en cours...',
     error: "Une erreur s'est produite",
     retry: 'Réessayer',

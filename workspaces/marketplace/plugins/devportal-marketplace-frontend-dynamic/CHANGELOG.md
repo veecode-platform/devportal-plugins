@@ -1,5 +1,12 @@
 # devportal-marketplace-frontend-dynamic
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies
+  - devportal-marketplace-frontend@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

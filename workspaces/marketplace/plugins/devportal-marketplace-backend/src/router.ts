@@ -2,6 +2,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import Router from 'express-promise-router';
 import { InputError, NotAllowedError } from '@backstage/errors';
 import type { Config } from '@backstage/config';
+import type { JsonObject } from '@backstage/types';
 
 import {
   HttpAuthService,
@@ -36,6 +37,7 @@ import {
   InstallationDataService,
 } from './installation/InstallationDataService';
 import { samePlugin } from './installation/pluginKey';
+import { withoutKeysAlreadySet } from './utils/exampleConfig';
 import { ConfigFormatError } from './errors/ConfigFormatError';
 import { findYamlSyntaxError } from './validation/configValidation';
 import { findMissingEnvironmentVariables } from './validation/environmentVariables';
@@ -67,6 +69,10 @@ export type ExtensionsRouterOptions = {
 type InstallationWarnings = {
   missingEnvironmentVariables?: string[];
   missingConfigurationKey?: string;
+  /** Packages of the changed plugin that have no record and do not run. */
+  missingPackages?: string[];
+  /** The backend package of an enabled screen, when it is neither enabled nor running. */
+  missingBackendPackage?: string;
 };
 
 export async function createRouter(
@@ -376,7 +382,7 @@ export async function createRouter(
                 appConfigExamples: [{ content: storedConfig }],
               },
             }
-          : extensionsPackage,
+          : await withSafeExample(extensionsPackage),
       ]);
       try {
         await installationDataService.updatePackageConfig(
@@ -392,7 +398,9 @@ export async function createRouter(
       }
       res.status(200).json({
         status: 'OK',
-        warnings: await getInstallationWarnings([extensionsPackage]),
+        warnings: await getInstallationWarnings([extensionsPackage], {
+          missingBackendPackage: await findMissingBackend(extensionsPackage),
+        }),
       });
     },
   );
@@ -427,7 +435,7 @@ export async function createRouter(
           const yamlStr = buildPackageYaml(
             extensionsPackage.spec.dynamicArtifact,
             disabled,
-            extensionsPackage,
+            await withSafeExample(extensionsPackage),
             existingConfig,
           );
           await installationDataService.updatePackageConfig(
@@ -454,7 +462,9 @@ export async function createRouter(
       changedThisSession.add(extensionsPackage.spec.dynamicArtifact);
       res.status(200).json({
         status: 'OK',
-        warnings: await getInstallationWarnings([extensionsPackage]),
+        warnings: await getInstallationWarnings([extensionsPackage], {
+          missingBackendPackage: await findMissingBackend(extensionsPackage),
+        }),
       });
     },
   );
@@ -544,7 +554,15 @@ export async function createRouter(
         extensionsPluginReadPermission,
       );
       const result = await installationDataService.getPluginConfig(plugin);
-      res.status(200).json({ configYaml: result });
+      const packages = await extensionsApi.getPluginPackages(
+        plugin.metadata.namespace ?? DEFAULT_NAMESPACE,
+        plugin.metadata.name,
+      );
+      const missing = await findUnrecordedPackages(packages);
+      res.status(200).json({
+        configYaml: result,
+        missingPackages: missing.map(pkg => pkg.spec?.dynamicArtifact),
+      });
     },
   );
 
@@ -573,7 +591,12 @@ export async function createRouter(
         plugin.metadata.namespace ?? DEFAULT_NAMESPACE,
         plugin.metadata.name,
       );
-      const configToStore = withExamplePluginConfig(newConfig, packages);
+      const configToStore = withExamplePluginConfig(
+        newConfig,
+        await Promise.all(
+          packages.map(pkg => withSafeExample(pkg, pluginConfigsIn(newConfig))),
+        ),
+      );
       try {
         await installationDataService.updatePluginConfig(plugin, configToStore);
       } catch (e) {
@@ -589,7 +612,9 @@ export async function createRouter(
       }
       res.status(200).json({
         status: 'OK',
-        warnings: await getInstallationWarnings(packages),
+        warnings: await getInstallationWarnings(packages, {
+          missingPackages: await namesOfUnrecordedPackages(packages),
+        }),
       });
     },
   );
@@ -624,7 +649,7 @@ export async function createRouter(
             const yamlStr = buildPackageYaml(
               artifact,
               disabled,
-              pkg,
+              await withSafeExample(pkg),
               existingConfig,
             );
             await installationDataService.updatePackageConfig(
@@ -789,6 +814,86 @@ export async function createRouter(
       loadedPluginKeys.has(pluginKey(name)),
     );
 
+  const isPackageLoaded = ({ spec }: ExtensionsPackage): boolean =>
+    isLoaded(spec?.dynamicArtifact ?? '') ||
+    loadedPluginKeys.has(pluginKey(spec?.packageName ?? ''));
+
+  /**
+   * The packages of a plugin that have no record and do not run. A package that
+   * the deploy configuration enables runs without a record, and a disabled
+   * record is a choice of the user, so neither is listed.
+   */
+  const findUnrecordedPackages = async (
+    packages: ExtensionsPackage[],
+  ): Promise<ExtensionsPackage[]> => {
+    const missing: ExtensionsPackage[] = [];
+    for (const pkg of packages) {
+      const artifact = pkg.spec?.dynamicArtifact;
+      if (!artifact || isPackageLoaded(pkg)) continue;
+      if (!(await installationDataService.getPackageConfig(artifact))) {
+        missing.push(pkg);
+      }
+    }
+    return missing;
+  };
+
+  const namesOfUnrecordedPackages = async (
+    packages: ExtensionsPackage[],
+  ): Promise<string[]> => {
+    try {
+      return (await findUnrecordedPackages(packages)).map(
+        pkg => pkg.spec?.packageName ?? pkg.metadata.name,
+      );
+    } catch (e) {
+      // The change is already stored, so the answer stays a success.
+      logger.warn(
+        `The change is stored, but the other packages of the plugin could not be checked: ${e}`,
+      );
+      return [];
+    }
+  };
+
+  /**
+   * The name of the backend package of an enabled screen, when the catalog has
+   * that package and it is neither enabled in the records nor running. The two
+   * are tied by the Backstage naming rule: <name> and <name>-backend.
+   */
+  const findMissingBackend = async (
+    screen: ExtensionsPackage,
+  ): Promise<string | undefined> => {
+    if (!screen.spec?.packageName || !screen.spec.dynamicArtifact) {
+      return undefined;
+    }
+    try {
+      const stored = parseStoredEntry(
+        await installationDataService.getPackageConfig(
+          screen.spec.dynamicArtifact,
+        ),
+      );
+      if (stored.disabled) return undefined;
+
+      const { items } = await extensionsApi.getPackages({
+        filter: { 'spec.packageName': `${screen.spec.packageName}-backend` },
+      });
+      const [backend] = items;
+      if (!backend?.spec?.dynamicArtifact || isPackageLoaded(backend)) {
+        return undefined;
+      }
+      const config = await installationDataService.getPackageConfig(
+        backend.spec.dynamicArtifact,
+      );
+      return config && !parseStoredEntry(config).disabled
+        ? undefined
+        : backend.spec.packageName;
+    } catch (e) {
+      // The change is already stored, so the answer stays a success.
+      logger.warn(
+        `The change is stored, but the backend package of ${screen.spec.packageName} could not be checked: ${e}`,
+      );
+      return undefined;
+    }
+  };
+
   // Track packages changed during THIS session (after startup).
   // Only these are truly "pending" — they haven't had a chance to load/unload yet.
   const changedThisSession = new Set<string>();
@@ -806,6 +911,50 @@ export async function createRouter(
     } catch {
       return {};
     }
+  };
+
+  const pluginConfigsIn = (configYaml: string): JsonObject[] =>
+    [parseDocument(configYaml).toJS()]
+      .flat()
+      .map(entry => entry?.pluginConfig)
+      .filter(Boolean);
+
+  /**
+   * The package with its example reduced to the keys that the running portal,
+   * the records of other enabled packages and the change itself do not set to
+   * another value.
+   */
+  const withSafeExample = async (
+    pkg: ExtensionsPackage,
+    changed: JsonObject[] = [],
+  ): Promise<ExtensionsPackage> => {
+    const [example, ...others] = pkg.spec?.appConfigExamples ?? [];
+    if (!example?.content || typeof example.content !== 'object') return pkg;
+
+    const configs = [...changed, config.getOptional<JsonObject>() ?? {}];
+    for (const entry of await installationDataService.getAllInstalledPackages()) {
+      if (
+        entry.disabled ||
+        samePlugin(entry.package, pkg.spec?.dynamicArtifact ?? '')
+      ) {
+        continue;
+      }
+      const stored = await installationDataService.getPackageConfig(
+        entry.package,
+      );
+      configs.push(...pluginConfigsIn(stored ?? ''));
+    }
+    const content = withoutKeysAlreadySet(
+      example.content as JsonObject,
+      configs,
+    );
+    return {
+      ...pkg,
+      spec: {
+        ...pkg.spec,
+        appConfigExamples: content ? [{ ...example, content }, ...others] : [],
+      },
+    };
   };
 
   /**
@@ -874,6 +1023,10 @@ export async function createRouter(
    */
   const getInstallationWarnings = async (
     packages: ExtensionsPackage[],
+    found: Pick<
+      InstallationWarnings,
+      'missingPackages' | 'missingBackendPackage'
+    > = {},
   ): Promise<InstallationWarnings | undefined> => {
     const missing = new Set<string>();
     try {
@@ -903,6 +1056,12 @@ export async function createRouter(
     }
     if (!config.getOptionalString(INSTALLATION_FILE_CONFIG_KEY)) {
       warnings.missingConfigurationKey = INSTALLATION_FILE_CONFIG_KEY;
+    }
+    if (found.missingPackages?.length) {
+      warnings.missingPackages = found.missingPackages;
+    }
+    if (found.missingBackendPackage) {
+      warnings.missingBackendPackage = found.missingBackendPackage;
     }
     return Object.keys(warnings).length > 0 ? warnings : undefined;
   };

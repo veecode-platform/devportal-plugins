@@ -123,6 +123,36 @@ describe('the warnings of a stored change', () => {
     },
   );
 
+  it('names the backend package that a screen needs', async () => {
+    const { alertApi, change } = renderChange(changes[1][1], {
+      status: 'OK',
+      warnings: { missingBackendPackage: '@example/plugin-backend' },
+    });
+
+    await change();
+
+    expect(alertApi.post).toHaveBeenCalledWith({
+      severity: 'warning',
+      message:
+        'example-plugin needs its backend package, which is not installed: @example/plugin-backend. Install and configure it before you restart the portal.',
+    });
+  });
+
+  it('names the packages of the plugin that were left out', async () => {
+    const { alertApi, change } = renderChange(changes[0][1], {
+      status: 'OK',
+      warnings: { missingPackages: ['@example/a', '@example/b'] },
+    });
+
+    await change();
+
+    expect(alertApi.post).toHaveBeenCalledWith({
+      severity: 'warning',
+      message:
+        'These packages of example-plugin were left out of the installation: @example/a, @example/b.',
+    });
+  });
+
   it('names the missing setting in the same alert as the variables', async () => {
     const { alertApi, change } = renderChange(changes[0][1], {
       status: 'OK',

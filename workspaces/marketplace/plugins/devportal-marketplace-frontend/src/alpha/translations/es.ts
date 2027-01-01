@@ -265,6 +265,12 @@ const extensionsTranslationEs = createTranslationMessages({
       'Créelas como variables de entorno del pod del portal antes de reiniciar el portal. Las contraseñas, los tokens y los client secrets también van en variables del pod, nunca escritos en el editor: lo que guarda el editor se almacena en la base de datos como texto plano.',
     'install.warnings.missingInstallationFile':
       '{{key}} no está definido. El cambio se guarda en la base de datos y no se escribe ningún archivo de instalación.',
+    'install.warnings.missingBackendPackage':
+      '{{name}} necesita su paquete de backend, que no está instalado: {{backend}}. Instálelo y configúrelo antes de reiniciar el portal.',
+    'install.warnings.missingPackages':
+      'Estos paquetes de {{name}} quedaron fuera de la instalación: {{packages}}.',
+    'install.warnings.packagesAdded':
+      'Estos paquetes del plugin no estaban en la configuración guardada y se añadieron al editor: {{packages}}. Se instalan al guardar.',
     loading: 'Cargando...',
     error: 'Ocurrió un error',
     retry: 'Reintentar',

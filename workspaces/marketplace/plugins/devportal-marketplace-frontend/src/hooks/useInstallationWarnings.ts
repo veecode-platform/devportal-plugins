@@ -48,6 +48,22 @@ export const useInstallationWarnings = () => {
         }),
       );
     }
+    if (warnings?.missingBackendPackage) {
+      messages.push(
+        (t as any)('install.warnings.missingBackendPackage', {
+          name,
+          backend: warnings.missingBackendPackage,
+        }),
+      );
+    }
+    if (warnings?.missingPackages?.length) {
+      messages.push(
+        (t as any)('install.warnings.missingPackages', {
+          name,
+          packages: warnings.missingPackages.join(', '),
+        }),
+      );
+    }
     if (messages.length > 0) {
       alertApi.post({ severity: 'warning', message: messages.join(' ') });
     }

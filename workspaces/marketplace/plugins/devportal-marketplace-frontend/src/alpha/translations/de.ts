@@ -263,6 +263,12 @@ const extensionsTranslationDe = createTranslationMessages({
       'Legen Sie sie als Umgebungsvariablen des Portal-Pods an, bevor Sie das Portal neu starten. Passwörter, Tokens und Client-Secrets gehören ebenfalls in Pod-Variablen und werden nie im Editor eingegeben: Was der Editor speichert, liegt im Klartext in der Datenbank.',
     'install.warnings.missingInstallationFile':
       '{{key}} ist nicht gesetzt. Die Änderung ist in der Datenbank gespeichert, und es wird keine Installationsdatei geschrieben.',
+    'install.warnings.missingBackendPackage':
+      '{{name}} benötigt sein Backend-Paket, das nicht installiert ist: {{backend}}. Installieren und konfigurieren Sie es, bevor Sie das Portal neu starten.',
+    'install.warnings.missingPackages':
+      'Diese Pakete von {{name}} wurden nicht installiert: {{packages}}.',
+    'install.warnings.packagesAdded':
+      'Diese Pakete des Plugins fehlten in der gespeicherten Konfiguration und wurden im Editor ergänzt: {{packages}}. Sie werden beim Speichern installiert.',
     loading: 'Ladevorgang läuft...',
     error: 'Es ist ein Fehler aufgetreten',
     retry: 'Wiederholen',

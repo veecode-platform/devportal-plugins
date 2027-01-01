@@ -332,6 +332,12 @@ export const extensionsMessages = {
         'Create them as environment variables of the portal pod before you restart the portal. Passwords, tokens and client secrets also go in pod variables, never typed in the editor: what the editor saves is stored in the database as plain text.',
       missingInstallationFile:
         '{{key}} is not set. The change is stored in the database, and no installation file is written.',
+      missingBackendPackage:
+        '{{name}} needs its backend package, which is not installed: {{backend}}. Install and configure it before you restart the portal.',
+      missingPackages:
+        'These packages of {{name}} were left out of the installation: {{packages}}.',
+      packagesAdded:
+        'These packages of the plugin were not in the saved configuration and were added to the editor: {{packages}}. They are installed when you save.',
     },
   },
 
