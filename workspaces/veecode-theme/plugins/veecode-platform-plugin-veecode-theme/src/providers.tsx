@@ -11,6 +11,7 @@ import { veecodeDark } from './themes/veecodeDark';
 // (export-dynamic depends only on `tsc`), so it's a non-issue for the runtime artifact.
 import './styles/bui-tokens.css';
 import './styles/empty-state.css';
+import './styles/third-party-contrast.css';
 
 /**
  * VeeCode light theme provider.

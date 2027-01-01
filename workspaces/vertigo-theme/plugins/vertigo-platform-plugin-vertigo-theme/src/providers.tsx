@@ -26,6 +26,7 @@ import '@fontsource/geist-sans/700.css';
 // (createUnifiedTheme drops nested selectors for the v4 translation). See the
 // file header for the full rationale.
 import './styles/component-fixes.css';
+import './styles/third-party-contrast.css';
 import './styles/empty-state.css';
 
 /**

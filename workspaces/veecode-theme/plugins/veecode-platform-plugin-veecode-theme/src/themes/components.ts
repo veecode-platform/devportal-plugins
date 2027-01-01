@@ -36,6 +36,16 @@ export const makeComponents = (colors: ButtonGuardColors) => ({
       root: { borderRadius: 12 },
     },
   },
+  // The header band of the light theme is bright on the side of the labels, where
+  // white text (80% opaque in the values) has a contrast of about 2.
+  ...(!colors.dark && {
+    BackstageHeaderLabel: {
+      styleOverrides: {
+        label: { color: '#001110' },
+        value: { color: '#001110' },
+      },
+    },
+  }),
   MuiChip: {
     styleOverrides: {
       root: { borderRadius: 6 },

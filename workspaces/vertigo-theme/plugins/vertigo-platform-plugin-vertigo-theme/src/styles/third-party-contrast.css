@@ -1,0 +1,39 @@
+/*
+ * Third-party texts that are hard to read: fixed colors that the theme palette
+ * does not reach. The inline styles of the code example need !important.
+ */
+
+/* Method badges of an OpenAPI definition (Swagger UI): white on a light color */
+.swagger-ui
+  .opblock:not(.opblock-head):not(.opblock-options)
+  .opblock-summary-method {
+  color: #101820;
+  text-shadow: none;
+}
+
+/*
+ * Example of a missing annotation: line numbers, values and the highlighted
+ * line. Its class has no fixed name in a production build, so the rules find it
+ * by the inline style of MissingAnnotationEmptyState.
+ */
+pre[style*='background: inherit'][style*='font-size: 115%']
+  [class*='linenumber'] {
+  color: #666666 !important;
+}
+pre[style*='background: inherit'][style*='font-size: 115%']
+  span[style*='color: rgb(33, 145, 97)'] {
+  color: #177a50 !important;
+}
+[data-theme-mode='dark']
+  pre[style*='background: inherit'][style*='font-size: 115%']
+  [class*='linenumber'] {
+  color: #c4c4c4 !important;
+}
+pre[style*='background: inherit'][style*='font-size: 115%']
+  span[style*='color: rgb(221, 136, 136)'] {
+  color: #f5b5b5 !important;
+}
+pre[style*='background: inherit'][style*='font-size: 115%']
+  span[style*='background-color: rgb(37, 107, 243)'] {
+  background-color: #1a47a3 !important;
+}

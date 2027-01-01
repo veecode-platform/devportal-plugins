@@ -1,5 +1,11 @@
 # veecode-platform-plugin-veecode-theme
 
+## 0.2.1
+
+### Patch Changes
+
+- Make the labels of the page header in the light theme, the method badges of an API definition and the example of a missing annotation readable.
+
 ## 0.2.0
 
 ### Minor Changes
