@@ -138,6 +138,29 @@ describe('the warnings of a stored change', () => {
     });
   });
 
+  it.each(changes)(
+    '%s names the keys that another enabled package sets to another value',
+    async (_name, useChange) => {
+      const { alertApi, change } = renderChange(useChange, {
+        status: 'OK',
+        warnings: {
+          conflictingConfigKeys: [
+            { key: 'example.url', packageName: '@example/a' },
+            { key: 'example.id', packageName: '@example/b' },
+          ],
+        },
+      });
+
+      await change();
+
+      expect(alertApi.post).toHaveBeenCalledWith({
+        severity: 'warning',
+        message:
+          'The configuration of example-plugin and of other enabled packages sets the same keys to different values: example.url (@example/a), example.id (@example/b). Use the same value in all of them before you restart the portal, or it will not start.',
+      });
+    },
+  );
+
   it('names the packages of the plugin that were left out', async () => {
     const { alertApi, change } = renderChange(changes[0][1], {
       status: 'OK',

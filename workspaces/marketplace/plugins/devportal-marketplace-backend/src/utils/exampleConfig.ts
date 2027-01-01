@@ -30,3 +30,40 @@ export function withoutKeysAlreadySet(
     ? kept
     : undefined;
 }
+
+/**
+ * The paths of the keys that two configurations set to different values, as
+ * the plugin installer names them.
+ */
+export function conflictingKeys(
+  one: JsonObject,
+  other: JsonObject,
+  prefix = '',
+): string[] {
+  return Object.entries(one).flatMap(([key, value]) => {
+    const current = other[key];
+    if (current === undefined) return [];
+    const path = `${prefix}${key}`;
+    if (isObject(value) && isObject(current)) {
+      return conflictingKeys(value, current, `${path}.`);
+    }
+    return isDeepStrictEqual(value, current) ? [] : [path];
+  });
+}
+
+/** The keys of an example, with the values that a configuration gives them. */
+export function valuesOfExampleKeys(
+  example: JsonObject,
+  config: JsonObject,
+): JsonObject {
+  const found: JsonObject = {};
+  for (const [key, value] of Object.entries(example)) {
+    const current = config[key];
+    if (current === undefined) continue;
+    found[key] =
+      isObject(value) && isObject(current)
+        ? valuesOfExampleKeys(value, current)
+        : current;
+  }
+  return found;
+}

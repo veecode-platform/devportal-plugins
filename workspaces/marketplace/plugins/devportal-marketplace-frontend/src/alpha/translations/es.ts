@@ -267,6 +267,8 @@ const extensionsTranslationEs = createTranslationMessages({
       '{{key}} no está definido. El cambio se guarda en la base de datos y no se escribe ningún archivo de instalación.',
     'install.warnings.missingBackendPackage':
       '{{name}} necesita su paquete de backend, que no está instalado: {{backend}}. Instálelo y configúrelo antes de reiniciar el portal.',
+    'install.warnings.conflictingConfigKeys':
+      'La configuración de {{name}} y la de otros paquetes habilitados dan valores distintos a las mismas claves: {{keys}}. Use el mismo valor en todos antes de reiniciar el portal o no arrancará.',
     'install.warnings.missingPackages':
       'Estos paquetes de {{name}} quedaron fuera de la instalación: {{packages}}.',
     'install.warnings.packagesAdded':

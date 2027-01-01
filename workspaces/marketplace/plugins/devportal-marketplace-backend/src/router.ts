@@ -37,7 +37,11 @@ import {
   InstallationDataService,
 } from './installation/InstallationDataService';
 import { samePlugin } from './installation/pluginKey';
-import { withoutKeysAlreadySet } from './utils/exampleConfig';
+import {
+  conflictingKeys,
+  valuesOfExampleKeys,
+  withoutKeysAlreadySet,
+} from './utils/exampleConfig';
 import { ConfigFormatError } from './errors/ConfigFormatError';
 import { findYamlSyntaxError } from './validation/configValidation';
 import { findMissingEnvironmentVariables } from './validation/environmentVariables';
@@ -73,7 +77,14 @@ type InstallationWarnings = {
   missingPackages?: string[];
   /** The backend package of an enabled screen, when it is neither enabled nor running. */
   missingBackendPackage?: string;
+  /** Keys that another enabled package sets to another value. */
+  conflictingConfigKeys?: ConfigKeyConflict[];
 };
+
+type ConfigKeyConflict = { key: string; packageName: string };
+
+/** "false" when the default list of the plugin index omits the example. */
+const EXAMPLE_IN_DEFAULT_LIST = 'veecode.com/example-in-default-list';
 
 export async function createRouter(
   options: ExtensionsRouterOptions,
@@ -1014,6 +1025,107 @@ export async function createRouter(
     return doc.toString({ lineWidth: 120 });
   };
 
+  /** What the default list of the plugin index configures for a package. */
+  const defaultConfigOf = (pkg?: ExtensionsPackage): JsonObject => {
+    if (pkg?.metadata.annotations?.[EXAMPLE_IN_DEFAULT_LIST] === 'false') {
+      return {};
+    }
+    const content = pkg?.spec?.appConfigExamples?.[0]?.content;
+    return content && typeof content === 'object'
+      ? (content as JsonObject)
+      : {};
+  };
+
+  const withEnvironment = (value: JsonObject): JsonObject =>
+    JSON.parse(JSON.stringify(value), (_key, item) =>
+      typeof item === 'string'
+        ? item.replace(/\$\{(\w+)\}/g, (ref, name) => process.env[name] ?? ref)
+        : item,
+    );
+
+  /**
+   * The keys that the changed packages and the other enabled packages set to
+   * different values. The plugin installer stops the portal from starting on
+   * the first one. A record without pluginConfig keeps the default list's. A
+   * package that runs without a record comes from the deploy configuration, so
+   * its values are read from the running portal, with the variables resolved.
+   */
+  const findConflictingConfigKeys = async (
+    changed: ExtensionsPackage[],
+  ): Promise<ConfigKeyConflict[]> => {
+    try {
+      const { items: catalog } = await extensionsApi.getPackages({
+        limit: 500,
+      });
+      const entities = [...changed, ...catalog];
+      const records = await Promise.all(
+        (
+          await installationDataService.getAllInstalledPackages()
+        ).map(async ({ package: ref, disabled }) => {
+          const entity = entities.find(pkg =>
+            samePlugin(pkg.spec?.dynamicArtifact ?? '', ref),
+          );
+          const { pluginConfig } = parseStoredEntry(
+            await installationDataService.getPackageConfig(ref),
+          );
+          return {
+            ref,
+            disabled,
+            packageName: entity?.spec?.packageName ?? ref,
+            config: (pluginConfig as JsonObject) ?? defaultConfigOf(entity),
+          };
+        }),
+      );
+      const running = config.getOptional<JsonObject>() ?? {};
+      const deployed = catalog
+        .filter(
+          pkg =>
+            isPackageLoaded(pkg) &&
+            !records.some(({ ref }) =>
+              samePlugin(ref, pkg.spec?.dynamicArtifact ?? ''),
+            ),
+        )
+        .map(pkg => ({
+          packageName: pkg.spec?.packageName ?? pkg.metadata.name,
+          config: valuesOfExampleKeys(defaultConfigOf(pkg), running),
+        }));
+
+      const enabled = records.filter(({ disabled }) => !disabled);
+      const isChanged = ({ ref }: { ref: string }) =>
+        changed.some(pkg => samePlugin(pkg.spec?.dynamicArtifact ?? '', ref));
+      const conflicts = enabled.filter(isChanged).flatMap(own => {
+        const against = (
+          others: Array<{ packageName: string; config: JsonObject }>,
+          ownConfig: JsonObject,
+        ) =>
+          others.flatMap(other =>
+            conflictingKeys(ownConfig, other.config).map(key => ({
+              key,
+              packageName: other.packageName,
+            })),
+          );
+        return [
+          ...against(
+            enabled.filter(other => other !== own),
+            own.config,
+          ),
+          ...against(deployed, withEnvironment(own.config)),
+        ];
+      });
+      return [
+        ...new Map(
+          conflicts.map(item => [`${item.key} ${item.packageName}`, item]),
+        ).values(),
+      ];
+    } catch (e) {
+      // The change is already stored, so the answer stays a success.
+      logger.warn(
+        `The change is stored, but its configuration could not be compared with the other packages: ${e}`,
+      );
+      return [];
+    }
+  };
+
   /**
    * Names the environment variables that the stored configuration of the
    * packages reads and the portal process does not have, in the answer and in
@@ -1056,6 +1168,15 @@ export async function createRouter(
     }
     if (!config.getOptionalString(INSTALLATION_FILE_CONFIG_KEY)) {
       warnings.missingConfigurationKey = INSTALLATION_FILE_CONFIG_KEY;
+    }
+    const conflicts = await findConflictingConfigKeys(packages);
+    if (conflicts.length > 0) {
+      logger.warn(
+        `The portal will not start: enabled packages set these keys to different values: ${conflicts
+          .map(({ key, packageName }) => `${key} (${packageName})`)
+          .join(', ')}`,
+      );
+      warnings.conflictingConfigKeys = conflicts;
     }
     if (found.missingPackages?.length) {
       warnings.missingPackages = found.missingPackages;

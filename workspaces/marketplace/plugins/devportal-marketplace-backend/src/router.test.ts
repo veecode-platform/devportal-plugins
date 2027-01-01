@@ -39,6 +39,8 @@ const INSTALLED_NOW = 'oci://quay.io/example/fresh:1.0.0!example-fresh';
 const UNKNOWN = 'oci://quay.io/example/unknown:1.0.0';
 const SHARED = 'oci://quay.io/example/shared:1.0.0!example-shared';
 const EDITOR = 'oci://quay.io/example/editor:1.0.0!example-editor';
+const TWIN = 'oci://quay.io/example/twin:1.0.0!example-twin';
+const QUIET = 'oci://quay.io/example/quiet:1.0.0!example-quiet';
 
 // A ref names its plugin only when it carries a !selector, and even then the
 // loaded plugin's name is the package.json name of the extracted folder, which
@@ -78,6 +80,21 @@ function catalogPlugin(
 }
 
 const freshPackage = catalogPackage(INSTALLED_NOW, '@example/fresh');
+const sonarqubeExample = [
+  {
+    title: 'Default',
+    content: { sonarqube: { baseUrl: '${SONARQUBE_URL}' } },
+  },
+];
+// Two packages with the example of the editor package. The default list of the
+// plugin index carries the example of the first one only.
+const twinPackage = catalogPackage(TWIN, '@example/twin');
+twinPackage.spec!.appConfigExamples = sonarqubeExample;
+const quietPackage = catalogPackage(QUIET, '@example/quiet');
+quietPackage.spec!.appConfigExamples = sonarqubeExample;
+quietPackage.metadata.annotations = {
+  'veecode.com/example-in-default-list': 'false',
+};
 const catalogPackages = [
   freshPackage,
   catalogPackage(LOADED, '@example/loaded'),
@@ -87,6 +104,8 @@ const catalogPackages = [
   catalogPackage(WITHOUT_SELECTOR_DIGEST, '@example/plain-digest'),
   catalogPackage(SHARED, '@example/shared-a'),
   catalogPackage(SHARED, '@example/shared-b'),
+  twinPackage,
+  quietPackage,
 ];
 
 // The three shapes of a stored ref, each with the catalog entity that
@@ -709,6 +728,113 @@ describe('the example of a package whose keys are already set', () => {
 
     const stored = await request(app).get(url).expect(200);
     expect(stored.body.configYaml).toContain('baseUrl: ${SONARQUBE_URL}');
+  });
+});
+
+describe('a key that two enabled packages set to different values', () => {
+  const url = '/package/default/example-editor/configuration';
+  const row = (ref: string, baseUrl: string, disabled = false) => ({
+    [ref]: `package: ${ref}\ndisabled: ${disabled}\npluginConfig:\n  sonarqube:\n    baseUrl: ${baseUrl}\n`,
+  });
+  const save = (app: express.Express, baseUrl: string) =>
+    request(app)
+      .post(url)
+      .send({ configYaml: row(EDITOR, baseUrl)[EDITOR] })
+      .expect(200);
+  const conflictWith = (packageName: string) => [
+    { key: 'sonarqube.baseUrl', packageName },
+  ];
+
+  beforeEach(() => {
+    catalogFails = false;
+    process.env.SONARQUBE_URL = 'https://sonarqube.example.com';
+  });
+  afterEach(() => {
+    delete process.env.SONARQUBE_URL;
+  });
+
+  it('is stored, and the answer names the key and the other package', async () => {
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [],
+      configsBeforeBoot: row(TWIN, 'https://one.example.com'),
+    });
+
+    const answer = await save(app, 'https://two.example.com');
+
+    expect(answer.body).toEqual({
+      status: 'OK',
+      warnings: { conflictingConfigKeys: conflictWith('@example/twin') },
+    });
+    const stored = await request(app).get(url).expect(200);
+    expect(stored.body.configYaml).toContain('https://two.example.com');
+  });
+
+  it('is found when the record of the other package has no configuration, because the default list gives it the example', async () => {
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [
+        { package: TWIN, disabled: false },
+        { package: QUIET, disabled: false },
+      ],
+    });
+
+    const answer = await save(app, 'https://two.example.com');
+
+    expect(answer.body.warnings).toEqual({
+      conflictingConfigKeys: conflictWith('@example/twin'),
+    });
+  });
+
+  it('is found when the package is enabled after the other one was edited', async () => {
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [],
+      configsBeforeBoot: row(EDITOR, 'https://two.example.com'),
+    });
+
+    const answer = await request(app)
+      .patch('/package/default/example-twin/configuration/disable')
+      .send({ disabled: false })
+      .expect(200);
+
+    expect(answer.body.warnings).toEqual({
+      conflictingConfigKeys: conflictWith(EDITOR),
+    });
+  });
+
+  it('is found when the deploy configuration enables the other package', async () => {
+    const app = await bootPortal({
+      loaded: ['example-twin-dynamic'],
+      storedBeforeBoot: [],
+      config: {
+        ...withInstallationFile(),
+        sonarqube: { baseUrl: 'https://sonarqube.example.com' },
+      },
+    });
+
+    const same = await save(app, '${SONARQUBE_URL}');
+    const other = await save(app, 'https://two.example.com');
+
+    expect(same.body).toEqual({ status: 'OK' });
+    expect(other.body.warnings).toEqual({
+      conflictingConfigKeys: conflictWith('@example/twin'),
+    });
+  });
+
+  it.each([
+    ['sets the same value', 'https://two.example.com', false],
+    ['is disabled', 'https://one.example.com', true],
+  ])('gives no warning when the other package %s', async (_case, url1, off) => {
+    const app = await bootPortal({
+      loaded: [],
+      storedBeforeBoot: [],
+      configsBeforeBoot: row(TWIN, url1, off),
+    });
+
+    const answer = await save(app, 'https://two.example.com');
+
+    expect(answer.body).toEqual({ status: 'OK' });
   });
 });
 

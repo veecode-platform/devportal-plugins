@@ -268,6 +268,8 @@ const extensionsTranslationIt = createTranslationMessages({
       '{{key}} non è impostato. La modifica viene salvata nel database e non viene scritto alcun file di installazione.',
     'install.warnings.missingBackendPackage':
       '{{name}} richiede il suo pacchetto backend, che non è installato: {{backend}}. Installarlo e configurarlo prima di riavviare il portale.',
+    'install.warnings.conflictingConfigKeys':
+      'La configurazione di {{name}} e quella di altri pacchetti abilitati danno valori diversi alle stesse chiavi: {{keys}}. Usare lo stesso valore in tutti prima di riavviare il portale, altrimenti non si avvierà.',
     'install.warnings.missingPackages':
       "Questi pacchetti di {{name}} sono rimasti fuori dall'installazione: {{packages}}.",
     'install.warnings.packagesAdded':

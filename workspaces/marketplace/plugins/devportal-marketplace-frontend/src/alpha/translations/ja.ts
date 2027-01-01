@@ -266,6 +266,8 @@ const extensionsTranslationJa = createTranslationMessages({
       '{{key}} が設定されていません。変更はデータベースに保存され、インストールファイルは書き込まれません。',
     'install.warnings.missingBackendPackage':
       '{{name}} にはバックエンドパッケージが必要ですが、インストールされていません: {{backend}}。ポータルを再起動する前に、インストールして設定してください。',
+    'install.warnings.conflictingConfigKeys':
+      '{{name}} と他の有効なパッケージの設定で、同じキーに異なる値が指定されています: {{keys}}。ポータルを再起動する前に、すべて同じ値にしてください。そうしないとポータルは起動しません。',
     'install.warnings.missingPackages':
       '{{name}} の次のパッケージはインストールされませんでした: {{packages}}。',
     'install.warnings.packagesAdded':

@@ -265,6 +265,8 @@ const extensionsTranslationFr = createTranslationMessages({
       "{{key}} n'est pas défini. La modification est enregistrée dans la base de données et aucun fichier d'installation n'est écrit.",
     'install.warnings.missingBackendPackage':
       "{{name}} a besoin de son paquet backend, qui n'est pas installé : {{backend}}. Installez-le et configurez-le avant de redémarrer le portail.",
+    'install.warnings.conflictingConfigKeys':
+      "La configuration de {{name}} et celle d'autres paquets activés donnent des valeurs différentes aux mêmes clés : {{keys}}. Utilisez la même valeur partout avant de redémarrer le portail, sinon il ne démarrera pas.",
     'install.warnings.missingPackages':
       "Ces paquets de {{name}} ont été laissés hors de l'installation : {{packages}}.",
     'install.warnings.packagesAdded':

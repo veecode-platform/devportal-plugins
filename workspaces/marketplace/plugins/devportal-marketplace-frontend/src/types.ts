@@ -29,4 +29,5 @@ export type InstallationWarnings = {
   missingConfigurationKey?: string;
   missingPackages?: string[];
   missingBackendPackage?: string;
+  conflictingConfigKeys?: Array<{ key: string; packageName: string }>;
 };

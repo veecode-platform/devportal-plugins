@@ -334,6 +334,8 @@ export const extensionsMessages = {
         '{{key}} is not set. The change is stored in the database, and no installation file is written.',
       missingBackendPackage:
         '{{name}} needs its backend package, which is not installed: {{backend}}. Install and configure it before you restart the portal.',
+      conflictingConfigKeys:
+        'The configuration of {{name}} and of other enabled packages sets the same keys to different values: {{keys}}. Use the same value in all of them before you restart the portal, or it will not start.',
       missingPackages:
         'These packages of {{name}} were left out of the installation: {{packages}}.',
       packagesAdded:

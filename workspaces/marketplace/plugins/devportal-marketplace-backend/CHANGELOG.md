@@ -1,5 +1,11 @@
 # devportal-marketplace-backend
 
+## 0.7.0
+
+### Minor Changes
+
+- Warn when a stored change sets a configuration key to another value than an enabled package does, because the portal does not start with both.
+
 ## 0.6.0
 
 ### Minor Changes

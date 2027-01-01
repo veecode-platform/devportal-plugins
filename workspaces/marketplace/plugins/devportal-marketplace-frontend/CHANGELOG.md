@@ -1,5 +1,11 @@
 # devportal-marketplace-frontend
 
+## 0.7.0
+
+### Minor Changes
+
+- Show the configuration keys that enabled packages set to different values, because the portal does not start with them.
+
 ## 0.6.0
 
 ### Minor Changes

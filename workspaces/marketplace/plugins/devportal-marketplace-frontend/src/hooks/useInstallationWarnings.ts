@@ -64,6 +64,16 @@ export const useInstallationWarnings = () => {
         }),
       );
     }
+    if (warnings?.conflictingConfigKeys?.length) {
+      messages.push(
+        (t as any)('install.warnings.conflictingConfigKeys', {
+          name,
+          keys: warnings.conflictingConfigKeys
+            .map(({ key, packageName }) => `${key} (${packageName})`)
+            .join(', '),
+        }),
+      );
+    }
     if (messages.length > 0) {
       alertApi.post({ severity: 'warning', message: messages.join(' ') });
     }
