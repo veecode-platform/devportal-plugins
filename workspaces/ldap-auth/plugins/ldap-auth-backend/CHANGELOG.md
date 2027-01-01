@@ -1,5 +1,11 @@
 # Change Log
 
+## 1.4.1
+
+### Patch Changes
+
+- Keep the record of ended LDAP sessions in the database of the auth plugin, so that every replica sees it and a restart does not lose it.
+
 ## 1.4.0
 
 ### Minor Changes

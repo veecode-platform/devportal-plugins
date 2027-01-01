@@ -197,7 +197,9 @@ Without `auth`, password login still works, session cookies are refused, and the
 
 ### Token Storage (Optional)
 
-By default, the list of ended sessions lives **in memory**: after a restart, or in another replica, an ended session is accepted again, and can be renewed, while its token has not expired. For production or multi-instance deployments, use **PostgreSQL**:
+The list of ended sessions lives in the database of the auth plugin, in the table `ldap_ended_sessions`, which the plugin creates. Every replica reads the same list, and a restart keeps it. There is nothing to configure.
+
+To keep the list somewhere else, pass your own validator. This example writes it to another PostgreSQL table:
 
 ```typescript
 import { createBackend } from '@backstage/backend-defaults';

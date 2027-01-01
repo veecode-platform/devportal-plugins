@@ -7,7 +7,11 @@ import {
   type BackendFeature,
 } from '@backstage/backend-plugin-api';
 import { authServiceFactory } from '@backstage/backend-defaults/auth';
-import { mockServices, startTestBackend } from '@backstage/backend-test-utils';
+import {
+  mockServices,
+  startTestBackend,
+  TestDatabases,
+} from '@backstage/backend-test-utils';
 import authBackend from '@backstage/plugin-auth-backend';
 import { authProvidersExtensionPoint } from '@backstage/plugin-auth-node';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
@@ -329,6 +333,46 @@ describe('session of a portal user', () => {
     expect(signedOut.status).toBe(200);
     expect(sessionCookie(signedOut)).toBe('');
     expect((await portal.reload(token)).status).toBe(401);
+  });
+
+  describe('with two backends on one database', () => {
+    const databases = TestDatabases.create({ ids: ['SQLITE_3'] });
+    let start: () => ReturnType<typeof startPortal>;
+
+    beforeEach(async () => {
+      const shared = await databases.init('SQLITE_3');
+      const database = createServiceFactory({
+        service: coreServices.database,
+        deps: { plugin: coreServices.pluginMetadata },
+        async factory({ plugin }) {
+          const knex =
+            plugin.getId() === 'auth'
+              ? shared
+              : await databases.init('SQLITE_3');
+          return mockServices.database({ knex });
+        },
+      });
+      start = () => startPortal({ url: ldapServer.url, features: [database] });
+    });
+
+    it('refuses a session that ended in the other backend, or before a restart', async () => {
+      const [first, second] = [await start(), await start()];
+      const token = sessionCookie(await first.signIn(ANN))!;
+
+      expect((await first.signOut(token)).status).toBe(200);
+
+      expect((await second.reload(token)).status).toBe(401);
+      const restarted = await start();
+      expect((await restarted.reload(token)).status).toBe(401);
+    });
+
+    it('restores in one backend a session that is open in the other', async () => {
+      const [first, second] = [await start(), await start()];
+      await new Promise(resolve => setTimeout(resolve, 1100));
+      const token = sessionCookie(await first.signIn(ANN))!;
+
+      expect((await second.reload(token)).status).toBe(200);
+    });
   });
 
   it('starts a new session after a sign-out', async () => {

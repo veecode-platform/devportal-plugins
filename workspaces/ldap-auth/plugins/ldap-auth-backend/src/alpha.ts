@@ -16,7 +16,7 @@ import {
     SignInResolver,
     AuthHandler,
 } from './types';
-import Keyv from 'keyv';
+import { createEndedSessionStore } from './endedSessionStore';
 
 interface LdapAuthSetter {
     set(opt: ProviderCreateOptions): void;
@@ -57,9 +57,11 @@ export const tokenValidatorRef = createServiceRef<TokenValidator>({
     defaultFactory: async (service) =>
         createServiceFactory({
             service,
-            deps: { config: coreServices.rootConfig },
-            factory({}) {
-                return new JWTTokenValidator(new Keyv());
+            deps: { database: coreServices.database },
+            async factory({ database }) {
+                return new JWTTokenValidator(
+                    await createEndedSessionStore(database)
+                );
             },
         }),
 });
@@ -75,11 +77,14 @@ export const tokenValidatorFactoryWithOptions = (
 ) =>
     createServiceFactory({
         service: tokenValidatorRef,
-        deps: { config: coreServices.rootConfig },
-        factory({ config }) {
+        deps: {
+            config: coreServices.rootConfig,
+            database: coreServices.database,
+        },
+        async factory({ config, database }) {
             return (
-                options?.createTokenValidator(config) ||
-                new JWTTokenValidator(new Keyv())
+                (await options?.createTokenValidator(config)) ||
+                new JWTTokenValidator(await createEndedSessionStore(database))
             );
         },
     });

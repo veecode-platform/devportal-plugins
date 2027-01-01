@@ -11535,7 +11535,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@veecode-platform/backstage-plugin-ldap-auth-backend@npm:^1.4.0, @veecode-platform/backstage-plugin-ldap-auth-backend@workspace:plugins/ldap-auth-backend":
+"@veecode-platform/backstage-plugin-ldap-auth-backend@npm:^1.4.1, @veecode-platform/backstage-plugin-ldap-auth-backend@workspace:plugins/ldap-auth-backend":
   version: 0.0.0-use.local
   resolution: "@veecode-platform/backstage-plugin-ldap-auth-backend@workspace:plugins/ldap-auth-backend"
   dependencies:
@@ -12798,7 +12798,7 @@ __metadata:
     "@backstage/plugin-search-backend-node": "npm:^1.4.7"
     "@backstage/plugin-signals-backend": "npm:^0.3.18"
     "@backstage/plugin-techdocs-backend": "npm:^2.2.5"
-    "@veecode-platform/backstage-plugin-ldap-auth-backend": "npm:^1.4.0"
+    "@veecode-platform/backstage-plugin-ldap-auth-backend": "npm:^1.4.1"
     app: "link:../app"
     better-sqlite3: "npm:^12.0.0"
     node-gyp: "npm:^10.0.0"
