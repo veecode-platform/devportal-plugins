@@ -43,3 +43,18 @@ body[data-theme-mode='light'] {
 body[data-theme-mode='dark'] {
   --bui-bg-app: #101820;
 }
+
+/*
+ * Selects in the page header — the header band is navy in both themes, and a
+ * select there keeps the text color of the page, which is dark in the light
+ * theme. The menu it opens is outside the header and is not affected. The class
+ * of the header has no fixed name in a production build, so the rules leave out
+ * the other headers: the top bar and those of Backstage UI.
+ */
+header:not([class*="MuiAppBar"]):not([class*="bui-"]) [class*="MuiInputBase-root"],
+header:not([class*="MuiAppBar"]):not([class*="bui-"]) [class*="MuiSelect-icon"] {
+  color: #ffffff;
+}
+header:not([class*="MuiAppBar"]):not([class*="bui-"]) [class*="MuiOutlinedInput-notchedOutline"] {
+  border-color: rgba(255, 255, 255, 0.5);
+}

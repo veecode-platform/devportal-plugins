@@ -281,7 +281,11 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
     MuiTableCell: {
       styleOverrides: {
         root: { borderBottom: hairline, height: tokens.density.rowHeight, ...tableCellWrap, ...denseTableCell },
-        head: { fontWeight: 600, borderBottom: hairline, color: tokens.brand.textSecondary },
+        head: {
+          fontWeight: 600,
+          borderBottom: hairline,
+          color: dark ? tokens.brand.dark.textSecondary : tokens.brand.textSecondary,
+        },
       },
     },
     MuiTableRow: {

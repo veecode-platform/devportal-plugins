@@ -1,5 +1,11 @@
 # vertigo-platform-plugin-vertigo-theme
 
+## 0.2.1
+
+### Patch Changes
+
+- Make the column titles of the dark theme, the select in the page header, the method badges of an API definition and the example of a missing annotation readable.
+
 ## 0.2.0
 
 ### Minor Changes
