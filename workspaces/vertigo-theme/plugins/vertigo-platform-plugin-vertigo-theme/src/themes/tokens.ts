@@ -6,7 +6,7 @@ export const tokens = {
     navy: '#0c1557', navyDeep: '#0a1145', blue: '#076cfe', link: '#0a5fd9',
     ink: '#101820', canvas: '#f3f5f8', paper: '#ffffff', textSecondary: '#445067',
     sidebarText: '#c3c8db',
-    dark: { canvas: '#101820', paper: '#17202b', primary: '#4d94ff', text: '#eef1fb', textSecondary: '#a6adca' },
+    dark: { canvas: '#101820', paper: '#17202b', primary: '#4d94ff', selected: '#a3c8ff', text: '#eef1fb', textSecondary: '#a6adca' },
   },
   // Chrome (sidebar / persistent frame): a desaturated graphite-navy that sits
   // between the near-black canvas (#101820) and the brand blue-gray (#222d3b) —

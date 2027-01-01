@@ -4,6 +4,7 @@
 
 ### Patch Changes
 
+- Make the tabs and the selected filters of the dark theme readable, and the title of the columns that cannot be sorted, such as "Actions", in both themes.
 - Make the column titles of the dark theme, the select in the page header, the method badges of an API definition and the example of a missing annotation readable.
 
 ## 0.2.0

@@ -58,3 +58,13 @@ header:not([class*="MuiAppBar"]):not([class*="bui-"]) [class*="MuiSelect-icon"] 
 header:not([class*="MuiAppBar"]):not([class*="bui-"]) [class*="MuiOutlinedInput-notchedOutline"] {
   border-color: rgba(255, 255, 255, 0.5);
 }
+
+/*
+ * Title of a column that cannot be sorted, such as "Actions" — the table draws
+ * it as a disabled sort label. The v4 translation of the theme turns every
+ * `&.Mui-disabled` rule into a global `.Mui-disabled`, so the title got the
+ * opacity of a disabled control. Disabled controls keep it.
+ */
+th [class*="MuiTableSortLabel-root"][class*="Mui-disabled"] {
+  opacity: 1;
+}

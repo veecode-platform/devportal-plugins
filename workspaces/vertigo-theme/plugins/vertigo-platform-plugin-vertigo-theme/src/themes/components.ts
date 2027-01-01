@@ -31,6 +31,9 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
   const hairline = `1px solid ${hairlineColor}`;
   const elev = dark ? tokens.elevationDark : tokens.elevation;
   const hoverOverlay = dark ? tokens.state.hoverOverlayDark : tokens.state.hoverOverlay;
+  // The selected background lightens the dark surface, and the brand blue is too
+  // dark to read on it.
+  const selectedText = dark ? tokens.brand.dark.selected : tokens.brand.blue;
   // Keyboard-only focus ring, identical on every interactive component.
   // Repeats the button look against a late MUI v4 reset (see buttonGuard.ts).
   const guard = buttonGuard({
@@ -222,7 +225,7 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
       styleOverrides: {
         root: {
           '&:hover': { backgroundColor: hoverOverlay },
-          '&.Mui-selected': { backgroundColor: hoverOverlay, color: tokens.brand.blue },
+          '&.Mui-selected': { backgroundColor: hoverOverlay, color: selectedText },
           '&.Mui-selected:hover': { backgroundColor: hoverOverlay },
           ...focusRing,
         },
@@ -234,7 +237,7 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
         root: {
           borderRadius: tokens.radius.md,
           '&:hover': { backgroundColor: hoverOverlay },
-          '&.Mui-selected': { backgroundColor: hoverOverlay, color: tokens.brand.blue },
+          '&.Mui-selected': { backgroundColor: hoverOverlay, color: selectedText },
           '&.Mui-selected:hover': { backgroundColor: hoverOverlay },
           ...focusRing,
         },
@@ -269,10 +272,12 @@ export const makeComponents = (mode: ThemeMode): UnifiedThemeOptions['components
           letterSpacing: 0,
           minWidth: 0,
           '&:hover': { backgroundColor: hoverOverlay },
-          '&.Mui-selected': { color: tokens.brand.blue },
+          '&.Mui-selected': { color: selectedText },
           '&.Mui-disabled': { opacity: tokens.state.disabledOpacity },
           ...focusRing,
         },
+        // Material UI v4 fades a tab that is not selected to 0.7.
+        ...(dark && { textColorInherit: { opacity: 1 } }),
       },
     },
 
