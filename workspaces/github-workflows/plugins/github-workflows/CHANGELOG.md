@@ -1,5 +1,11 @@
 # @veecode-platform/backstage-plugin-github-workflows
 
+## 2.0.1
+
+### Patch Changes
+
+- Use the colors of the portal theme on the page of a run, and open the last run in the plugin from the name of the workflow. The link to GitHub is on the page of the run.
+
 ## 2.0.0
 
 ### Major Changes

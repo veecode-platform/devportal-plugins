@@ -1,6 +1,9 @@
+import { ComponentType } from 'react';
 import { errorApiRef } from '@backstage/core-plugin-api';
 import { EntityProvider } from '@backstage/plugin-catalog-react';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
+import { createTheme, ThemeProvider } from '@mui/material/styles';
+import { ThemeProvider as StylesThemeProvider } from '@mui/styles';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import {
@@ -9,6 +12,7 @@ import {
   Workflows,
 } from '@veecode-platform/github-workflows-common';
 import { GithubWorkflowsTab } from './GithubWorkflowsTab';
+import { GithubWorkflowsTabContent } from '../GitubWorkflowsContent';
 
 // The real viewer draws no line without a measured size, which jsdom lacks.
 jest.mock('@backstage/core-components', () => ({
@@ -61,7 +65,12 @@ const run = {
 const TAB = '/catalog/default/component/shop/ci';
 const CurrentPath = () => <output>{useLocation().pathname}</output>;
 
-async function renderTab(api: Partial<GithubWorkflowsApi>, path = '/') {
+async function renderTab(
+  api: Partial<GithubWorkflowsApi>,
+  path = '/',
+  theme = createTheme(),
+  Tab: ComponentType = GithubWorkflowsTab,
+) {
   const errorApi = { post: jest.fn(), error$: jest.fn() };
   await renderInTestApp(
     <TestApiProvider
@@ -83,7 +92,17 @@ async function renderTab(api: Partial<GithubWorkflowsApi>, path = '/') {
       <EntityProvider entity={entity}>
         <CurrentPath />
         <Routes>
-          <Route path={`${TAB}/*`} element={<GithubWorkflowsTab />} />
+          <Route
+            path={`${TAB}/*`}
+            element={
+              <ThemeProvider theme={theme}>
+                {/* In the portal, makeStyles of @mui/styles finds no theme. */}
+                <StylesThemeProvider theme={() => ({})}>
+                  <Tab />
+                </StylesThemeProvider>
+              </ThemeProvider>
+            }
+          />
         </Routes>
       </EntityProvider>
     </TestApiProvider>,
@@ -298,6 +317,61 @@ describe('GithubWorkflowsTab', () => {
 
     expect(await screen.findByText(`${TAB}/77`)).toBeInTheDocument();
   });
+
+  it('opens the last run under the path of the tab from the workflow name', async () => {
+    await renderTab({
+      listWorkflows: async () => [
+        workflow({ id: 77, status: 'completed', conclusion: 'success' }),
+      ],
+      listJobsForWorkflowRun: async () => ({ total_count: 0, jobs: [] }),
+    });
+
+    const link = (await screen.findByText('Deploy')).closest('a')!;
+    expect(link).not.toHaveAttribute('target');
+    fireEvent.click(link);
+
+    expect(await screen.findByText(`${TAB}/77`)).toBeInTheDocument();
+    expect(await screen.findByText('Open on GitHub')).toHaveAttribute(
+      'href',
+      'https://github.com/example-org/shop/actions/runs/77',
+    );
+  });
+
+  it('shows the name of a workflow that never ran as plain text', async () => {
+    await renderTab({
+      listWorkflows: async () => [
+        workflow({ status: 'completed', conclusion: 'default' }),
+      ],
+    });
+
+    expect((await screen.findByText('Deploy')).closest('a')).toBeNull();
+  });
+
+  it.each([
+    ['the new frontend system', GithubWorkflowsTabContent],
+    ['./legacy', GithubWorkflowsTab],
+  ])(
+    'paints the run with the colors of a dark portal theme in %s',
+    async (_, Tab) => {
+      const theme = createTheme({
+        palette: { mode: 'dark', background: { paper: '#1b1d21' } },
+      });
+      await renderTab(
+        {
+          listJobsForWorkflowRun: async () => ({ total_count: 0, jobs: [] }),
+        },
+        '/77',
+        theme,
+        Tab,
+      );
+
+      const back = await screen.findByLabelText('Back');
+      expect(back.parentElement).toHaveStyle({ background: '#1b1d21' });
+      expect(screen.getByText(/^abcdef1/)).toHaveStyle({
+        color: theme.palette.primary.main,
+      });
+    },
+  );
 
   it.each([
     [

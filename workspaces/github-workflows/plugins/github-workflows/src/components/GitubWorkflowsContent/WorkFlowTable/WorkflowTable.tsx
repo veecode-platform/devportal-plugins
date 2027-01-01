@@ -7,9 +7,6 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { WorkflowDispatchParameters } from '../../../utils/types';
 import { truncateString } from '../../../utils/helpers';
-import { useEntityAnnotations } from '../../../hooks';
-import { useEntity } from '@backstage/plugin-catalog-react';
-import { Entity } from '@backstage/catalog-model';
 import SyncIcon from '@mui/icons-material/Sync';
 import SettingsIcon from '@mui/icons-material/Settings';
 import { ModalComponent } from '../../ModalComponent';
@@ -21,7 +18,6 @@ import Timer from '@mui/icons-material/Timer';
 import { useWorkflowTableStyles } from './styles';
 import { WorkflowTableProps } from './types';
 import SelectBranch from '../../SelectBranch/SelectBranch';
-import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { WorkFlowStatus } from '../WorkFlowStatus';
 
 const WorkflowTable: FC<WorkflowTableProps> = props => {
@@ -30,8 +26,6 @@ const WorkflowTable: FC<WorkflowTableProps> = props => {
     WorkflowDispatchParameters[] | null
   >(null);
   const [loading, setLoading] = useState<boolean>(false);
-  const { entity } = useEntity();
-  const { projectName, hostname } = useEntityAnnotations(entity as Entity);
   const navigate = useNavigate();
   const { action, source, clickable, title, options, name } =
     useWorkflowTableStyles();
@@ -59,29 +53,13 @@ const WorkflowTable: FC<WorkflowTableProps> = props => {
     return {
       name: (
         <div className={name}>
-          {item.name}
-          <Tooltip
-            title={
-              item.lastRunId
-                ? 'Open the actions panel on github...'
-                : 'First, run the workflow!'
-            }
-            placement="bottom"
-          >
-            <Link
-              to={
-                item.lastRunId
-                  ? `https://${hostname}/${projectName}/actions/runs/${item.lastRunId}`
-                  : '#'
-              }
-              target="_blank"
-            >
-              <OpenInNewIcon
-                className={clickable}
-                color={item.lastRunId ? 'primary' : 'disabled'}
-              />
-            </Link>
-          </Tooltip>
+          {item.lastRunId ? (
+            <Tooltip title="Open the last run" placement="bottom">
+              <Link to={item.lastRunId.toString()}>{item.name}</Link>
+            </Tooltip>
+          ) : (
+            item.name
+          )}
         </div>
       ),
       status: (

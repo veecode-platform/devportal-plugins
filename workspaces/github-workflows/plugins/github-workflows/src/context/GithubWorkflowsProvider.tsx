@@ -1,4 +1,6 @@
 import { FC, useCallback , useReducer, useState, ReactNode, useEffect, useContext } from 'react';
+import { useTheme } from '@mui/material/styles';
+import { ThemeProvider } from '@mui/styles';
 import { GithubWorkflowsContext } from './GithubWorkflowsContext';
 import { errorApiRef, useApi } from '@backstage/core-plugin-api';
 import { githubWorkflowsApiRef } from '../api';
@@ -20,6 +22,9 @@ interface GithubWorkflowsProviderProps {
 
 export const GithubWorkflowsProvider: FC<GithubWorkflowsProviderProps> = ({ children }) => {
   
+  // makeStyles of @mui/styles reads a theme context of its own, which the portal
+  // leaves empty, and the styles then fall back to the colors of a light theme.
+  const theme = useTheme();
   const [cardsView, setCardsView] = useState<boolean>(false);
   const [branch, setBranch] = useState<string>('');
   const [allWorkflowsState, dispatchWorkflows] = useReducer(WorkflowsReducer, initialWorkflowsState);
@@ -186,7 +191,7 @@ export const GithubWorkflowsProvider: FC<GithubWorkflowsProviderProps> = ({ chil
         downloadJobLogs,
         listAllEnvironments
       }}>
-      {children}
+      <ThemeProvider theme={theme}>{children}</ThemeProvider>
     </GithubWorkflowsContext.Provider>
   );
 };

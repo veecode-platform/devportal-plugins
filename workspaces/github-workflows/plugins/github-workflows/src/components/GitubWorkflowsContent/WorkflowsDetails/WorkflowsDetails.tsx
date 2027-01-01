@@ -1,7 +1,7 @@
 import { useReducer } from 'react';
 import { useRouteRefParams } from '@backstage/core-plugin-api';
 import useAsync from 'react-use/lib/useAsync';
-import { EmptyState, Progress, ResponseErrorPanel } from '@backstage/core-components';
+import { EmptyState, Link, Progress, ResponseErrorPanel } from '@backstage/core-components';
 import { useWorkflowDetailsStyles } from './styles';
 import Button from '@mui/material/Button';
 import Grid from '@mui/material/Grid';
@@ -48,6 +48,10 @@ const WorkflowsDetails = () => {
     return <EmptyState missing="data" title="No Workflow Data" />;
   }
 
+  const repoUrl =
+    workflowRunState.repository!.html_url ??
+    `https://${hostname}/${workflowRunState.repository!.full_name}`;
+
   return (
         <div className={root}>
           <Grid container className={container} direction='column'>
@@ -60,10 +64,7 @@ const WorkflowsDetails = () => {
                 author={workflowRunState!.actor!.login}
                 branch={workflowRunState!.head_branch}
                 headCommit={workflowRunState!.head_sha!}
-                repoUrl={
-                  workflowRunState!.repository!.html_url ??
-                  `https://${hostname}/${workflowRunState!.repository!.full_name}`
-                }
+                repoUrl={repoUrl}
                />
                <JobsComponent 
                  path={workflowRunState!.path!}
@@ -71,6 +72,7 @@ const WorkflowsDetails = () => {
                  jobs={jobsRunState}
                  />   
                <div className={footer}>
+                <Link to={`${repoUrl}/actions/runs/${id}`}>Open on GitHub</Link>
                 <Tooltip title="Back" arrow placement='top-start'>
                   <Button variant="outlined" onClick={handleBackNavigation}>
                     <KeyboardReturnIcon/> 

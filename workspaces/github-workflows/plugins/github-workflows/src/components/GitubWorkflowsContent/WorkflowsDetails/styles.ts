@@ -61,7 +61,8 @@ export const useWorkflowDetailsStyles = makeStyles((theme: Theme) => ({
       padding: '1rem 0',
       display: 'flex',
       alignItems: 'center',
-      justifyContent: 'flex-end'
+      justifyContent: 'flex-end',
+      gap: '1rem'
     },
     jobsSection:{
       marginTop: '1.5rem',
